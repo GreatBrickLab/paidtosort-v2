@@ -76,4 +76,4 @@ say which lines were checked locally and which on preview.
 - [x] PR #2 state known: open, CI green, no A&S verdict yet; re-run locally green
 - [x] Gates listed with owners and state (table above)
 - [ ] Asks seen by each owner (Web Boss relays to the team room; the builder cannot post there)
-- [ ] CI green on this PR
+- [x] CI green on this PR (`check` and `scanner`, PR #3)
