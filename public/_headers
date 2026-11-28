@@ -1,0 +1,18 @@
+# Static pages only: Pages does not apply this file to Functions replies (/api/*), which set their own headers in code.
+# Security contract §4 standard headers. Owner: Accounts and Security (review); written by Part Scanner v2.
+# Checked by apps/scanner/web/tests/e2e/shipped.spec.js under `wrangler pages dev`.
+
+/*
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cross-Origin-Resource-Policy: same-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'
+
+# Scanner screens: the camera is allowed here and nowhere else; staff pages are never indexed.
+/scanner/*
+  ! Permissions-Policy
+  Permissions-Policy: camera=(self), microphone=(), geolocation=()
+  X-Robots-Tag: noindex
