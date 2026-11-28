@@ -57,4 +57,29 @@ a{color:var(--teal-ink);font-weight:700}
 .batch-row-top{border:2px solid var(--navy-600)}
 .batch-row-main{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2)}
 .batch-name{margin:0;font-size:var(--fs-lg);overflow-wrap:anywhere}
+
+/* New batch screen */
+.seg-big{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.seg-big legend{grid-column:1/-1}
+.seg-big .seg-opt{border-radius:var(--r);padding:var(--sp3) var(--sp4);align-items:flex-start}
+.seg-big .seg-opt:has(input:checked){border-color:var(--navy);background:var(--navy-50)}
+.seg-text{display:grid;gap:var(--sp1)}
+.seg-hint{font-weight:400;font-size:var(--fs-sm)}
+.steps{margin:0;padding-left:var(--sp6);display:grid;gap:var(--sp3)}
+.steps p{margin-top:var(--sp1)}
+
+/* Batch screen: one list of drawer dividers, then the live edge */
+.stack-sm{display:grid;gap:var(--sp2)}
+.mono{font-family:var(--mono);letter-spacing:.02em}
+.timeline{margin-top:var(--sp3)}
+.divider{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2) var(--sp3);padding:var(--sp3) var(--sp4);border-left:4px solid var(--line);background:var(--white);border-radius:var(--r-sm)}
+.divider-current{border-left-color:var(--teal)}
+.divider-name{font-size:var(--fs-lg)}
+.live-edge{border:2px solid var(--navy-600)}
+.drawer-form .input{text-transform:uppercase;font-size:var(--fs-lg)}
+.sync-line{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2) var(--sp3);padding:var(--sp2) var(--sp3);border-radius:var(--r-sm);font-weight:700}
+.tone-ok{background:var(--ok-bg);color:var(--ok)}
+.tone-info{background:var(--wash);color:var(--ink)}
+.tone-warn{background:var(--warn-bg);color:var(--warn)}
+.sync-top{font-size:var(--fs-sm);font-weight:700;color:var(--ink-2)}
 [hidden]{display:none !important}

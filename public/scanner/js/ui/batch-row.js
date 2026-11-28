@@ -24,9 +24,12 @@ export function batchRow(b, o) {
       o.showOwner && !o.mine ? h('span', {class: 'muted'}, b.owner.name) : null),
     h('p', {class: 'muted', 'data-slot': 'row-counts'}, countsText(b)),
     o.renaming ? renameForm(b, o.renameError)
-      : canRename ? h('div', {class: 'row-inline'},
-        h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'rename'}, 'Rename', h('span', {class: 'sr-only'}, ` ${b.name}`))) : null);
+      : h('div', {class: 'row-inline'},
+        h('a', {class: `btn ${o.top ? 'btn-gold' : 'btn-line'}`, href: batchUrl(b.id), 'data-action': o.top ? 'resume' : 'open-batch'},
+          o.top ? 'Resume' : 'Open', h('span', {class: 'sr-only'}, ` ${b.name}`)),
+        canRename ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'rename'}, 'Rename', h('span', {class: 'sr-only'}, ` ${b.name}`)) : null));
 }
+export const batchUrl = id => `/scanner/batch?id=${encodeURIComponent(id)}`;
 
 function renameForm(b, error) {
   const id = `rename-${b.id}`;

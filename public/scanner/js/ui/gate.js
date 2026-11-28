@@ -1,0 +1,26 @@
+// The rows shown instead of a screen when the scanner can't be used: signed out, no access, server unreachable, not found.
+// Never a blank page and never an empty list (L-26).
+import {h} from './dom.js';
+import {getMe, reason} from '../api.js';
+
+// A&S owns sign-in; this is the platform home until their sign-in page has a fixed address.
+export const SIGN_IN_URL = '/';
+
+/** Returns {gate: 'ok', me} or {gate: 'out' | 'denied' | 'error', why}. */
+export async function whoAmI() {
+  const r = await getMe();
+  if (r.ok) { document.querySelector('[data-slot="who"]').textContent = r.data.user.name; return {gate: 'ok', me: r.data}; }
+  return {gate: r.status === 401 ? 'out' : r.status === 403 && r.problem.need === 'role' ? 'denied' : 'error', why: reason(r)};
+}
+
+const panel = (title, ...kids) => h('section', {class: 'panel', 'aria-labelledby': 'gate-h'}, h('h2', {id: 'gate-h'}, title), kids);
+
+export function gatePanel(gate, why) {
+  if (gate === 'out') return panel('You are signed out', h('p', {}, 'Your batches are saved on the server. Sign in again to see them.'),
+    h('div', {class: 'row-inline'}, h('a', {class: 'btn btn-gold', href: SIGN_IN_URL, 'data-action': 'sign-in'}, 'Sign in again')));
+  if (gate === 'denied') return panel('This account can\'t use the scanner yet', h('p', {}, 'Ask an admin to give your account scanner access.'));
+  if (gate === 'missing') return panel('We couldn\'t find that batch', h('p', {}, 'It may belong to another sorter, or the link is wrong.'),
+    h('div', {class: 'row-inline'}, h('a', {class: 'btn btn-line', href: '/scanner/', 'data-action': 'back-to-batches'}, 'Back to your batches')));
+  return panel('Couldn\'t reach the scanner', h('p', {'data-slot': 'reason'}, why),
+    h('div', {class: 'row-inline'}, h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'reload-list'}, 'Try again')));
+}

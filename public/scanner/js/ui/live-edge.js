@@ -1,0 +1,42 @@
+// The live edge: the bottom of the batch list, always holding the single next thing to do (PLATFORM-SPEC FL-2),
+// plus the sync line (v1 failure #11) and a row for each change the server refused. In flow, never floating.
+import {h} from './dom.js';
+import {syncText} from '../batch-log.js';
+import {SIGN_IN_URL} from './gate.js';
+
+const REFUSED = {batch_finished: 'this batch is finished', batch_processed: 'this batch is processed', bad_drawer_code: 'that label can\'t be a drawer code'};
+const what = ev => (ev?.type === 'drawer.opened' ? `Drawer ${String(ev.payload.code).toUpperCase()}` : 'A change');
+
+/** One sentence: what to do next. ro = null when you can add to this batch, else why you can't. */
+export function nextText(state, ro) {
+  if (ro) return ro;
+  if (!state.current_drawer) return 'Scan or type the label of the first drawer.';
+  return `Drawer ${state.current_drawer} is open. The camera comes in a later update; for now, scan or type the next label to start a new drawer.`;
+}
+
+export function syncLine(status) {
+  const t = syncText(status);
+  return h('div', {class: `sync-line tone-${t.tone}`},
+    h('p', {role: 'status', 'data-slot': 'sync'}, t.text),
+    t.retry ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'retry-sync'}, 'Try now') : null,
+    t.signIn ? h('a', {class: 'btn btn-line', href: SIGN_IN_URL, 'data-action': 'sign-in'}, 'Sign in again') : null);
+}
+
+export function refusedRows(rejected) {
+  if (!rejected.length) return null;
+  return h('div', {class: 'row-note tone-bad', 'data-slot': 'refused'},
+    h('ul', {class: 'plain'}, rejected.map(x => h('li', {}, `${what(x.event)} wasn't saved: ${REFUSED[x.reason] ?? x.reason}.`))),
+    h('div', {class: 'row-inline'}, h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'dismiss-rejected'}, 'OK')));
+}
+
+/** The drawer field. Built once and kept, so polling never wipes what someone is typing or scanning. */
+export function drawerForm() {
+  return h('form', {class: 'field drawer-form', 'data-slot': 'drawer-form', novalidate: true},
+    h('label', {class: 'label', for: 'drawer-code'}, 'Drawer label'),
+    h('p', {class: 'muted', id: 'drawer-help'}, 'Scan it with a barcode reader, or type it.'),
+    h('div', {class: 'row-inline'},
+      h('input', {class: 'input mono', id: 'drawer-code', name: 'code', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false',
+        enterkeyhint: 'go', maxlength: '40', 'aria-describedby': 'drawer-help'}),
+      h('button', {type: 'submit', class: 'btn btn-gold', 'data-action': 'open-drawer'}, 'Open drawer')),
+    h('p', {class: 'field-error', id: 'drawer-err', hidden: true}));
+}

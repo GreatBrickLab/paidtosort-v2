@@ -1,4 +1,7 @@
 // The one entry point (v1 failure #13): every other module only exports, nothing runs at import time.
-import {main} from './pages/batches.js';
+import {main as batches} from './pages/batches.js';
+import {main as newBatch} from './pages/new-batch.js';
+import {main as batch} from './pages/batch.js';
 
-main();
+const PAGES = {'scanner-batches': batches, 'scanner-new': newBatch, 'scanner-batch': batch};
+PAGES[document.body.dataset.page]();
