@@ -18,7 +18,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
   async function signIn() {
     const r = await getMe();
     if (r.ok) { ui.me = r.data; ui.gate = 'ok'; document.querySelector('[data-slot="who"]').textContent = r.data.user.name; return true; }
-    ui.gate = r.status === 401 ? 'out' : r.status === 403 ? 'denied' : 'error';
+    ui.gate = r.status === 401 ? 'out' : r.status === 403 && r.problem.need === 'role' ? 'denied' : 'error';
     ui.loadError = reason(r);
     return false;
   }
