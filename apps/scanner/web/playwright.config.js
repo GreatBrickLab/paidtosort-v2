@@ -17,7 +17,8 @@ export default defineConfig({
   ],
   webServer: [
     {command: 'npx tsx tests/helpers/local-server.ts --port 4791', cwd: '..', url: 'http://localhost:4791/scanner/', reuseExistingServer: false, timeout: 30000},
-    {command: 'npx wrangler pages dev ../../public --ip 127.0.0.1 --port 4792 --compatibility-date 2026-11-01', cwd: '..', url: 'http://127.0.0.1:4792/scanner/', reuseExistingServer: false, timeout: 90000,
+    // From the repo root so Pages finds functions/, like the CI contract job; wrangler comes from apps/scanner's devDependencies.
+    {command: 'apps/scanner/node_modules/.bin/wrangler pages dev public --d1 DB=pts-v2-e2e --ip 127.0.0.1 --port 4792', cwd: '../../..', url: 'http://127.0.0.1:4792/scanner/', reuseExistingServer: false, timeout: 90000,
       env: {WRANGLER_SEND_METRICS: 'false'}},
   ],
 });

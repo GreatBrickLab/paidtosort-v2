@@ -104,3 +104,7 @@ jobs:
       - name: Platform spec has the current scanner contract
         working-directory: .
         run: node apps/scanner/scripts/merge-platform-spec.mjs --check
+      - name: Install Chromium for the screen tests
+        run: npx playwright install --with-deps chromium
+      - name: Screen tests (Playwright + axe at 390 and 1280, light and dark; local server and wrangler pages dev as shipped)
+        run: npm run e2e

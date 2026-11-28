@@ -71,6 +71,8 @@ node_modules/
 dist/
 .cache/
 coverage/
+test-results/
+playwright-report/
 
 # Editor / OS noise
 .DS_Store

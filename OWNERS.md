@@ -46,5 +46,5 @@ needs an Accounts and Security review; any table change also needs Chris's typed
 |---|---|
 | Home shell (`public/index.html`) and docs page (`public/docs.html`) | Web Boss |
 | Sign-in, password reset, account screens | Accounts and Security (UI built with Web Boss's kit) |
-| Scanner screens | Part Scanner v2 |
+| Scanner screens (`public/scanner/`) | Part Scanner v2 |
 | Other section screens | Assigned builder |
