@@ -7,6 +7,7 @@
 // tests/helpers/fake-auth.ts and is injected by the test harness, never switched on by env. See BACKEND-REQUEST-AS-v2.md.
 import type { Context, MiddlewareHandler } from 'hono';
 import { problem } from './problem';
+import { hasSessionCookie } from './security';
 
 export type Scope = 'scan:write' | 'batches:read' | 'batches:read_all' | 'exports:create' | 'batches:process';
 // Roles per V2-SECURITY-CONTRACT.md §4. No partner role for now (Huddle 11:56 AM CT); every query stays scoped by owner
@@ -21,13 +22,16 @@ export interface Principal {
 /** The one interface A&S's auth replaces. Return null when the caller is not signed in / the key is not valid. */
 export interface AuthVerifier { verify(request: Request): Promise<Principal | null> }
 
-/** Every request must carry a valid key (401 otherwise). Sets the principal for later checks. */
+/**
+ * Every request must carry one credential, a key or the session cookie (401 otherwise); the verifier decides whether it
+ * is valid. Cookie plus key never gets here (oneCredentialOnly, G4). Sets the principal for later checks.
+ */
 export function requireAuth(getVerifier: (c: Context) => AuthVerifier): MiddlewareHandler {
   return async (c, next) => {
-    const hasHeader = /^Bearer\s+\S+$/i.test(c.req.header('authorization') ?? '');
-    if (!hasHeader) throw problem(401, 'api_key_missing', { detail: 'Send Authorization: Bearer <your API key>.' }, { 'WWW-Authenticate': 'Bearer realm="paidtosort"' });
+    const hasKey = /^Bearer\s+\S+$/i.test(c.req.header('authorization') ?? '');
+    if (!hasKey && !hasSessionCookie(c.req.header('cookie'))) throw problem(401, 'api_key_missing', { detail: 'Sign in, or send Authorization: Bearer <your API key>.' }, { 'WWW-Authenticate': 'Bearer realm="paidtosort"' });
     const p = await getVerifier(c).verify(c.req.raw);
-    if (!p) throw problem(401, 'api_key_invalid', { detail: 'The key is unknown, revoked or expired.' }, { 'WWW-Authenticate': 'Bearer realm="paidtosort", error="invalid_token"' });
+    if (!p) throw problem(401, 'api_key_invalid', { detail: 'The key or session is unknown, revoked or expired.' }, { 'WWW-Authenticate': 'Bearer realm="paidtosort", error="invalid_token"' });
     c.set('principal' as never, p as never);
     await next();
   };

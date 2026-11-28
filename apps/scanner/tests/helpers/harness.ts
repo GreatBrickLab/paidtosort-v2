@@ -8,6 +8,7 @@ import { expect } from 'vitest';
 import { createApp } from '../../src/app';
 import type { Principal } from '../../src/platform/auth';
 import { FakeLocalVerifier } from './fake-auth';
+import { SESSION_COOKIE } from '../../src/platform/security';
 import { rand } from '../../src/platform/ids';
 import { StubRecognizer } from './stub-recognizer';
 
@@ -47,9 +48,10 @@ export async function setup(opts: { limit?: number; perMinute?: number; globalPe
   const app = make(); const app2 = make();
   const env = { DB: db };
 
-  async function call(who: Who | null, method: string, path: string, o: { body?: unknown; form?: FormData; raw?: BodyInit; key?: string | null; headers?: Record<string, string>; host?: string; app?: 1 | 2 } = {}) {
+  async function call(who: Who | null, method: string, path: string, o: { body?: unknown; form?: FormData; raw?: BodyInit; key?: string | null; headers?: Record<string, string>; host?: string; app?: 1 | 2; via?: 'key' | 'cookie' } = {}) {
     const headers: Record<string, string> = { ...(o.headers ?? {}) };
-    if (who) headers.authorization = `Bearer ${tokenOf[who]}`;
+    if (who && o.via === 'cookie') headers.cookie = `${SESSION_COOKIE}=${tokenOf[who]}`;
+    else if (who) headers.authorization = `Bearer ${tokenOf[who]}`;
     if (['POST', 'PATCH'].includes(method) && o.key !== null) headers['idempotency-key'] = o.key ?? `k-${rand(16)}`;
     let body: BodyInit | undefined;
     if (o.raw !== undefined) body = o.raw; else if (o.form) body = o.form; else if (o.body !== undefined) { body = JSON.stringify(o.body); headers['content-type'] = 'application/json'; }
