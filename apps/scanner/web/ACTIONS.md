@@ -1,0 +1,74 @@
+# Part Scanner: every action and its one home
+
+v1 failure #8 was duplicate and leftover controls. Every `data-action` the screens can render must be listed here, with the
+one place it lives and the slice that ships it. `web/tests/unit/structure.test.js` fails if code renders an action that is
+not in this table, if an action marked for a shipped slice is missing from the code, or if a banned action shows up.
+Card actions repeat once per card; every other action appears at most once per screen (T3).
+
+Carried over from the parked front end (Nov 24) and re-cut into slices. Shipped so far: **slice 1**.
+
+| Action | Home | What it does | Slice |
+|---|---|---|---|
+| `sign-in` | S1, signed-out row | Goes to the platform sign-in | 1 |
+| `reload-list` | S1, load error row | Try loading again | 1 |
+| `condition` | S1, "Start a batch" panel | Used / New for the batch | 1 |
+| `new-batch` | S1, "Start a batch" panel (only when you have no open batch) | Starts a batch; the server names it | 1 |
+| `rename` | S1, each of your own batch rows (not Processed) | Shows the inline name field | 1 |
+| `save-name` | S1, inline name field | Saves the new name | 1 |
+| `cancel-name` | S1, inline name field | Keeps the old name | 1 |
+| `filter-mine` | S1 (team and admin only) | Show your batches | 1 |
+| `filter-all` | S1 (team and admin only) | Show all sorters' batches | 1 |
+| `more-batches` | S1, end of the list (when there are more) | Loads the next page | 1 |
+| `setting-theme` | S1, Your settings | Light / dark / follow device | 1 |
+| `resume` | S1, your open batch row (top) | Opens your open batch | 2 |
+| `open-batch` | S1, other batch rows | Opens a finished / processed / other sorter's batch | 2 |
+| `open-drawer` | S2 live edge, drawer field | Opens the typed or scanned drawer | 2 |
+| `scan-label` | S2 live edge drawer field, while the camera can read barcodes | Reads a Code 128 label | 2 |
+| `cancel-drawer` | S2 drawer field, when a drawer is already open | Keep the current drawer | 2 |
+| `new-drawer` | S2 camera dock | Shows the drawer field | 2 |
+| `retry-sync` | S2 sync label, after a sync problem | Try sending now | 2 |
+| `dismiss-rejected` | S2 row when the server refused a change | OK | 2 |
+| `back-to-batches` | S2 top and finished panel | To S1 | 2 |
+| `start-camera` | S2 / P1 camera dock | Turns the camera on | 3 |
+| `stop-camera` | S2 / P1 camera dock | Turns it off | 3 |
+| `torch` | S2 / P1 camera dock (only when the camera has a light) | Light on/off | 3 |
+| `shutter` | S2 / P1 camera dock | Take photo | 3 |
+| `upload` | S2 camera dock (desktop only) | Pick a photo from this computer | 3 |
+| `use-anyway` | S2 / P1 dock, dark or blurry photo row | Send the photo anyway | 3 |
+| `retake` | S2 / P1 dock, photo row and box check | Throw the photo away | 3 |
+| `looks-good` | S2 / P1 box check | Keep these boxes | 3 |
+| `delete-box` | S2 / P1 box check, the touched box | Delete it (Undo in the row) | 3 |
+| `undo-box` | S2 / P1 box check row after a delete | Bring the box back | 3 |
+| `setting-captureMode` | S1, Your settings | Photos first / one at a time | 3 |
+| `approve` | Card (pending, or check by hand after a pick) | Approve | 4 |
+| `drop` | Card | Drop (instant; Undo in the row) | 4 |
+| `unknown` | Card | To the unknowns bin (left out of the file) | 4 |
+| `undo` | Dropped / set-aside / unknown row | Back to undecided | 4 |
+| `reopen` | Approved row | Back to undecided | 4 |
+| `expand` | Undecided compact row | Opens that card in place | 4 |
+| `pick` | Check-by-hand card | Picks one of the top candidates | 4 |
+| `color` | Card color chips (top 3) | Sets the color | 4 |
+| `more-colors` | Card | Any other color the part comes in | 4 |
+| `qty-minus` | Card | One fewer | 4 |
+| `qty-plus` | Card | One more | 4 |
+| `retry-identify` | Error card (while the crop is still in memory) | Try naming it again | 4 |
+| `part-page` | Card (icon only, label "Open part page") | Opens the outside part page in a new tab | 4 |
+| `setting-showPartValues` | S1, Your settings | Part values on cards (off by default) | 4 |
+| `next-card` | S2 live edge status row | Jumps to the first undecided card | 5 |
+| `next-hand` | S2 side column | Jumps to the first check-by-hand card | 5 |
+| `finish` | S2 live edge, **only** when every card is decided | Finish batch | 5 |
+| `reopen-batch` | S2 finished panel (own batch, not processed) | Reopen | 5 |
+| `export-bsx` | S1 finished rows (admin) and S2 top of a finished batch (admin) | Download the inventory file | 5 |
+| `export-csv` | same as export-bsx | Download the spreadsheet | 5 |
+| `mark-processed` | S1 finished rows (admin), S2 export panel (admin) | Mark Processed | 5 |
+| `processed-not-now` | S2 export panel, after an export (admin) | Keep it Finished for now | 5 |
+| `set-aside` | Card (Parts We Need cards, instead of Approve) | Set aside, left out of the file | 6 |
+| `use-phone` | S2 camera dock (desktop) | Shows the code that opens P1 on a phone | 6 |
+| `expand-drawer` | S2 timeline, a finished drawer's divider | Shows its cards again | 6 |
+
+## Banned (must never render)
+`find-parts`, `add-box`, `draw-box`, `split-box`, `undo-edit`, `start-fresh`, `zoom`, `close-drawer`, `drop-unreviewed`, `pair`, `add-phone`, `photo-fallback`, `switch-camera`, `toast`, `fab`.
+
+Changes from the parked list: `photo-fallback` (phone library upload) is banned by Chris, Nov 23 2:42 PM ("no phone-library
+upload, no front/back switch"). `add-box` / `draw-box` / `split-box` are banned by Nov 24 10:12 and 10:28 AM (drag on empty photo
+draws a box; no split). `looks-good`, `delete-box`, `undo-box` are new for the box check (Nov 24, 9:45 to 10:28 AM).

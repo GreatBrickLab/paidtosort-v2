@@ -1,0 +1,37 @@
+/* Platform tokens (owner: Web Boss), copied unchanged from the platform's tokens.css and its dark remap. The scanner must not
+   fork these: when Web Boss ships the shared kit, this file is replaced by the shell's own tokens. The ONLY additions are the
+   PROPOSED tokens at the bottom (PLATFORM-SPEC TK-5, X4). Raw colors live only in this file. */
+:root{
+  --navy:#033D4F;--gold:#EEAC28;--cream:#F0DEB0;--white:#FFFFFF;--teal:#19B3A6;
+  --navy-800:#022f3d;--navy-600:#0a5068;--navy-50:#e8eff1;--gold-50:#fdf4e1;
+  --cream-25:#fbf7ee;--teal-50:#e4f6f4;--teal-ink:#0b6159;
+  --ink:#0f2a33;--ink-2:#4a5d64;--line:#e2ddd0;--paper:#f4f7f8;--wash:#eef3f5;
+  --ok-bg:#e1f3ea;--ok:#126b47;--warn-bg:#fdf0d6;--warn:#7a4f00;--bad-bg:#fbe4e2;--bad:#9b2a20;
+  --font:'Nunito','Arial Rounded MT Bold',Arial,sans-serif;
+  --fs-xs:12px;--fs-sm:13px;--fs:15px;--fs-lg:18px;--fs-xl:24px;--fs-2xl:32px;--fs-3xl:40px;
+  --r-xs:8px;--r-sm:12px;--r:16px;--r-lg:24px;--r-pill:999px;
+  --sp1:4px;--sp2:8px;--sp3:12px;--sp4:16px;--sp5:20px;--sp6:24px;--sp8:32px;--sp10:40px;
+  --tap:44px;--rail:72px;--panel:280px;--topbar:56px;
+  --sh1:0 1px 2px rgba(3,61,79,.06);--sh2:0 4px 16px rgba(3,61,79,.08);--sh3:0 12px 40px rgba(3,61,79,.14);
+  --chip-a:#fde8d0;--chip-b:#d8f3ef;--chip-c:#e8eef8;--chip-d:#f3e8f6;--chip-e:#e8f5e4;--chip-f:#fdf0d6;
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --navy:#9fd3e3;--cream:#0e2730;--white:#172b33;
+  --navy-800:#c3e6f0;--navy-600:#8fc3d4;--navy-50:#1f3a45;--gold-50:#3b2f12;
+  --cream-25:#1a2f37;--teal-50:#113d3a;--teal-ink:#7fdcd1;
+  --ink:#e7eff1;--ink-2:#a9bdc3;--line:#2e4650;--paper:#0e1b20;--wash:#13242b;
+  --ok-bg:#123a2a;--ok:#8fdcb5;--warn-bg:#3d2e0c;--warn:#f2c46b;--bad-bg:#45201c;--bad:#ff9f94;
+  --sh1:0 1px 2px rgba(0,0,0,.35);--sh2:0 4px 16px rgba(0,0,0,.4);--sh3:0 12px 40px rgba(0,0,0,.5);
+  --chip-a:#3d2a17;--chip-b:#143a36;--chip-c:#1d2a40;--chip-d:#33213a;--chip-e:#1d3519;--chip-f:#3d2e0c;
+}
+/* PROPOSED v2 tokens (need Web Boss OK before they go platform-wide). */
+:root{
+  --on-gold:#0e2730;          /* text on gold, same in both themes (platform does this with per-selector dark overrides today) */
+  --focus:#0b6159;            /* one focus ring color (X4: DS3 gold vs code teal) */
+  --hairline:#FFFFFF;         /* swatch inner ring (TK-3) */
+  --mono:ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;   /* TK-5 */
+  --guide:#F0DEB0;            /* camera framing guide, drawn over video */
+  --video-bg:#05131D;
+}
+:root[data-theme="dark"]{--focus:#7fdcd1}

@@ -10,7 +10,8 @@ const TITLES: Record<string, string> = {
   // platform codes (pts-v2 base #5, #12)
   not_found: 'Not found', method_not_allowed: 'Method not allowed', internal: 'Something went wrong on our side',
   db_unavailable: 'Database check failed', invalid_request: 'The request is not valid',
-  api_key_missing: 'An API key is needed', api_key_invalid: 'This API key is not valid', forbidden: 'This key is not allowed to do that',
+  unauthenticated: 'Sign in, or send an API key', api_key_invalid: 'This API key is not valid', session_invalid: 'Your sign-in has ended',
+  forbidden: 'This account is not allowed to do that',
   idempotency_key_missing: 'An Idempotency-Key header is needed', idempotency_mismatch: 'This Idempotency-Key was used with a different request',
   rate_limited: 'Rate limit reached',
 };

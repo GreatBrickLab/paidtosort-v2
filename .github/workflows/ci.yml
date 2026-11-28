@@ -104,3 +104,24 @@ jobs:
       - name: Platform spec has the current scanner contract
         working-directory: .
         run: node apps/scanner/scripts/merge-platform-spec.mjs --check
+
+  # Part Scanner v2 screens. Pinned to 24.04: the pinned Playwright has no Chromium build for newer runner images yet.
+  scanner-e2e:
+    name: scanner-e2e
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/scanner
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/scanner/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Install Chromium for the screen tests
+        run: npx playwright install --with-deps chromium
+      - name: Screen tests (Playwright + axe at 390 and 1280, light and dark; local server and wrangler pages dev as shipped)
+        run: npm run e2e

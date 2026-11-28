@@ -34,7 +34,7 @@ A&S rules (12:01 PM CT) for `POST /scanner/batches/{batch_id}/cards` and `POST /
 
 | Rule | Value | Answer when broken |
 |---|---|---|
-| Auth required | valid key (A&S verifier) | 401 `api_key_missing` / `api_key_invalid` (problem+json) |
+| Auth required | exactly one credential: session cookie (browser) or API key (scripts), checked by the A&S verifier | 400 `ambiguous_credentials` (both); 401 `unauthenticated` (neither) / `api_key_invalid` / `session_invalid`; 403 `cross_origin_refused`, `forbidden` (problem+json) |
 | Session cookie **and** API key on one request (every route) | refused | 400 `ambiguous_credentials` |
 | Per caller, per minute (rolling 60 s, per user) | **20** (env `IDENTIFY_PER_MINUTE_LIMIT`) | 429 `rate_limited`, `limit: "minute"`, `Retry-After` |
 | Per caller, per hour (rolling, per user) | **100** (env `IDENTIFY_HOURLY_LIMIT`) | 429 `rate_limited`, `limit: "hourly"`, `Retry-After` |
@@ -60,7 +60,7 @@ Why 20/min: a phone photo usually has 5–15 parts, each one crop; 20/min lets a
 Every route, including `POST /scanner/batches/{id}/cards` and `/cards/{id}/identify` (the routes that send a crop to the recognizer), needs a valid key: 401 problem+json otherwise. Naming has per-caller limits (20/min, 100/hour, plus a platform rate-limit hook), a cookie+key request is refused, and body/crop caps apply (table above). The scanner must stay inside A&S's shared auth middleware; there are no public routes.
 
 ## Where we differ from the written docs (to settle, not guessed)
-1. **Error body.** A&S contract §4/§5 says `{"error":"<code>"}` and 401 `{"error":"unauthenticated"}`. We use Web Boss's agreed RFC 9457 problem+json with `code` + `request_id` (Huddle 11:56 AM CT: Web Boss backs this). Our 401 codes are `api_key_missing` / `api_key_invalid`. A&S should update §4/§5 or name the codes it wants.
+1. **Error body.** A&S contract §4/§5 says `{"error":"<code>"}` and 401 `{"error":"unauthenticated"}`. We use Web Boss's agreed RFC 9457 problem+json with `code` + `request_id` (Huddle 11:56 AM CT: Web Boss backs this). Our 401 codes now follow A&S's requireAuth spec: `unauthenticated` / `api_key_invalid` / `session_invalid`.
 2. **Path.** A&S §2.1 gives `/api/scanner/v2/...` as an example; we use `/api/v1/scanner/...` (Web Boss conventions, confirmed in the huddle).
 3. **Permissions-Policy.** API replies send `camera=(), microphone=(), geolocation=()`. The scanner *page* (not this API) needs `camera=(self)`.
 4. **Pending users** get 403 on every scanner route, including `/scanner/me` (they get only the platform's `/api/me`).

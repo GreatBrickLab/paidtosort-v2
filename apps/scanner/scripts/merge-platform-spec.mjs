@@ -38,13 +38,14 @@ for (const n of SHARED_SCHEMAS) {
 for (const [n, s] of Object.entries(scanner.components.schemas)) if (ownsSchema(n)) platform.components.schemas[n] = SHARED_SCHEMAS.includes(n) ? { ...s, 'x-owner': 'scanner' } : s;
 
 platform.components.securitySchemes ??= {};
-const scheme = scanner.components.securitySchemes.api_key;
-const existing = platform.components.securitySchemes.api_key;
-if (existing && JSON.stringify(existing) !== JSON.stringify(scheme) && existing['x-owner'] !== 'scanner') {
-  console.error('merge: platform already defines a different "api_key" security scheme; not overwriting.');
-  process.exit(2);
+for (const [name, scheme] of Object.entries(scanner.components.securitySchemes)) {
+  const existing = platform.components.securitySchemes[name];
+  if (existing && JSON.stringify(existing) !== JSON.stringify(scheme) && existing['x-owner'] !== 'scanner') {
+    console.error(`merge: platform already defines a different "${name}" security scheme; not overwriting.`);
+    process.exit(2);
+  }
+  platform.components.securitySchemes[name] = { ...scheme, 'x-owner': 'scanner' };
 }
-platform.components.securitySchemes.api_key = { ...scheme, 'x-owner': 'scanner' };
 
 const globalSecurity = scanner.security ?? [{ api_key: [] }];
 platform.paths ??= {};

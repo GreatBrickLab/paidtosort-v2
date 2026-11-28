@@ -1,0 +1,59 @@
+// The only module that calls fetch (v1 failure #10). Every write gets an Idempotency-Key, reused when the call is retried,
+// so a retry can never make a second batch. Errors come back as RFC 9457 problems; nothing is turned into an empty result.
+export const API = '/api/v1/scanner';
+const WRITES = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
+/** Longest Retry-After we wait out by ourselves; longer waits go back to the screen with the real reason. */
+export const AUTO_RETRY_MAX_S = 5;
+
+export const newKey = () => `web-${crypto.randomUUID()}`;
+
+export function retryAfterSeconds(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  if (Number.isFinite(n)) return Math.max(0, Math.ceil(n));
+  const at = Date.parse(value);
+  return Number.isNaN(at) ? null : Math.max(0, Math.ceil((at - Date.now()) / 1000));
+}
+
+/**
+ * Returns {ok: true, status, data} or {ok: false, status, problem, retryAfterS}. status 0 = no connection.
+ * One automatic retry (same key) when the server asks for a short wait (429, 503, 409 write_conflict).
+ */
+export async function call(method, path, {body, key, fetchImpl = globalThis.fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), tries = 2} = {}) {
+  const headers = {accept: 'application/json, application/problem+json'};
+  if (WRITES.has(method)) headers['idempotency-key'] = key ?? newKey();
+  if (body !== undefined) headers['content-type'] = 'application/json';
+  for (let attempt = 1; ; attempt++) {
+    let res;
+    try {
+      res = await fetchImpl(API + path, {method, headers, credentials: 'same-origin', body: body === undefined ? undefined : JSON.stringify(body)});
+    } catch {
+      return {ok: false, status: 0, problem: {code: 'offline', detail: 'No connection to the server.'}, retryAfterS: null};
+    }
+    const retryAfterS = retryAfterSeconds(res.headers.get('retry-after'));
+    let data = null;
+    try { data = await res.json(); } catch { /* empty or not JSON */ }
+    if (res.ok) return {ok: true, status: res.status, data};
+    const waitable = res.status === 429 || res.status === 503 || (res.status === 409 && data?.code === 'write_conflict');
+    if (waitable && retryAfterS !== null && retryAfterS <= AUTO_RETRY_MAX_S && attempt < tries) { await sleep(retryAfterS * 1000); continue; }
+    const problem = data && typeof data.code === 'string' ? data : {code: `http_${res.status}`, title: res.statusText || 'Server error'};
+    return {ok: false, status: res.status, problem, retryAfterS};
+  }
+}
+
+/** Plain words for a failed call, naming the real cause. */
+export function reason(r) {
+  if (r.status === 0) return 'No connection to the server.';
+  const what = r.problem?.title || 'Server error';
+  return `${what} (${r.status}).`;
+}
+
+export const getMe = o => call('GET', '/me', o);
+export function listBatches({owner = 'me', status, cursor, limit = 50} = {}, o) {
+  const q = new URLSearchParams({owner, limit: String(limit)});
+  if (status) q.set('status', status);
+  if (cursor) q.set('cursor', cursor);
+  return call('GET', `/batches?${q}`, o);
+}
+export const createBatch = ({condition}, o) => call('POST', '/batches', {...o, body: {condition}});
+export const renameBatch = (id, name, o) => call('PATCH', `/batches/${encodeURIComponent(id)}`, {...o, body: {name}});

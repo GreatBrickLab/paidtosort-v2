@@ -14,7 +14,9 @@
     "docs": "node scripts/docs.mjs",
     "gitleaks": "gitleaks dir . --redact --no-banner --config .gitleaks.toml",
     "check": "npm run spec && npm run lint:spec && npm run typecheck && npm test && npm run bundle:pages && npm run gitleaks",
-    "bundle:pages": "node scripts/bundle-pages.mjs"
+    "bundle:pages": "node scripts/bundle-pages.mjs",
+    "e2e": "playwright test -c web/playwright.config.js",
+    "serve:local": "tsx tests/helpers/local-server.ts --port 4791"
   },
   "license": "MIT",
   "type": "module",
@@ -25,7 +27,9 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@cloudflare/workers-types": "^5.20261124.1",
+    "@playwright/test": "^1.59.1",
     "@scalar/api-reference": "^1.83.0",
     "@stoplight/prism-cli": "^5.16.0",
     "@stoplight/spectral-cli": "^6.17.1",

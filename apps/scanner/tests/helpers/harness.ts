@@ -8,8 +8,10 @@ import { expect } from 'vitest';
 import { createApp } from '../../src/app';
 import type { Principal } from '../../src/platform/auth';
 import { FakeLocalVerifier } from './fake-auth';
+import { SESSION_COOKIE } from '../../src/platform/security';
 import { rand } from '../../src/platform/ids';
 import { StubRecognizer } from './stub-recognizer';
+import { PEOPLE, type Who, loadSchema } from './people';
 
 export const SPEC = JSON.parse(readFileSync(new URL('../../contract/openapi.json', import.meta.url), 'utf8'));
 const ajv = new Ajv2020({ strict: false, allErrors: true });
@@ -17,39 +19,29 @@ addFormats(ajv);
 ajv.addSchema({ $id: 'spec', components: SPEC.components });
 export const covered = new Set<string>(); // "operationId status"
 
-const P = (o: Partial<Principal> & Pick<Principal, 'user_id' | 'name' | 'role' | 'scopes'>): Principal => ({ key_id: `key_${rand(12)}`, mode: 'test', ...o });
-// Stand-ins for what A&S's auth would return. Role → scopes here is a TEST FIXTURE, not a design for A&S.
-export const PEOPLE = {
-  sorterA: P({ user_id: 'usr_sam_test', name: 'Sam Sorter', role: 'sorter', scopes: ['scan:write', 'batches:read'] }),
-  sorterB: P({ user_id: 'usr_pat_test', name: 'Pat Sorter', role: 'sorter', scopes: ['scan:write', 'batches:read'] }),
-  team: P({ user_id: 'usr_terry_test', name: 'Terry Team', role: 'team', scopes: ['scan:write', 'batches:read', 'batches:read_all'] }),
-  admin: P({ user_id: 'usr_alex_test', name: 'Alex Admin', role: 'admin', scopes: ['scan:write', 'batches:read', 'batches:read_all', 'exports:create', 'batches:process'] }),
-  pending: P({ user_id: 'usr_pending_test', name: 'Penny Pending', role: 'pending', scopes: [] }), // pending/declined: no role, no scanner access
-};
-export type Who = keyof typeof PEOPLE;
-
-const SCHEMA_SQL = readFileSync(new URL('../../proposed-schema/0001_scan_tables.sql', import.meta.url), 'utf8');
+export { PEOPLE, type Who } from './people';
 
 export async function setup(opts: { limit?: number; perMinute?: number; globalPerMinute?: number; globalPerHour?: number; eventsPerBatch?: number; writeAttempts?: number; purgeChance?: number; defaults?: boolean; defaultRecognizer?: boolean; now?: () => Date; rateLimit?: import('../../src/platform/ratelimit').RateLimitHook } = {}) {
   const mf = new Miniflare({ modules: true, script: 'export default { fetch() { return new Response(null) } }', d1Databases: ['DB'] });
   const db = await mf.getD1Database('DB');
-  const stmts = SCHEMA_SQL.replace(/--[^\n]*/g, '').split(/;\s*\n/).map((x) => x.trim()).filter(Boolean);
-  for (const s of stmts) await db.prepare(s).run();
+  await loadSchema(db);
   const tokens: Record<string, Principal> = {}; const tokenOf = {} as Record<Who, string>;
   for (const [k, v] of Object.entries(PEOPLE)) { const t = `pts_test_${rand(32).replace(/[^A-Za-z0-9]/g, 'x')}`; tokens[t] = v; tokenOf[k as Who] = t; }
   const recognizer = new StubRecognizer();
   const logs: Record<string, unknown>[] = [];
   // `defaults: true` builds the app exactly as shipped (DenyAllVerifier, no recognizer configured): nothing injected.
-  const make = () => (opts.defaults ? createApp({ log: (l) => logs.push(l) }) : createApp({ verifier: new FakeLocalVerifier(tokens), deps: { ...(opts.defaultRecognizer ? {} : { recognizer }), identifyHourlyLimit: opts.limit ?? 100, identifyPerMinuteLimit: opts.perMinute ?? 20,
+  const verifier = new FakeLocalVerifier(tokens);
+  const make = () => (opts.defaults ? createApp({ log: (l) => logs.push(l) }) : createApp({ verifier, deps: { ...(opts.defaultRecognizer ? {} : { recognizer }), identifyHourlyLimit: opts.limit ?? 100, identifyPerMinuteLimit: opts.perMinute ?? 20,
     identifyGlobalPerMinute: opts.globalPerMinute, identifyGlobalPerHour: opts.globalPerHour, eventsPerBatch: opts.eventsPerBatch, writeAttempts: opts.writeAttempts, identifyPurgeChance: opts.purgeChance ?? 0,
     now: opts.now, rateLimit: opts.rateLimit }, log: (l) => logs.push(l) }));
   // app2 = a second isolate on the same D1 (its own in-memory per-batch queue), for cross-isolate race tests.
   const app = make(); const app2 = make();
   const env = { DB: db };
 
-  async function call(who: Who | null, method: string, path: string, o: { body?: unknown; form?: FormData; raw?: BodyInit; key?: string | null; headers?: Record<string, string>; host?: string; app?: 1 | 2 } = {}) {
+  async function call(who: Who | null, method: string, path: string, o: { body?: unknown; form?: FormData; raw?: BodyInit; key?: string | null; headers?: Record<string, string>; host?: string; app?: 1 | 2; via?: 'key' | 'cookie' } = {}) {
     const headers: Record<string, string> = { ...(o.headers ?? {}) };
-    if (who) headers.authorization = `Bearer ${tokenOf[who]}`;
+    if (who && o.via === 'cookie') headers.cookie = `${SESSION_COOKIE}=${tokenOf[who]}`;
+    else if (who) headers.authorization = `Bearer ${tokenOf[who]}`;
     if (['POST', 'PATCH'].includes(method) && o.key !== null) headers['idempotency-key'] = o.key ?? `k-${rand(16)}`;
     let body: BodyInit | undefined;
     if (o.raw !== undefined) body = o.raw; else if (o.form) body = o.form; else if (o.body !== undefined) { body = JSON.stringify(o.body); headers['content-type'] = 'application/json'; }
@@ -60,7 +52,7 @@ export async function setup(opts: { limit?: number; perMinute?: number; globalPe
     let json: any = null; try { json = JSON.parse(text); } catch { /* not json */ }
     return { status: res.status, headers: res.headers, text, json };
   }
-  return { mf, db, app, env, call, recognizer, logs, tokenOf, close: () => mf.dispose() };
+  return { mf, db, app, env, call, recognizer, verifier, logs, tokenOf, close: () => mf.dispose() };
 }
 export type H = Awaited<ReturnType<typeof setup>>;
 
