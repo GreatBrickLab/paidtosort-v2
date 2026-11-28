@@ -11,6 +11,7 @@ import { FakeLocalVerifier } from './fake-auth';
 import { SESSION_COOKIE } from '../../src/platform/security';
 import { rand } from '../../src/platform/ids';
 import { StubRecognizer } from './stub-recognizer';
+import { PEOPLE, type Who, loadSchema } from './people';
 
 export const SPEC = JSON.parse(readFileSync(new URL('../../contract/openapi.json', import.meta.url), 'utf8'));
 const ajv = new Ajv2020({ strict: false, allErrors: true });
@@ -18,24 +19,12 @@ addFormats(ajv);
 ajv.addSchema({ $id: 'spec', components: SPEC.components });
 export const covered = new Set<string>(); // "operationId status"
 
-const P = (o: Partial<Principal> & Pick<Principal, 'user_id' | 'name' | 'role' | 'scopes'>): Principal => ({ key_id: `key_${rand(12)}`, mode: 'test', ...o });
-// Stand-ins for what A&S's auth would return. Role → scopes here is a TEST FIXTURE, not a design for A&S.
-export const PEOPLE = {
-  sorterA: P({ user_id: 'usr_sam_test', name: 'Sam Sorter', role: 'sorter', scopes: ['scan:write', 'batches:read'] }),
-  sorterB: P({ user_id: 'usr_pat_test', name: 'Pat Sorter', role: 'sorter', scopes: ['scan:write', 'batches:read'] }),
-  team: P({ user_id: 'usr_terry_test', name: 'Terry Team', role: 'team', scopes: ['scan:write', 'batches:read', 'batches:read_all'] }),
-  admin: P({ user_id: 'usr_alex_test', name: 'Alex Admin', role: 'admin', scopes: ['scan:write', 'batches:read', 'batches:read_all', 'exports:create', 'batches:process'] }),
-  pending: P({ user_id: 'usr_pending_test', name: 'Penny Pending', role: 'pending', scopes: [] }), // pending/declined: no role, no scanner access
-};
-export type Who = keyof typeof PEOPLE;
-
-const SCHEMA_SQL = readFileSync(new URL('../../proposed-schema/0001_scan_tables.sql', import.meta.url), 'utf8');
+export { PEOPLE, type Who } from './people';
 
 export async function setup(opts: { limit?: number; perMinute?: number; globalPerMinute?: number; globalPerHour?: number; eventsPerBatch?: number; writeAttempts?: number; purgeChance?: number; defaults?: boolean; defaultRecognizer?: boolean; now?: () => Date; rateLimit?: import('../../src/platform/ratelimit').RateLimitHook } = {}) {
   const mf = new Miniflare({ modules: true, script: 'export default { fetch() { return new Response(null) } }', d1Databases: ['DB'] });
   const db = await mf.getD1Database('DB');
-  const stmts = SCHEMA_SQL.replace(/--[^\n]*/g, '').split(/;\s*\n/).map((x) => x.trim()).filter(Boolean);
-  for (const s of stmts) await db.prepare(s).run();
+  await loadSchema(db);
   const tokens: Record<string, Principal> = {}; const tokenOf = {} as Record<Who, string>;
   for (const [k, v] of Object.entries(PEOPLE)) { const t = `pts_test_${rand(32).replace(/[^A-Za-z0-9]/g, 'x')}`; tokens[t] = v; tokenOf[k as Who] = t; }
   const recognizer = new StubRecognizer();

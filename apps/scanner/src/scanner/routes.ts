@@ -7,8 +7,8 @@ import * as S from './schemas';
 
 const PROBLEM_TEXT: Record<number, string> = {
   400: '`invalid_request` (with `errors[]`), `idempotency_key_missing`, `ambiguous_credentials` (session cookie and API key on one request) or `too_many_crops`',
-  401: '`api_key_missing` or `api_key_invalid`',
-  403: '`forbidden`, with `need` naming the missing scope (or `owner`)',
+  401: '`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`',
+  403: '`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site',
   404: '`not_found` (also for batches the key may not see, so ids do not leak)',
   409: 'A state rule refused the write (see `code`), including `batch_event_limit` when a batch is full, or `write_conflict` (other changes to this batch landed first; nothing saved; `Retry-After`; retry with the same Idempotency-Key)',
   413: '`crop_too_large` (crop over 300 KB) or `body_too_large`',

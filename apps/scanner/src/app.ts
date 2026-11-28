@@ -1,7 +1,7 @@
 // Composition: the platform shell (src/platform) + the scanner section (src/scanner), mounted at /api/v1.
 import { API_BASE } from './platform/conventions';
-import { type AuthVerifier, DenyAllVerifier, requireAuth } from './platform/auth';
-import { bodyCap, noImagesExcept, oneCredentialOnly, sameOriginForCookieWrites } from './platform/security';
+import { type AuthVerifier, DenyAllVerifier, requireAuth, requireRole } from './platform/auth';
+import { bodyCap, noImagesExcept, oneCredentialOnly, sameSiteForCookies } from './platform/security';
 import { ID_LIMITS, MAX_JSON_BODY_BYTES, cropCountGuard } from './scanner/limits';
 import { createPlatformApp, newSectionRouter } from './platform/base';
 import { createScannerRouter, type ScannerDeps } from './scanner/api';
@@ -62,10 +62,11 @@ export function createApp(over: AppOverrides = {}) {
   // Shipped default is fail-closed: every caller gets 401 until A&S's verifier is passed in. Tests inject a fake one.
   const verifier = over.verifier ?? new DenyAllVerifier();
   const isIdRoute = (m: string, p: string) => m === 'POST' && (/^\/api\/v1\/scanner\/batches\/[^/]+\/cards$/.test(p) || /^\/api\/v1\/scanner\/cards\/[^/]+\/identify$/.test(p));
-  // 1) header-only guards, 2) auth, 3) only then read the body (A&S review M1).
-  app.use(`${API_BASE}/*`, sameOriginForCookieWrites);
+  // 1) header-only guards (one credential, then the cookie same-site check), 2) auth, 3) only then read the body (A&S M1).
   app.use(`${API_BASE}/*`, oneCredentialOnly);
+  app.use(`${API_BASE}/*`, sameSiteForCookies);
   app.use(`${API_BASE}/scanner/*`, requireAuth(() => verifier));
+  app.use(`${API_BASE}/scanner/*`, requireRole);
   app.use(`${API_BASE}/scanner/*`, bodyCap((m, p) => (isIdRoute(m, p) ? ID_LIMITS.maxIdBodyBytes : MAX_JSON_BODY_BYTES)));
   app.use(`${API_BASE}/scanner/*`, noImagesExcept(isIdRoute));
   app.use(`${API_BASE}/scanner/*`, cropCountGuard(isIdRoute));

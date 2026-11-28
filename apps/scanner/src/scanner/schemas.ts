@@ -12,6 +12,8 @@ export const ExportId = id('exp', 'ScannerExportId', 'exp_4RtYb8Nq2LmW9xKp');
 export const DrawerCode = z.string().regex(/^[A-Z0-9][A-Z0-9 ._-]{0,23}$/).openapi('ScannerDrawerCode', { description: 'UPPER case. Typed or scanned codes match without regard to case.', example: 'TEST-A1' });
 export const Timestamp = z.string().datetime().openapi('Timestamp', { description: 'UTC, ISO 8601', example: '2026-11-24T17:25:00Z' });
 export const Cents = z.number().int().nullable();
+/** The platform account service's user id; the scan_* tables hold 1 to 64 characters (proposed-schema CHECKs). */
+export const UserId = z.string().min(1).max(64).openapi('ScannerUserId', { example: 'usr_sam_test' });
 /** Nullable reference that generates `oneOf: [$ref, {type: null}]` (zod-openapi's .nullable() on a registered schema emits a broken allOf). */
 const orNull = <T extends z.ZodTypeAny>(t: T) => z.union([t, z.null()]);
 export const Currency = z.literal('USD');
@@ -35,7 +37,7 @@ export const Problem = z.object({
 
 export const Me = z.object({
   object: z.literal('me'),
-  user: z.object({ id: z.string(), name: z.string(), role: z.enum(['sorter', 'team', 'admin']) }),
+  user: z.object({ id: UserId, name: z.string(), role: z.enum(['sorter', 'team', 'admin']) }),
   key: z.object({ id: z.string().nullable(), mode: z.enum(['test', 'live']), scopes: z.array(Scope) }),
 }).openapi('ScannerMe', { description: 'Echo of what the auth layer (owned by Accounts and Security) said about this caller.' });
 
@@ -79,7 +81,7 @@ export const Card = z.object({
 
 export const Batch = z.object({
   id: BatchId, object: z.literal('batch'), name: z.string().max(60), status: BatchStatus, condition: Condition, note: z.string().max(500),
-  owner: z.object({ id: z.string(), name: z.string() }), counts: Counts,
+  owner: z.object({ id: UserId, name: z.string() }), counts: Counts,
   estimated_value_cents: Cents.openapi({ description: 'Batch value from Parts and Orders data, shown to everyone. null when unknown.' }), currency: Currency,
   current_drawer: orNull(DrawerCode), exports: z.number().int(), last_seq: z.number().int(), created_at: Timestamp, updated_at: Timestamp,
   finished_at: orNull(Timestamp), processed_at: orNull(Timestamp),
@@ -96,7 +98,7 @@ export const EventType = z.enum(['batch.created', 'batch.renamed', 'batch.noted'
   'card.decided', 'card.reopened', 'batch.finished', 'batch.reopened', 'batch.exported', 'batch.processed']).openapi('ScannerEventType');
 export const Event = z.object({
   id: z.string().regex(/^evt_/), seq: z.number().int().min(1), type: EventType, payload: z.record(z.string(), z.unknown()),
-  user_id: z.string(), key_id: z.string().nullable(), device_id: z.string().nullable(), at: Timestamp,
+  user_id: UserId, key_id: z.string().nullable(), device_id: z.string().nullable(), at: Timestamp,
 }).openapi('ScannerEvent');
 
 export const Photo = z.object({ id: PhotoId, object: z.literal('photo'), number: z.number().int().min(1), drawer_code: DrawerCode, boxes: z.number().int().min(1).max(200) }).strict().openapi('ScannerPhoto');

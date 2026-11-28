@@ -22,7 +22,8 @@ export function hasSessionCookie(cookieHeader: string | undefined | null): boole
     return eq > 0 && part.slice(0, eq).trim() === SESSION_COOKIE && part.slice(eq + 1).trim() !== '';
   });
 }
-const hasBearer = (h: string | undefined) => /^Bearer\s/i.test(h ?? '');
+/** A key credential is ANY non-empty Authorization header, whatever the scheme (A&S requireAuth spec §2). */
+export const hasKeyCredential = (h: string | undefined | null) => (h ?? '').trim() !== '';
 
 /** §4 standard headers (every reply, errors included) + API reply rules. */
 export const STANDARD_HEADERS: Record<string, string> = {
@@ -45,23 +46,27 @@ const WRITE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 /** G4: a request carrying BOTH our session cookie and an API key is refused (400) on every route, before auth. */
 export const oneCredentialOnly: MiddlewareHandler = async (c, next) => {
-  if (hasSessionCookie(c.req.header('cookie')) && hasBearer(c.req.header('authorization')))
+  if (hasSessionCookie(c.req.header('cookie')) && hasKeyCredential(c.req.header('authorization')))
     throw problem(400, 'ambiguous_credentials', { detail: 'Use either an API key or a session cookie, not both.' });
   await next();
 };
 
 /**
- * §5 test 8 + G5: cookie-auth writes must be provably same-origin: `Origin` equal to this origin, or (when the browser
- * sent no Origin) `Sec-Fetch-Site: same-origin`. Missing both → refused. Key-auth calls (curl, servers) carry no session
- * cookie and are not affected; browsers can't send a Bearer header cross-site without a CORS preflight we never answer.
+ * A&S requireAuth spec §3 (cookie path only; key calls carry no ambient credential and are never checked). Runs after
+ * oneCredentialOnly and before auth. Origin is compared as an exact string, never by suffix or allow-list.
+ * Writes: `Origin` equal to this origin with `Sec-Fetch-Site` absent or `same-origin`; with no `Origin`, only
+ * `Sec-Fetch-Site: same-origin`. Reads: refused when `Sec-Fetch-Site` is `cross-site` or `same-site` (a sibling
+ * subdomain is not trusted). Refusal is 403 `cross_origin_refused`.
  */
-export const sameOriginForCookieWrites: MiddlewareHandler = async (c, next) => {
-  if (WRITE.has(c.req.method) && hasSessionCookie(c.req.header('cookie')) && !hasBearer(c.req.header('authorization'))) {
+export const sameSiteForCookies: MiddlewareHandler = async (c, next) => {
+  if (hasSessionCookie(c.req.header('cookie')) && !hasKeyCredential(c.req.header('authorization'))) {
     const origin = c.req.header('origin');
     const site = c.req.header('sec-fetch-site');
-    const self = new URL(c.req.url).origin;
-    const ok = origin ? origin === self && site !== 'cross-site' && site !== 'same-site' : site === 'same-origin';
-    if (!ok) throw problem(403, 'cross_origin_refused');
+    if (WRITE.has(c.req.method)) {
+      const self = new URL(c.req.url).origin;
+      const ok = origin ? origin === self && (site === undefined || site === 'same-origin') : site === 'same-origin';
+      if (!ok) throw problem(403, 'cross_origin_refused');
+    } else if (site === 'cross-site' || site === 'same-site') throw problem(403, 'cross_origin_refused');
   }
   await next();
 };

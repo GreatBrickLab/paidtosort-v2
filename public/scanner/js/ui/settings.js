@@ -1,0 +1,15 @@
+// Your settings. Only settings that change something on the screens that exist today are shown (v1 failure #9);
+// part values and photo mode join when cards and the camera ship.
+import {h} from './dom.js';
+import {SETTINGS} from '../shared/settings-schema.js';
+import {loadPrefs} from '../prefs.js';
+
+const LABELS = {theme: {label: 'Look', system: 'Follow my device', light: 'Light', dark: 'Dark'}};
+
+export function settingsPanel(prefs = loadPrefs()) {
+  return h('section', {class: 'panel', 'aria-labelledby': 'settings-h'}, h('h2', {id: 'settings-h'}, 'Your settings'),
+    Object.entries(LABELS).map(([key, labels]) => h('div', {class: 'field'},
+      h('label', {for: `set-${key}`, class: 'label'}, labels.label),
+      h('select', {id: `set-${key}`, class: 'input', 'data-action': `setting-${key}`},
+        SETTINGS[key].values.map(v => h('option', {value: v, selected: prefs[key] === v}, labels[v]))))));
+}
