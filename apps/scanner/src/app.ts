@@ -22,7 +22,7 @@ export const SPEC_DOC = {
     description: [
       '**DRAFT 1** (Chris\'s process: draft → review → rebuilt twice into a clean final spec). Local work in progress; not deployed.',
       'Merged into the platform spec at `/api/v1/openapi.json` (server `/api/v1`, paths under `/scanner/`, operationIds and components prefixed `scanner`/`Scanner`).',
-      'Every request needs an API key (`Authorization: Bearer …`). Identity, roles and keys belong to Accounts and Security; the scanner only reads the scopes A&S gives it.',
+      'Every request needs exactly one credential: the platform session cookie (browsers, sent by the sign-in page) or an API key (`Authorization: Bearer …`, scripts). Both on one request is 400 `ambiguous_credentials`. Identity, roles and keys belong to Accounts and Security; the scanner only reads the scopes A&S gives it.',
       'Every POST/PATCH needs `Idempotency-Key`. Errors are RFC 9457 `application/problem+json` with `code` and `request_id`. Lists use `limit` + `cursor`. snake_case, UTC ISO 8601, money in integer cents with `currency`.',
       'Photos are never uploaded or stored; one small crop per part is named on the server by the free recognizer tier and held in memory for that call only.',
     ].join('\n\n'),
@@ -46,7 +46,7 @@ export const SPEC_DOC = {
 export function buildScannerRouter(getDeps: Parameters<typeof createScannerRouter>[0]) {
   const r = createScannerRouter(getDeps);
   r.openAPIRegistry.registerComponent('securitySchemes', 'api_key', { type: 'http', scheme: 'bearer',
-    description: 'Every caller needs an API key (`Authorization: Bearer …`), issued and verified by the platform account service. Keys carry scopes; every query is scoped to the key owner.' });
+    description: 'Scripts send an API key (`Authorization: Bearer …`), issued and verified by the platform account service. Keys carry scopes; every query is scoped to the key owner.' });
   return r;
 }
 

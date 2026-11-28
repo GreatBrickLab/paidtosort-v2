@@ -30,7 +30,8 @@ export async function setup(opts: { limit?: number; perMinute?: number; globalPe
   const recognizer = new StubRecognizer();
   const logs: Record<string, unknown>[] = [];
   // `defaults: true` builds the app exactly as shipped (DenyAllVerifier, no recognizer configured): nothing injected.
-  const make = () => (opts.defaults ? createApp({ log: (l) => logs.push(l) }) : createApp({ verifier: new FakeLocalVerifier(tokens), deps: { ...(opts.defaultRecognizer ? {} : { recognizer }), identifyHourlyLimit: opts.limit ?? 100, identifyPerMinuteLimit: opts.perMinute ?? 20,
+  const verifier = new FakeLocalVerifier(tokens);
+  const make = () => (opts.defaults ? createApp({ log: (l) => logs.push(l) }) : createApp({ verifier, deps: { ...(opts.defaultRecognizer ? {} : { recognizer }), identifyHourlyLimit: opts.limit ?? 100, identifyPerMinuteLimit: opts.perMinute ?? 20,
     identifyGlobalPerMinute: opts.globalPerMinute, identifyGlobalPerHour: opts.globalPerHour, eventsPerBatch: opts.eventsPerBatch, writeAttempts: opts.writeAttempts, identifyPurgeChance: opts.purgeChance ?? 0,
     now: opts.now, rateLimit: opts.rateLimit }, log: (l) => logs.push(l) }));
   // app2 = a second isolate on the same D1 (its own in-memory per-batch queue), for cross-isolate race tests.
@@ -51,7 +52,7 @@ export async function setup(opts: { limit?: number; perMinute?: number; globalPe
     let json: any = null; try { json = JSON.parse(text); } catch { /* not json */ }
     return { status: res.status, headers: res.headers, text, json };
   }
-  return { mf, db, app, env, call, recognizer, logs, tokenOf, close: () => mf.dispose() };
+  return { mf, db, app, env, call, recognizer, verifier, logs, tokenOf, close: () => mf.dispose() };
 }
 export type H = Awaited<ReturnType<typeof setup>>;
 

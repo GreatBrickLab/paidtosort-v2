@@ -27,7 +27,7 @@ describe('M1: auth runs before anything reads the body', () => {
     for (const path of ['/scanner/batches', '/scanner/batches/bat_xxxxxxxxxxxxxxxx/cards', '/scanner/batches/bat_xxxxxxxxxxxxxxxx/events']) {
       const s = stream(5 * MB);
       const r = await h.call(null, 'POST', path, { raw: s.body, headers: { 'content-type': 'application/octet-stream' } });
-      expect(r.status, path).toBe(401); expect(r.json.code).toBe('api_key_missing');
+      expect(r.status, path).toBe(401); expect(r.json.code).toBe('unauthenticated');
       expect(s.pulled(), path).toBeLessThan(MB);
     }
   });
@@ -129,11 +129,11 @@ describe('G5: cookie-auth writes must prove same-origin', () => {
     h = await setup();
     expect((await h.call(null, 'POST', '/scanner/batches', { body: { condition: 'U' }, headers: { cookie: SESSION, 'sec-fetch-site': 'same-site' } })).status).toBe(403);
   });
-  test('same-origin proof passes the guard (then auth decides: 401 until A&S cookie auth exists)', async () => {
+  test('same-origin proof passes the guard (then the session verifier decides: 401 session_invalid for an unknown session)', async () => {
     h = await setup();
     for (const extra of [{ origin: 'http://localhost' }, { 'sec-fetch-site': 'same-origin' }] as Record<string, string>[]) {
       const r = await h.call(null, 'POST', '/scanner/batches', { body: { condition: 'U' }, headers: { cookie: SESSION, ...extra } });
-      expect(r.status).toBe(401);
+      expect(r.status).toBe(401); expect(r.json.code).toBe('session_invalid');
     }
   });
 });

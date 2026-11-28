@@ -11,7 +11,7 @@ info:
 
     Merged into the platform spec at `/api/v1/openapi.json` (server `/api/v1`, paths under `/scanner/`, operationIds and components prefixed `scanner`/`Scanner`).
 
-    Every request needs an API key (`Authorization: Bearer …`). Identity, roles and keys belong to Accounts and Security; the scanner only reads the scopes A&S gives it.
+    Every request needs exactly one credential: the platform session cookie (browsers, sent by the sign-in page) or an API key (`Authorization: Bearer …`, scripts). Both on one request is 400 `ambiguous_credentials`. Identity, roles and keys belong to Accounts and Security; the scanner only reads the scopes A&S gives it.
 
     Every POST/PATCH needs `Idempotency-Key`. Errors are RFC 9457 `application/problem+json` with `code` and `request_id`. Lists use `limit` + `cursor`. snake_case, UTC ISO 8601, money in integer cents with `currency`.
 
@@ -47,7 +47,7 @@ components:
     api_key:
       type: http
       scheme: bearer
-      description: "Every caller needs an API key (`Authorization: Bearer …`), issued and verified by the platform account service. Keys carry scopes; every query is scoped to the key owner."
+      description: "Scripts send an API key (`Authorization: Bearer …`), issued and verified by the platform account service. Keys carry scopes; every query is scoped to the key owner."
   schemas:
     ScannerMe:
       type: object
@@ -60,7 +60,7 @@ components:
           type: object
           properties:
             id:
-              type: string
+              $ref: "#/components/schemas/ScannerUserId"
             name:
               type: string
             role:
@@ -98,6 +98,11 @@ components:
         - user
         - key
       description: Echo of what the auth layer (owned by Accounts and Security) said about this caller.
+    ScannerUserId:
+      type: string
+      minLength: 1
+      maxLength: 64
+      example: usr_sam_test
     ApiKeyScope:
       type: string
       enum:
@@ -222,7 +227,7 @@ components:
           type: object
           properties:
             id:
-              type: string
+              $ref: "#/components/schemas/ScannerUserId"
             name:
               type: string
           required:
@@ -758,7 +763,7 @@ components:
           type: object
           additionalProperties: {}
         user_id:
-          type: string
+          $ref: "#/components/schemas/ScannerUserId"
         key_id:
           type:
             - string
@@ -1289,7 +1294,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "401":
-          description: "`api_key_missing` or `api_key_invalid`"
+          description: "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`"
           headers:
             WWW-Authenticate:
               schema:
@@ -1299,7 +1304,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "403":
-          description: "`forbidden`, with `need` naming the missing scope (or `owner`)"
+          description: "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site"
           content:
             application/problem+json:
               schema:
@@ -1357,7 +1362,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "401":
-          description: "`api_key_missing` or `api_key_invalid`"
+          description: "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`"
           headers:
             WWW-Authenticate:
               schema:
@@ -1367,7 +1372,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "403":
-          description: "`forbidden`, with `need` naming the missing scope (or `owner`)"
+          description: "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site"
           content:
             application/problem+json:
               schema:
@@ -1415,7 +1420,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "401":
-          description: "`api_key_missing` or `api_key_invalid`"
+          description: "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`"
           headers:
             WWW-Authenticate:
               schema:
@@ -1425,7 +1430,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "403":
-          description: "`forbidden`, with `need` naming the missing scope (or `owner`)"
+          description: "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site"
           content:
             application/problem+json:
               schema:
@@ -1506,7 +1511,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "401":
-          description: "`api_key_missing` or `api_key_invalid`"
+          description: "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`"
           headers:
             WWW-Authenticate:
               schema:
@@ -1516,7 +1521,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "403":
-          description: "`forbidden`, with `need` naming the missing scope (or `owner`)"
+          description: "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site"
           content:
             application/problem+json:
               schema:
@@ -1569,7 +1574,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "401":
-          description: "`api_key_missing` or `api_key_invalid`"
+          description: "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`"
           headers:
             WWW-Authenticate:
               schema:
@@ -1579,7 +1584,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "403":
-          description: "`forbidden`, with `need` naming the missing scope (or `owner`)"
+          description: "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site"
           content:
             application/problem+json:
               schema:
@@ -1651,7 +1656,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "401":
-          description: "`api_key_missing` or `api_key_invalid`"
+          description: "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`"
           headers:
             WWW-Authenticate:
               schema:
@@ -1661,7 +1666,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "403":
-          description: "`forbidden`, with `need` naming the missing scope (or `owner`)"
+          description: "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site"
           content:
             application/problem+json:
               schema:
@@ -1733,7 +1738,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "401":
-          description: "`api_key_missing` or `api_key_invalid`"
+          description: "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`"
           headers:
             WWW-Authenticate:
               schema:
@@ -1743,7 +1748,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "403":
-          description: "`forbidden`, with `need` naming the missing scope (or `owner`)"
+          description: "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site"
           content:
             application/problem+json:
               schema:
@@ -1815,7 +1820,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "401":
-          description: "`api_key_missing` or `api_key_invalid`"
+          description: "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`"
           headers:
             WWW-Authenticate:
               schema:
@@ -1825,7 +1830,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "403":
-          description: "`forbidden`, with `need` naming the missing scope (or `owner`)"
+          description: "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site"
           content:
             application/problem+json:
               schema:
@@ -1912,7 +1917,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "401":
-          description: "`api_key_missing` or `api_key_invalid`"
+          description: "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`"
           headers:
             WWW-Authenticate:
               schema:
@@ -1922,7 +1927,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "403":
-          description: "`forbidden`, with `need` naming the missing scope (or `owner`)"
+          description: "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site"
           content:
             application/problem+json:
               schema:
@@ -1974,7 +1979,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "401":
-          description: "`api_key_missing` or `api_key_invalid`"
+          description: "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`"
           headers:
             WWW-Authenticate:
               schema:
@@ -1984,7 +1989,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "403":
-          description: "`forbidden`, with `need` naming the missing scope (or `owner`)"
+          description: "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site"
           content:
             application/problem+json:
               schema:
@@ -2063,7 +2068,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "401":
-          description: "`api_key_missing` or `api_key_invalid`"
+          description: "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`"
           headers:
             WWW-Authenticate:
               schema:
@@ -2073,7 +2078,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "403":
-          description: "`forbidden`, with `need` naming the missing scope (or `owner`)"
+          description: "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site"
           content:
             application/problem+json:
               schema:
@@ -2133,7 +2138,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "401":
-          description: "`api_key_missing` or `api_key_invalid`"
+          description: "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`"
           headers:
             WWW-Authenticate:
               schema:
@@ -2143,7 +2148,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "403":
-          description: "`forbidden`, with `need` naming the missing scope (or `owner`)"
+          description: "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site"
           content:
             application/problem+json:
               schema:
@@ -2221,7 +2226,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "401":
-          description: "`api_key_missing` or `api_key_invalid`"
+          description: "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`"
           headers:
             WWW-Authenticate:
               schema:
@@ -2231,7 +2236,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "403":
-          description: "`forbidden`, with `need` naming the missing scope (or `owner`)"
+          description: "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site"
           content:
             application/problem+json:
               schema:
@@ -2349,7 +2354,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "401":
-          description: "`api_key_missing` or `api_key_invalid`"
+          description: "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`"
           headers:
             WWW-Authenticate:
               schema:
@@ -2359,7 +2364,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "403":
-          description: "`forbidden`, with `need` naming the missing scope (or `owner`)"
+          description: "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site"
           content:
             application/problem+json:
               schema:
@@ -2412,7 +2417,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "401":
-          description: "`api_key_missing` or `api_key_invalid`"
+          description: "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`"
           headers:
             WWW-Authenticate:
               schema:
@@ -2422,7 +2427,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "403":
-          description: "`forbidden`, with `need` naming the missing scope (or `owner`)"
+          description: "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site"
           content:
             application/problem+json:
               schema:
@@ -2521,7 +2526,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "401":
-          description: "`api_key_missing` or `api_key_invalid`"
+          description: "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`"
           headers:
             WWW-Authenticate:
               schema:
@@ -2531,7 +2536,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "403":
-          description: "`forbidden`, with `need` naming the missing scope (or `owner`)"
+          description: "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site"
           content:
             application/problem+json:
               schema:
@@ -2584,7 +2589,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "401":
-          description: "`api_key_missing` or `api_key_invalid`"
+          description: "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`"
           headers:
             WWW-Authenticate:
               schema:
@@ -2594,7 +2599,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "403":
-          description: "`forbidden`, with `need` naming the missing scope (or `owner`)"
+          description: "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site"
           content:
             application/problem+json:
               schema:
@@ -2672,7 +2677,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "401":
-          description: "`api_key_missing` or `api_key_invalid`"
+          description: "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`"
           headers:
             WWW-Authenticate:
               schema:
@@ -2682,7 +2687,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "403":
-          description: "`forbidden`, with `need` naming the missing scope (or `owner`)"
+          description: "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site"
           content:
             application/problem+json:
               schema:
@@ -2784,7 +2789,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "401":
-          description: "`api_key_missing` or `api_key_invalid`"
+          description: "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`"
           headers:
             WWW-Authenticate:
               schema:
@@ -2794,7 +2799,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "403":
-          description: "`forbidden`, with `need` naming the missing scope (or `owner`)"
+          description: "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site"
           content:
             application/problem+json:
               schema:
@@ -2866,7 +2871,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "401":
-          description: "`api_key_missing` or `api_key_invalid`"
+          description: "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`"
           headers:
             WWW-Authenticate:
               schema:
@@ -2876,7 +2881,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "403":
-          description: "`forbidden`, with `need` naming the missing scope (or `owner`)"
+          description: "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site"
           content:
             application/problem+json:
               schema:
@@ -2954,7 +2959,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "401":
-          description: "`api_key_missing` or `api_key_invalid`"
+          description: "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`"
           headers:
             WWW-Authenticate:
               schema:
@@ -2964,7 +2969,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "403":
-          description: "`forbidden`, with `need` naming the missing scope (or `owner`)"
+          description: "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site"
           content:
             application/problem+json:
               schema:
@@ -3042,7 +3047,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "401":
-          description: "`api_key_missing` or `api_key_invalid`"
+          description: "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`"
           headers:
             WWW-Authenticate:
               schema:
@@ -3052,7 +3057,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "403":
-          description: "`forbidden`, with `need` naming the missing scope (or `owner`)"
+          description: "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site"
           content:
             application/problem+json:
               schema:
@@ -3130,7 +3135,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "401":
-          description: "`api_key_missing` or `api_key_invalid`"
+          description: "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`"
           headers:
             WWW-Authenticate:
               schema:
@@ -3140,7 +3145,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "403":
-          description: "`forbidden`, with `need` naming the missing scope (or `owner`)"
+          description: "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site"
           content:
             application/problem+json:
               schema:
@@ -3218,7 +3223,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "401":
-          description: "`api_key_missing` or `api_key_invalid`"
+          description: "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`"
           headers:
             WWW-Authenticate:
               schema:
@@ -3228,7 +3233,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "403":
-          description: "`forbidden`, with `need` naming the missing scope (or `owner`)"
+          description: "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site"
           content:
             application/problem+json:
               schema:
@@ -3290,7 +3295,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "401":
-          description: "`api_key_missing` or `api_key_invalid`"
+          description: "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`"
           headers:
             WWW-Authenticate:
               schema:
@@ -3300,7 +3305,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "403":
-          description: "`forbidden`, with `need` naming the missing scope (or `owner`)"
+          description: "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site"
           content:
             application/problem+json:
               schema:
@@ -3349,7 +3354,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "401":
-          description: "`api_key_missing` or `api_key_invalid`"
+          description: "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`"
           headers:
             WWW-Authenticate:
               schema:
@@ -3359,7 +3364,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "403":
-          description: "`forbidden`, with `need` naming the missing scope (or `owner`)"
+          description: "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site"
           content:
             application/problem+json:
               schema:
@@ -3417,7 +3422,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "401":
-          description: "`api_key_missing` or `api_key_invalid`"
+          description: "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`"
           headers:
             WWW-Authenticate:
               schema:
@@ -3427,7 +3432,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "403":
-          description: "`forbidden`, with `need` naming the missing scope (or `owner`)"
+          description: "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site"
           content:
             application/problem+json:
               schema:
@@ -3455,7 +3460,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "401":
-          description: "`api_key_missing` or `api_key_invalid`"
+          description: "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`"
           headers:
             WWW-Authenticate:
               schema:
@@ -3465,7 +3470,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "403":
-          description: "`forbidden`, with `need` naming the missing scope (or `owner`)"
+          description: "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site"
           content:
             application/problem+json:
               schema:

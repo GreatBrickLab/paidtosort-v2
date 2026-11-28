@@ -67,7 +67,7 @@ test('the security table covers every operation in the contract', () => {
 describe.each(Object.entries(ROUTES))('%s', (op, r) => {
   test('kit #1 signed out → 401, no data (also for an unknown or live-looking key)', async () => {
     const res = conforms(await send(null, r), r.method, r.tpl);
-    expect(res.status).toBe(401); expect(res.json.code).toBe('api_key_missing'); NO_DATA(res.json);
+    expect(res.status).toBe(401); expect(res.json.code).toBe('unauthenticated'); NO_DATA(res.json);
     // fake keys built at runtime so the secrets scan stays clean
     for (const bad of ['test', 'live'].map((m) => `pts_${m}_${'A'.repeat(32)}`)) {
       const b = conforms(await send(null, r, { authorization: `Bearer ${bad}` }), r.method, r.tpl);

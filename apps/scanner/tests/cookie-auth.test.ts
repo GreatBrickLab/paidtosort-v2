@@ -1,60 +1,147 @@
-// G-3 (slice 1, for A&S review): the verifier decides. A browser with only the session cookie reaches the verifier
-// instead of being refused for a missing Bearer header. Cookie plus key stays refused (G4), cross-site cookie writes stay
-// refused (G5), the body is still not read before auth (M1), and the shipped DenyAllVerifier still refuses everyone.
+// A&S requireAuth spec (v2-requireAuth-spec.md, Nov 28 2026), section 4: the twelve required tests, through the real app.
+// Cookie for the browser OR key for scripts, never both; no Bearer requirement before the verifier. AUTH CODE: A&S review.
 import { afterEach, describe, expect, test } from 'vitest';
-import { SESSION_COOKIE } from '../src/platform/security';
-import { type H, conforms, setup } from './helpers/harness';
+import { SESSION_COOKIE, STANDARD_HEADERS } from '../src/platform/security';
+import { type H, batchWithDrawer, cardForm, conforms, setup } from './helpers/harness';
 
 let h: H | null = null;
 afterEach(async () => { await h?.close(); h = null; });
-const SAME = { origin: 'http://localhost' };
+const SELF = 'http://localhost';
+const SAME = { origin: SELF };
+const CF_ONLY = 'CF_Authorization=edge-gate-jwt; __cf_bm=abc';
 
-describe('G-3: session cookie reaches the verifier', () => {
-  test('cookie only → the verifier decides (200 for a valid session)', async () => {
+/** #12: problem+json with code and request_id, plus every standard header. */
+function isStandardProblem(r: { status: number; headers: Headers; json: any }) {
+  expect(r.headers.get('content-type')).toMatch(/^application\/problem\+json/);
+  expect(r.json.code).toEqual(expect.any(String));
+  expect(r.json.request_id).toBe(r.headers.get('x-request-id'));
+  for (const [k, v] of Object.entries(STANDARD_HEADERS)) expect(r.headers.get(k), k).toBe(v);
+}
+function streamed(total: number) {
+  let sent = 0; const chunk = new Uint8Array(64 * 1024).fill(120);
+  const body = new ReadableStream<Uint8Array>({ pull(ctl) { if (sent >= total) return ctl.close(); sent += chunk.byteLength; ctl.enqueue(chunk); } });
+  return { body, pulled: () => sent };
+}
+
+describe('A&S requireAuth spec §4', () => {
+  test('#1 cookie only, valid session: GET and same-origin POST → 2xx (regression for the Bearer-first bug)', async () => {
     h = await setup();
-    const r = conforms(await h.call('sorterA', 'GET', '/scanner/me', { via: 'cookie' }), 'GET', '/scanner/me');
-    expect(r.status).toBe(200); expect(r.json.user.id).toBe('usr_sam_test');
+    const me = conforms(await h.call('sorterA', 'GET', '/scanner/me', { via: 'cookie' }), 'GET', '/scanner/me');
+    expect(me.status).toBe(200); expect(me.json.user.id).toBe('usr_sam_test');
+    const b = conforms(await h.call('sorterA', 'POST', '/scanner/batches', { via: 'cookie', body: { condition: 'U' }, headers: SAME }), 'POST', '/scanner/batches');
+    expect(b.status).toBe(201); expect(b.json.owner.id).toBe('usr_sam_test');
+    const s = await h.call('sorterA', 'POST', `/scanner/batches/${b.json.id}/drawers`, { via: 'cookie', body: { code: 'a1' }, headers: { 'sec-fetch-site': 'same-origin' } });
+    expect(s.status).toBe(201);
+    expect(h.verifier.keyCalls).toBe(0);
   });
-  test('cookie-only same-origin write works and is owned by the cookie user', async () => {
-    h = await setup();
-    const r = await h.call('sorterA', 'POST', '/scanner/batches', { via: 'cookie', body: { condition: 'U' }, headers: SAME });
-    expect(r.status, r.text).toBe(201); expect(r.json.owner.id).toBe('usr_sam_test');
-  });
-  test('cookie-only cross-site write → 403 cross_origin_refused before auth', async () => {
+  test('#2 cookie only, POST from https://evil.example → 403 cross_origin_refused, verifier not called', async () => {
     h = await setup();
     const r = await h.call('sorterA', 'POST', '/scanner/batches', { via: 'cookie', body: { condition: 'U' }, headers: { origin: 'https://evil.example' } });
-    expect(r.status).toBe(403); expect(r.json.code).toBe('cross_origin_refused');
+    expect(r.status).toBe(403); expect(r.json.code).toBe('cross_origin_refused'); isStandardProblem(r);
+    expect(h.verifier.calls).toBe(0);
   });
-  test('unknown session value → 401 api_key_invalid', async () => {
+  test('#3 cookie only, POST with no Origin and no Sec-Fetch-Site → 403', async () => {
     h = await setup();
-    const r = await h.call(null, 'GET', '/scanner/me', { headers: { cookie: `${SESSION_COOKIE}=not-a-session` } });
-    expect(r.status).toBe(401); expect(r.json.code).toBe('api_key_invalid');
+    const r = await h.call('sorterA', 'POST', '/scanner/batches', { via: 'cookie', body: { condition: 'U' } });
+    expect(r.status).toBe(403); expect(r.json.code).toBe('cross_origin_refused'); isStandardProblem(r);
+    expect(h.verifier.calls).toBe(0);
   });
-  test('no cookie and no key → 401 api_key_missing (unchanged)', async () => {
+  test('#3b cookie only, POST with the right Origin but Sec-Fetch-Site none or same-site → 403', async () => {
     h = await setup();
-    const r = await h.call(null, 'GET', '/scanner/me');
-    expect(r.status).toBe(401); expect(r.json.code).toBe('api_key_missing');
+    for (const site of ['none', 'same-site', 'cross-site']) {
+      const r = await h.call('sorterA', 'POST', '/scanner/batches', { via: 'cookie', body: { condition: 'U' }, headers: { ...SAME, 'sec-fetch-site': site } });
+      expect(r.status, site).toBe(403);
+    }
   });
-  test('other cookies alone (edge gate) are not a credential → 401 api_key_missing', async () => {
+  test('#4 cookie only, GET with Sec-Fetch-Site cross-site → 403; same-site → 403; none or missing → allowed', async () => {
     h = await setup();
-    const r = await h.call(null, 'GET', '/scanner/me', { headers: { cookie: 'CF_Authorization=edge; __cf_bm=x' } });
-    expect(r.status).toBe(401); expect(r.json.code).toBe('api_key_missing');
+    for (const site of ['cross-site', 'same-site']) {
+      const r = await h.call('sorterA', 'GET', '/scanner/me', { via: 'cookie', headers: { 'sec-fetch-site': site } });
+      expect(r.status, site).toBe(403); expect(r.json.code).toBe('cross_origin_refused'); isStandardProblem(r);
+    }
+    expect(h.verifier.calls).toBe(0);
+    expect((await h.call('sorterA', 'GET', '/scanner/me', { via: 'cookie', headers: { 'sec-fetch-site': 'none' } })).status).toBe(200);
+    expect((await h.call('sorterA', 'GET', '/scanner/me', { via: 'cookie' })).status).toBe(200);
   });
-  test('cookie plus key is still refused (G4)', async () => {
+  test('#5 cookie + Authorization: Bearer on a GET, a POST and an ID route → 400 ambiguous_credentials, verifier not called', async () => {
     h = await setup();
-    const r = await h.call('sorterA', 'GET', '/scanner/me', { headers: { cookie: `${SESSION_COOKIE}=x` } });
-    expect(r.status).toBe(400); expect(r.json.code).toBe('ambiguous_credentials');
+    const { batch } = await batchWithDrawer(h);
+    const before = h.verifier.calls; const namerBefore = h.recognizer.calls;
+    const cookie = `${SESSION_COOKIE}=${h.tokenOf.sorterA}`;
+    for (const [m, p, o] of [['GET', '/scanner/me', {}], ['POST', '/scanner/batches', { body: { condition: 'U' } }], ['POST', `/scanner/batches/${batch.id}/cards`, { form: cardForm({}) }]] as const) {
+      const r = await h.call('sorterA', m, p, { ...o, headers: { cookie, ...SAME } });
+      expect(r.status, `${m} ${p}`).toBe(400); expect(r.json.code).toBe('ambiguous_credentials'); isStandardProblem(r);
+    }
+    expect(h.verifier.calls).toBe(before); expect(h.recognizer.calls).toBe(namerBefore);
   });
-  test('shipped default (DenyAllVerifier) refuses a session cookie too', async () => {
+  test('#6 cookie + Authorization: Basic → 400 (any Authorization header counts)', async () => {
+    h = await setup();
+    for (const authz of ['Basic eDp5', 'Bearer', 'junk']) {
+      const r = await h.call(null, 'GET', '/scanner/me', { headers: { cookie: `${SESSION_COOKIE}=${h.tokenOf.sorterA}`, authorization: authz } });
+      expect(r.status, authz).toBe(400); expect(r.json.code).toBe('ambiguous_credentials');
+    }
+    expect(h.verifier.calls).toBe(0);
+  });
+  test('#7 neither → 401 unauthenticated with a Bearer challenge; a big streamed body is not read', async () => {
+    h = await setup();
+    const r = conforms(await h.call(null, 'GET', '/scanner/me'), 'GET', '/scanner/me');
+    expect(r.status).toBe(401); expect(r.json.code).toBe('unauthenticated'); isStandardProblem(r);
+    expect(r.headers.get('www-authenticate')).toBe('Bearer realm="paidtosort"');
+    const s = streamed(5 * 1024 * 1024);
+    const big = await h.call(null, 'POST', '/scanner/batches', { raw: s.body, headers: { 'content-type': 'application/json' } });
+    expect(big.status).toBe(401); expect(big.json.code).toBe('unauthenticated'); expect(s.pulled()).toBeLessThan(1024 * 1024);
+    expect(h.verifier.calls).toBe(0);
+  });
+  test('#8 key only, valid, no Origin → 2xx; key only, bad → 401 api_key_invalid', async () => {
+    h = await setup();
+    expect((await h.call('sorterA', 'POST', '/scanner/batches', { body: { condition: 'U' } })).status).toBe(201);
+    for (const authz of [`Bearer pts_test_${'x'.repeat(32)}`, 'Basic eDp5', 'Bearer']) {
+      const r = await h.call(null, 'GET', '/scanner/me', { headers: { authorization: authz } });
+      expect(r.status, authz).toBe(401); expect(r.json.code).toBe('api_key_invalid'); isStandardProblem(r);
+      expect(r.headers.get('www-authenticate')).toBe('Bearer realm="paidtosort", error="invalid_token"');
+    }
+    expect(h.verifier.sessionCalls).toBe(0);
+  });
+  test('#9 only a CF_Authorization cookie + valid key → 2xx (other cookies are not a session)', async () => {
+    h = await setup();
+    const r = await h.call('sorterA', 'POST', '/scanner/batches', { body: { condition: 'U' }, headers: { cookie: CF_ONLY, origin: 'https://evil.example' } });
+    expect(r.status).toBe(201);
+    expect((await h.call('sorterA', 'GET', '/scanner/me', { headers: { cookie: CF_ONLY, 'sec-fetch-site': 'cross-site' } })).status).toBe(200);
+  });
+  test('#10 bad cookie → 401 session_invalid, no Bearer challenge, and the key path is never tried', async () => {
+    h = await setup();
+    const r = await h.call(null, 'GET', '/scanner/me', { headers: { cookie: `${SESSION_COOKIE}=unknown-session` } });
+    expect(r.status).toBe(401); expect(r.json.code).toBe('session_invalid'); isStandardProblem(r);
+    expect(r.headers.get('www-authenticate')).toBeNull();
+    expect(h.verifier.sessionCalls).toBe(1); expect(h.verifier.keyCalls).toBe(0);
+  });
+  test('#11 valid session, user with no role → 403 on scanner routes', async () => {
+    h = await setup();
+    for (const [m, p] of [['GET', '/scanner/me'], ['GET', '/scanner/batches'], ['POST', '/scanner/batches']] as const) {
+      const r = await h.call('pending', m, p, { via: 'cookie', headers: SAME, body: m === 'POST' ? { condition: 'U' } : undefined });
+      expect(r.status, `${m} ${p}`).toBe(403); expect(r.json).toMatchObject({ code: 'forbidden', need: 'role' }); isStandardProblem(r);
+    }
+  });
+  test('#12 shipped default (DenyAllVerifier): a session cookie and a key are both refused with the standard shape', async () => {
     h = await setup({ defaults: true });
-    const r = await h.call('sorterA', 'GET', '/scanner/me', { via: 'cookie', host: 'localhost' });
-    expect(r.status).toBe(401); expect(r.json.code).toBe('api_key_invalid');
+    const c = await h.call('sorterA', 'GET', '/scanner/me', { via: 'cookie', host: 'localhost' });
+    expect(c.status).toBe(401); expect(c.json.code).toBe('session_invalid'); isStandardProblem(c);
+    const k = await h.call('sorterA', 'GET', '/scanner/me', { host: 'localhost' });
+    expect(k.status).toBe(401); expect(k.json.code).toBe('api_key_invalid'); isStandardProblem(k);
   });
-  test('M1: an invalid cookie session never makes the server read a big body', async () => {
+  test('a verifier that returns an empty or over-long user id fails closed (scan_* tables hold 1 to 64 chars)', async () => {
     h = await setup();
-    let pulled = 0; const chunk = new Uint8Array(64 * 1024).fill(120);
-    const body = new ReadableStream<Uint8Array>({ pull(ctl) { if (pulled >= 4 * 1024 * 1024) return ctl.close(); pulled += chunk.byteLength; ctl.enqueue(chunk); } });
-    const r = await h.call(null, 'POST', '/scanner/batches', { raw: body, headers: { cookie: `${SESSION_COOKIE}=nope`, ...SAME, 'content-type': 'application/json' } });
-    expect(r.status).toBe(401); expect(pulled).toBeLessThan(1024 * 1024);
+    const realKey = h.verifier.verifyKey.bind(h.verifier);
+    for (const user_id of ['', 'u'.repeat(65)]) {
+      h.verifier.verifyKey = async (req) => { const p = await realKey(req); return p && { ...p, user_id }; };
+      const r = await h.call('sorterA', 'GET', '/scanner/me');
+      expect(r.status, `len ${user_id.length}`).toBe(401); expect(r.json.code).toBe('api_key_invalid');
+    }
+  });
+  test('the cookie path names the cookie user as the event author, like the key path', async () => {
+    h = await setup();
+    const b = await h.call('sorterA', 'POST', '/scanner/batches', { via: 'cookie', body: { condition: 'U' }, headers: SAME });
+    const ev = await h.call('sorterA', 'GET', `/scanner/batches/${b.json.id}/events`, { via: 'cookie' });
+    expect(ev.status).toBe(200); expect(ev.json.data[0].user_id).toBe('usr_sam_test');
   });
 });

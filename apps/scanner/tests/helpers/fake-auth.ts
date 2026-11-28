@@ -6,17 +6,23 @@ import { SESSION_COOKIE } from '../../src/platform/security';
 const TOKEN = /^pts_test_[A-Za-z0-9]{16,64}$/;
 
 /**
- * Test/dev stand-in. Takes a map of opaque tokens to principals (built in memory by the tests). The same token works as
- * a Bearer key or as the session cookie value, so tests can drive both the script path and the browser path.
- * No hashing, no storage, no issuance.
+ * Test/dev stand-in for A&S's verifier. The same in-memory token works as a Bearer key or as the session cookie value,
+ * so tests can drive both paths. Counts calls so tests can prove a path was never tried. No hashing, no storage.
  */
 export class FakeLocalVerifier implements AuthVerifier {
+  public sessionCalls = 0;
+  public keyCalls = 0;
   constructor(private tokens: Record<string, Principal>) {}
-  async verify(request: Request): Promise<Principal | null> {
-    const bearer = /^Bearer\s+(\S+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
-    const cookie = (request.headers.get('cookie') ?? '').split(';').map((p) => p.trim())
+  async verifySession(request: Request): Promise<Principal | null> {
+    this.sessionCalls++;
+    const t = (request.headers.get('cookie') ?? '').split(';').map((p) => p.trim())
       .find((p) => p.startsWith(`${SESSION_COOKIE}=`))?.slice(SESSION_COOKIE.length + 1);
-    const t = bearer ?? cookie;
     return t && TOKEN.test(t) ? this.tokens[t] ?? null : null;
   }
+  async verifyKey(request: Request): Promise<Principal | null> {
+    this.keyCalls++;
+    const t = /^Bearer\s+(\S+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
+    return t && TOKEN.test(t) ? this.tokens[t] ?? null : null;
+  }
+  get calls() { return this.sessionCalls + this.keyCalls; }
 }
