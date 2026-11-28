@@ -84,7 +84,7 @@ attached to the PR, not committed. Pixel baselines wait until Chris OKs the look
 
 ## CI
 
-New steps at the end of the existing `scanner` job: install Chromium, then `npm run e2e`. The `.github/workflows/ci.yml`
+New `scanner-e2e` job (pinned to `ubuntu-24.04`, which the pinned Playwright supports): install Chromium, then `npm run e2e`. The `.github/workflows/ci.yml`
 file is Web Boss's; please review the change.
 
 ## Open items and flags
