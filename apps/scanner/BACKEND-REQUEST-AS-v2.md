@@ -110,10 +110,10 @@ Idempotency keys live in `scan_events.client_event_id` (unique per batch) with t
 
 ## 3. What the scanner needs from A&S
 1. OK the two tables (or new names) and write the migration; Chris's typed OK.
-2. The real verifier behind `src/platform/auth.ts` (`verify(request) → {user_id, name, role, scopes, key_id, mode} | null`) and a seeded test key (Web Boss #10).
+2. The real verifier behind `src/platform/auth.ts` (`verifySession(request)` / `verifyKey(request) → {user_id, name, role, scopes, key_id, mode} | null`, per the A&S requireAuth spec) and a seeded test key (Web Boss #10).
 3. The shared security test helper; our mirror of the 9 tests is `tests/security.test.ts`.
 4. A per-caller rate-limit hook for the naming routes. Our own caps (now reserved atomically in `scan_identify_calls`, failed calls counted, plus a shared cap of **60/min and 600/hour** for all sorters), for your review (`src/scanner/limits.ts`): **20/min and 100/hour per person** (429 + `Retry-After`, `limit` says which), **1 crop per request** (400 `too_many_crops`), **300 KB per crop** (413 `crop_too_large`), **400 KB per request** (413 `body_too_large`), cookie + key together refused (400 `ambiguous_credentials`). Other routes: 256 KB JSON, no image data (413/415).
-5. **Error wording:** contract §4/§5 says `{"error":"<code>"}`; Web Boss's agreed shape (kept in the huddle) is problem+json with `code`. Please align §4/§5; our 401 codes are `api_key_missing` / `api_key_invalid`.
+5. **Error wording:** contract §4/§5 says `{"error":"<code>"}`; Web Boss's agreed shape (kept in the huddle) is problem+json with `code`. Please align §4/§5; our 401 codes now follow the A&S requireAuth spec: `unauthenticated` / `api_key_invalid` / `session_invalid`.
 6. Whether A&S wants the recognizer (Brickognize free tier, no key today) behind its own server route (contract §2.5).
 7. The CI table allow-list for this app: `scan_batches`, `scan_events`, `scan_identify_calls` (contract §3; A&S review §7 allows the rate table).
 

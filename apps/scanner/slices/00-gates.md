@@ -24,7 +24,7 @@ State: OPEN (not started), ASKED (request made, waiting), DONE.
 |---|---|---|---|---|
 | G-1 | A&S verdict (GO or changes) on PR #2, then merge (merge only, no deploy) | A&S, then Web Boss merges | Slice 1 PR (built on top of PR #2's code) | ASKED |
 | G-2 | Real `AuthVerifier`: session cookie for the browser, API key for scripts, never both (G4 stays) | A&S | Slice 1 on preview | ASKED |
-| G-3 | `requireAuth` lets the verifier decide (today it demands a Bearer header, so a cookie-only browser gets `api_key_missing`). Builder drafts the change in the slice 1 PR, marked as auth code for A&S review | Builder drafts, A&S reviews | Slice 1 on preview | OPEN (builder, slice 1) |
+| G-3 | `requireAuth` lets the verifier decide (today it demands a Bearer header, so a cookie-only browser gets `api_key_missing`). Builder drafts the change in the slice 1 PR, marked as auth code for A&S review | Builder drafts, A&S reviews | Slice 1 on preview | DRAFTED in the slice 1 PR per A&S `v2-requireAuth-spec.md` (cookie OR key, never both); waiting on A&S review |
 | G-4 | A preview test key or test session for a sorter and an admin (handed over outside git, never pasted in code, PRs or chat) | A&S | Slice 1 on preview | ASKED |
 | G-5 | Migration review of `proposed-schema/0001_scan_tables.sql` (as updated in PR #2), A&S writes the numbered migration | A&S | Slice 1 on preview | ASKED |
 | G-6 | **Chris's typed OK** in A&S's chat for the `scan_*` tables, then A&S applies them to the **preview DB only** | Chris, then A&S | Slice 1 on preview | ASKED |
