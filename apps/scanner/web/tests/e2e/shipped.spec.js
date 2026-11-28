@@ -8,8 +8,31 @@ test('shipped: the scanner page shows Sign in again, with no console errors', as
   await page.goto('/scanner/'); await page.waitForSelector('body[data-ready="true"]');
   await expect(page.getByRole('heading', {name: 'You are signed out'})).toBeVisible();
   await expect(page.getByRole('link', {name: 'Sign in again'})).toBeVisible();
-  await expect(page.locator('.batch-row, [data-action="new-batch"]')).toHaveCount(0);
+  await expect(page.locator('.batch-row, [data-action="start-new"]')).toHaveCount(0);
+  for (const path of ['/scanner/new', '/scanner/batch?id=bat_test']) {
+    await page.goto(path); await page.waitForSelector('body[data-ready="true"]');
+    await expect(page.getByRole('link', {name: 'Sign in again'}), path).toBeVisible();
+  }
   expect(errs).toEqual([]);
+});
+
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'";
+test('shipped: _headers gives static pages the standard headers; camera only on /scanner/, which is never indexed', async ({request}) => {
+  for (const path of ['/', '/scanner/', '/scanner/new', '/scanner/batch', '/scanner/js/main.js']) {
+    const h = (await request.get(path)).headers();
+    expect(h['content-security-policy'], path).toBe(CSP);
+    expect(h['x-frame-options'], path).toBe('DENY');
+    expect(h['x-content-type-options'], path).toBe('nosniff');
+    expect(h['strict-transport-security'], path).toBe('max-age=31536000; includeSubDomains');
+    expect(h['referrer-policy'], path).toBe('strict-origin-when-cross-origin');
+    expect(h['cross-origin-resource-policy'], path).toBe('same-origin');
+    const scanner = path.startsWith('/scanner/');
+    expect(h['permissions-policy'], path).toBe(`camera=(${scanner ? 'self' : ''}), microphone=(), geolocation=()`);
+    expect(h['x-robots-tag'], path).toBe(scanner ? 'noindex' : undefined);
+  }
+  const api = (await request.get('/api/v1/scanner/me')).headers();
+  expect(api['permissions-policy']).toBe('camera=(), microphone=(), geolocation=()');
+  expect(api['content-security-policy']).toBe("default-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'");
 });
 
 test('shipped: the API refuses with problem+json 401 unauthenticated and a Bearer challenge', async ({request}) => {
@@ -20,4 +43,10 @@ test('shipped: the API refuses with problem+json 401 unauthenticated and a Beare
   const body = await r.json();
   expect(body.code).toBe('unauthenticated');
   expect(body.request_id).toBe(r.headers()['x-request-id']);
+});
+
+test('shipped: the platform home and docs pages load under the new CSP with no errors', async ({page}) => {
+  const errs = trackErrors(page);
+  for (const path of ['/', '/docs']) { await page.goto(path); await page.waitForLoadState('networkidle'); }
+  expect(errs).toEqual([]);
 });

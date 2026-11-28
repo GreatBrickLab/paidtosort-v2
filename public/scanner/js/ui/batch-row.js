@@ -25,8 +25,8 @@ export function batchRow(b, o) {
     h('p', {class: 'muted', 'data-slot': 'row-counts'}, countsText(b)),
     o.renaming ? renameForm(b, o.renameError)
       : h('div', {class: 'row-inline'},
-        h('a', {class: `btn ${o.top ? 'btn-gold' : 'btn-line'}`, href: batchUrl(b.id), 'data-action': o.top ? 'resume' : 'open-batch'},
-          o.top ? 'Resume' : 'Open', h('span', {class: 'sr-only'}, ` ${b.name}`)),
+        o.top ? h('a', {class: 'btn btn-gold', href: batchUrl(b.id), 'data-action': 'resume'}, 'Resume', h('span', {class: 'sr-only'}, ` ${b.name}`))
+          : h('a', {class: 'btn btn-line', href: batchUrl(b.id), 'data-action': 'open-batch'}, 'Open', h('span', {class: 'sr-only'}, ` ${b.name}`)),
         canRename ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'rename'}, 'Rename', h('span', {class: 'sr-only'}, ` ${b.name}`)) : null));
 }
 export const batchUrl = id => `/scanner/batch?id=${encodeURIComponent(id)}`;

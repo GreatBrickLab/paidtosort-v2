@@ -74,7 +74,7 @@ export async function openBatchLog(batchId, {onChange = () => {}, outbox, api = 
       if (!r.data.has_more) break;
       cursor = r.data.next_cursor;
     }
-    st.loaded = true; st.online = true; st.signedOut = false;
+    st.loaded = true;
     return true;
   }
   async function send() {
@@ -99,7 +99,7 @@ export async function openBatchLog(batchId, {onChange = () => {}, outbox, api = 
     try {
       const sent = await send();
       const pulled = !st.gone && await pull();
-      if (sent && pulled) { attempt = 0; st.error = null; st.online = true; if (!waiting.length) st.lastSyncAt = now().toISOString(); }
+      if (sent && pulled) { attempt = 0; Object.assign(st, {error: null, online: true, signedOut: false}); if (!waiting.length) st.lastSyncAt = now().toISOString(); }
     } finally { busy = false; changed(); }
   }
   function poll() {

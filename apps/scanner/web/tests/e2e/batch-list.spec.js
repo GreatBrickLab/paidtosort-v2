@@ -13,11 +13,16 @@ test('L-01 batch list first: start a batch, it is the open batch on top, reload 
   await signIn(page, 'sorterA');
   await expect(page.getByRole('heading', {level: 1})).toHaveText('Your batches');
   await expect(page.getByText('No other batches yet.')).toBeVisible();
+  await page.click('[data-action="start-new"]');
+  await expect(page).toHaveURL(/\/scanner\/new$/);
+  await expect(page.getByRole('heading', {level: 1})).toHaveText('New batch');
   const id = await startBatch(page);
   expect(id).toMatch(/^bat_/);
-  await expect(page.locator('[data-slot="status"]')).toContainText('Started');
   await expect(page.locator('.batch-row-top .status')).toHaveText('Open');
-  await expect(page.locator('[data-action="new-batch"]')).toHaveCount(0);
+  await expect(page.locator('[data-action="start-new"]')).toHaveCount(0);
+  await page.click('.batch-row-top [data-action="resume"]');
+  await expect(page).toHaveURL(`/scanner/batch?id=${id}`);
+  await page.goto('/scanner/');
   await page.reload(); await page.waitForSelector('body[data-ready="true"]');
   await expect(page.locator('.batch-row-top')).toHaveAttribute('data-batch-id', id);
   await expect(page.locator('.batch-row-top [data-slot="row-counts"]')).toContainText('0 cards · 0 drawers · Used');
@@ -25,7 +30,8 @@ test('L-01 batch list first: start a batch, it is the open batch on top, reload 
 
 test('L-02 auto name is first name and Chicago date', async ({page}) => {
   await signIn(page, 'sorterA');
-  await page.getByLabel('New').check();
+  await page.goto('/scanner/new'); await page.waitForSelector('body[data-ready="true"]');
+  await expect(page.getByText(`like Sam ${chicagoDay()}`)).toBeVisible();
   await startBatch(page, 'N');
   await expect(page.locator('.batch-row-top .batch-name')).toHaveText(`Sam ${chicagoDay()}`);
   await expect(page.locator('.batch-row-top [data-slot="row-counts"]')).toContainText('New');
@@ -34,13 +40,17 @@ test('L-02 auto name is first name and Chicago date', async ({page}) => {
 test('L-03 a second open batch is refused with a plain message', async ({page, context}) => {
   await signIn(page, 'sorterA');
   const other = await context.newPage();
-  await other.goto('/scanner/'); await other.waitForSelector('body[data-ready="true"]');
+  await other.goto('/scanner/new'); await other.waitForSelector('body[data-ready="true"]');
   const first = await startBatch(page);
   await other.click('[data-action="new-batch"]');
-  await expect(other.locator('[data-slot="status"]')).toHaveText('You already have an open batch. Finish it before you start a new one.');
-  await expect(other.locator('.batch-row-top')).toHaveAttribute('data-batch-id', first);
-  await expect(other.locator('.batch-row')).toHaveCount(1);
-  await expect(other.locator('.batch-row-top .batch-name')).toBeFocused();
+  await expect(other.getByRole('heading', {name: 'You already have an open batch'})).toBeFocused();
+  await expect(other.getByText(/^Finish Sam .* before you start a new one\.$/)).toBeVisible();
+  await expect(other.locator('[data-action="new-batch"]')).toHaveCount(0);
+  await expect(other.locator('[data-action="resume"]')).toHaveAttribute('href', `/scanner/batch?id=${first}`);
+  await page.goto('/scanner/new'); await page.waitForSelector('body[data-ready="true"]');
+  await expect(page.getByRole('heading', {name: 'You already have an open batch'})).toBeVisible();
+  await page.goto('/scanner/'); await page.waitForSelector('body[data-ready="true"]');
+  await expect(page.locator('.batch-row')).toHaveCount(1);
 });
 
 test("L-13 sorter B cannot see sorter A's batch, in the list or by guessed id", async ({page, browser}) => {
@@ -85,7 +95,7 @@ test('L-26 signed out shows Sign in again, not a blank page or an empty list', a
   await page.goto('/scanner/'); await page.waitForSelector('body[data-ready="true"]');
   await expect(page.getByRole('heading', {name: 'You are signed out'})).toBeVisible();
   await expect(page.getByRole('link', {name: 'Sign in again'})).toHaveAttribute('href', '/');
-  await expect(page.locator('.batch-row, [data-action="new-batch"]')).toHaveCount(0);
+  await expect(page.locator('.batch-row, [data-action="start-new"]')).toHaveCount(0);
   await signIn(page, 'sorterA'); await startBatch(page);
   await page.goto('/__test/sign-out'); await page.waitForSelector('body[data-ready="true"]');
   await expect(page.getByRole('link', {name: 'Sign in again'})).toBeVisible();
@@ -95,7 +105,7 @@ test('L-26 signed out shows Sign in again, not a blank page or an empty list', a
 test('a pending account sees a plain no-access row', async ({page}) => {
   await signIn(page, 'pending');
   await expect(page.getByRole('heading', {name: 'This account can\'t use the scanner yet'})).toBeVisible();
-  await expect(page.locator('[data-action="new-batch"]')).toHaveCount(0);
+  await expect(page.locator('[data-action="start-new"]')).toHaveCount(0);
 });
 
 test('an admin can switch to all sorters and sees the owner on each row', async ({page, browser}) => {

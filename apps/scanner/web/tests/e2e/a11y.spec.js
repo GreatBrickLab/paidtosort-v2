@@ -2,7 +2,7 @@
 // Saves full-page screenshots to SHOTS_DIR when set (for the slice checklist); never committed.
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import {reset, signIn, startBatch, trackErrors} from './helpers.js';
+import {reset, signIn, startBatch, scanLabel, trackErrors} from './helpers.js';
 import {tapSizes} from './checks.js';
 
 const SIZES = {390: {width: 390, height: 844}, 1280: {width: 1280, height: 800}};
@@ -43,6 +43,37 @@ async function allStates(page, request, browser, size, theme) {
   await expect(page.locator('[data-action="reload-list"]')).toBeVisible(); await audit(page, tag('load error'));
   expect(errs, 'console or page errors').toEqual([]);
 }
+
+async function batchStates(page, request, browser, context, size, theme) {
+  await reset(request);
+  const errs = trackErrors(page);
+  await page.setViewportSize(SIZES[size]);
+  const tag = s => `${size} ${theme} ${s}`;
+  await signIn(page, 'sorterA'); await setTheme(page, theme);
+  await page.goto('/scanner/new'); await page.waitForSelector('body[data-ready="true"]'); await audit(page, tag('new batch'));
+  const id = await startBatch(page, 'U', {stay: true}); await audit(page, tag('batch empty'));
+  await scanLabel(page, '3d'); await scanLabel(page, 'a-14');
+  await expect(page.locator('.live-edge [data-slot="sync"]')).toHaveText(/^All changes synced/); await audit(page, tag('batch drawers'));
+  await scanLabel(page, 'x/y'); await audit(page, tag('batch bad label'));
+  await context.setOffline(true); await scanLabel(page, 'b2');
+  await expect(page.locator('.live-edge [data-slot="sync"]')).toContainText('Offline'); await audit(page, tag('batch offline'));
+  await context.setOffline(false);
+  await page.route('**/api/v1/scanner/batches/*/events', r => (r.request().method() === 'POST'
+    ? r.fulfill({status: 502, contentType: 'application/problem+json', body: JSON.stringify({type: 'about:blank', title: 'Server error', status: 502, code: 'bad_gateway', request_id: 'req_test'})}) : r.continue()));
+  await scanLabel(page, 'b3');
+  await expect(page.locator('[data-action="retry-sync"]')).toBeVisible(); await audit(page, tag('batch sync error'));
+  await page.unroute('**/api/v1/scanner/batches/*/events');
+  await page.goto('/scanner/new'); await page.waitForSelector('body[data-ready="true"]'); await audit(page, tag('new batch already open'));
+  await signIn(page, 'team'); await page.goto(`/scanner/batch?id=${id}`); await page.waitForSelector('body[data-ready="true"]');
+  await expect(page.locator('[data-slot="drawer-form"]')).toBeHidden(); await audit(page, tag('batch read-only'));
+  await signIn(page, 'sorterB'); await page.goto(`/scanner/batch?id=${id}`); await page.waitForSelector('body[data-ready="true"]'); await audit(page, tag('batch not found'));
+  expect(errs, 'console or page errors').toEqual([]);
+}
+
+test('axe 390 light: batch screen states', async ({page, request, browser, context}) => { await batchStates(page, request, browser, context, 390, 'light'); });
+test('axe 390 dark: batch screen states', async ({page, request, browser, context}) => { await batchStates(page, request, browser, context, 390, 'dark'); });
+test('axe 1280 light: batch screen states', async ({page, request, browser, context}) => { await batchStates(page, request, browser, context, 1280, 'light'); });
+test('axe 1280 dark: batch screen states', async ({page, request, browser, context}) => { await batchStates(page, request, browser, context, 1280, 'dark'); });
 
 test('axe 390 light: batch list states', async ({page, request, browser}) => { await allStates(page, request, browser, 390, 'light'); });
 test('axe 390 dark: batch list states', async ({page, request, browser}) => { await allStates(page, request, browser, 390, 'dark'); });

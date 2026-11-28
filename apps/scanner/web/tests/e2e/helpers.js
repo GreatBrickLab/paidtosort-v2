@@ -4,11 +4,21 @@ export async function signIn(page, who) {
   await page.goto(`/__test/sign-in?as=${who}&next=/scanner/`);
   await page.waitForSelector('body[data-ready="true"]');
 }
-export async function startBatch(page, condition = 'U') {
-  if (condition === 'N') await page.getByLabel('New').check();
+/** Starts a batch on the New batch screen, waits for its batch screen, then (unless stay) goes back to the list. Returns the id. */
+export async function startBatch(page, condition = 'U', {stay = false} = {}) {
+  await page.goto('/scanner/new'); await page.waitForSelector('body[data-ready="true"]');
+  if (condition === 'N') await page.getByRole('radio', {name: /^New/}).check();
   await page.click('[data-action="new-batch"]');
-  await page.locator('.batch-row-top .batch-name').waitFor();
-  return page.locator('.batch-row-top').getAttribute('data-batch-id');
+  await page.waitForURL(/\/scanner\/batch\?id=bat_/);
+  await page.waitForSelector('body[data-ready="true"]');
+  const id = new URL(page.url()).searchParams.get('id');
+  if (!stay) { await page.goto('/scanner/'); await page.waitForSelector('body[data-ready="true"]'); }
+  return id;
+}
+/** Opens a drawer on the batch screen by typing its label, like a barcode reader does (text, then Enter). */
+export async function scanLabel(page, code) {
+  await page.fill('#drawer-code', code);
+  await page.press('#drawer-code', 'Enter');
 }
 /** "MM-DD-YY" for today in Chicago, as the server names batches. */
 export function chicagoDay(d = new Date()) {
