@@ -2067,7 +2067,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data, and they accept only `multipart/form-data`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2331,7 +2331,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data, and they accept only `multipart/form-data`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2473,7 +2473,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data, and they accept only `multipart/form-data`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2615,7 +2615,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data, and they accept only `multipart/form-data`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2757,7 +2757,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data, and they accept only `multipart/form-data`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3010,7 +3010,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data, and they accept only `multipart/form-data`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3283,7 +3283,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data, and they accept only `multipart/form-data`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3435,7 +3435,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data, and they accept only `multipart/form-data`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3615,7 +3615,7 @@
           "scanner-cards"
         ],
         "summary": "Send one crop; the server names it and makes a card",
-        "description": "The crop (max 300 KB) is named by the free recognizer tier on the server, held in memory for that one call and never stored. A parts search that finds nothing, or whose top score is under 0.30, tries the minifig search once on that same crop. The fig answer is kept only when it would be auto-picked (top score at least 0.70, and not within 0.05 of the next) and the top match is a minifig; otherwise the card is `no_match`. Top score below 0.70, or the top two within 0.05, gives `check_by_hand` with no pre-pick. Recognizer trouble is never turned into \"no match\": the card is saved as `error` (so Retry works) and the answer is a real error (429 / 502 / 504) carrying `card_id`. Our own cap (100 per hour per person) gives 429 `rate_limited` and makes no card.",
+        "description": "The crop (max 300 KB) is named by the free recognizer tier on the server, held in memory for that one call and never stored. A parts search that finds nothing, or whose top score is under 0.30, tries the minifig search once on that same crop. The fig answer is kept only when it would be auto-picked (top score at least 0.70, and not within 0.05 of the next) and the top match is a minifig; otherwise the card is `no_match`. If that minifig search fails, a weak parts answer is kept (`check_by_hand`); with no parts answer the card is saved as `error`. Top score below 0.70, or the top two within 0.05, gives `check_by_hand` with no pre-pick. Recognizer trouble is never turned into \"no match\": the card is saved as `error` (so Retry works) and the answer is a real error (429 / 502 / 504) carrying `card_id`. Our own cap (100 per hour per person) gives 429 `rate_limited` and makes no card.",
         "parameters": [
           {
             "schema": {
@@ -3729,6 +3729,16 @@
           },
           "413": {
             "description": "`crop_too_large` (crop over 300 KB or over 1024 px on its long side) or `body_too_large`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data, and they accept only `multipart/form-data`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4024,7 +4034,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data, and they accept only `multipart/form-data`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4167,6 +4177,16 @@
           },
           "413": {
             "description": "`crop_too_large` (crop over 300 KB or over 1024 px on its long side) or `body_too_large`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data, and they accept only `multipart/form-data`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4358,6 +4378,16 @@
           },
           "413": {
             "description": "`crop_too_large` (crop over 300 KB or over 1024 px on its long side) or `body_too_large`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data, and they accept only `multipart/form-data`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4558,7 +4588,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data, and they accept only `multipart/form-data`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4700,7 +4730,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data, and they accept only `multipart/form-data`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4852,7 +4882,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data, and they accept only `multipart/form-data`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5004,7 +5034,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data, and they accept only `multipart/form-data`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5156,7 +5186,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data, and they accept only `multipart/form-data`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5308,7 +5338,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data, and they accept only `multipart/form-data`",
             "content": {
               "application/problem+json": {
                 "schema": {

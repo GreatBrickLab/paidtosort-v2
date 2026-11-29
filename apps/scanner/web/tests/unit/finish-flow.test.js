@@ -46,6 +46,23 @@ describe('finish flow', () => {
     expect(pulls.length).toBeGreaterThanOrEqual(2);
   });
 
+  it('a 409 after the timeout, with the fresh batch not finished, shows the real conflict', async () => {
+    AbortSignal.timeout = () => { const c = new AbortController(); setTimeout(() => c.abort(), 20); return c.signal; };
+    let hang = true; let reads = 0;
+    globalThis.fetch = (url, init) => {
+      if ((init.method ?? 'GET') === 'GET') { reads++; return Promise.resolve(new Response(JSON.stringify({id: 'bat_1', status: 'open'}), {status: 200, headers: {'content-type': 'application/json'}})); }
+      if (hang) return new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(new Error('aborted'))));
+      return Promise.resolve(problem('batch_finished'));
+    };
+    const flow = createFinishFlow({id: 'bat_1', log: log(), onChange() {}, focusCard() {}});
+    await flow.finish();
+    hang = false;
+    await flow.finish();
+    expect(reads).toBeGreaterThanOrEqual(1);
+    expect(flow.state.message).toBe('This batch is already finished.');
+    expect(flow.state.tone).toBe('bad');
+  });
+
   it('batch_finished with no timeout before it is the mapped message, not a success', async () => {
     globalThis.fetch = () => Promise.resolve(problem('batch_finished'));
     const flow = createFinishFlow({id: 'bat_1', log: log(), onChange() {}, focusCard() {}});

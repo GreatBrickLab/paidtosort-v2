@@ -11,8 +11,9 @@ export const newKey = () => `web-${crypto.randomUUID()}`;
 export const ALREADY_DONE = new Set(['batch_finished', 'card_decided', 'decision_not_allowed']);
 
 /**
- * One Idempotency-Key for one tap (finish, hold, part-out, keep), reused on every retry of that tap.
- * A 409 that says the action already happened, after a timeout, is success. The key stays until then.
+ * One Idempotency-Key for one tap (finish, hold, part-out, keep, this is a minifig), reused on every retry of that tap.
+ * A 409 after a timeout is success only when `landed()` reads the fresh state and finds what the sorter tapped.
+ * Otherwise it is a real conflict, shown as one.
  */
 export function stickyAction() {
   let key = null;
@@ -23,12 +24,15 @@ export function stickyAction() {
     timedOut() { return timedOut; },
     markTimeout() { timedOut = true; },
     markUsed() { used = true; },
-    /** The last try of this key finished, so the next tap is a new action (for example Keep after Reopen). */
-    fresh() { return used && !timedOut; },
-    async run(fn) {
+    /** This key has gone out once, so a later tap that is not its retry needs a new one (Keep, Reopen, Keep). */
+    used() { return used; },
+    async run(fn, landed = async () => false) {
       const r = await fn(key ??= newKey());
       if (r?.problem?.code === 'timeout') { timedOut = true; return r; }
-      if (timedOut && r?.status === 409 && ALREADY_DONE.has(r?.problem?.code)) { key = null; timedOut = false; return {ok: true, status: 200, data: r.data ?? null, already: true}; }
+      if (timedOut && r?.status === 409 && ALREADY_DONE.has(r?.problem?.code)) {
+        key = null; timedOut = false;
+        return (await landed(r)) ? {ok: true, status: 200, data: null, already: true} : r;
+      }
       if (r?.ok) { key = null; timedOut = false; }
       return r;
     },

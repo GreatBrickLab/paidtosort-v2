@@ -1,16 +1,26 @@
-// What a second tap on Keep does with the one outbox event for that card. The client_event_id is the idempotency key.
+// After a timeout, the fresh state decides whether a 409 means "already done". And what a second tap on Keep does with
+// its outbox event: the client_event_id is the idempotency key.
 import {ALREADY_DONE} from './api.js';
 
+/** What the server shows once each tap has landed. A 409 after a timeout counts as done only when this matches. */
+export const LANDED = {
+  finish: b => b?.status === 'finished',
+  hold: c => c?.held === true,
+  'part-out': c => c?.state === 'parted_out',
+  keep: c => c?.item_type === 'M' && c?.state === 'approved',
+  'as-fig': c => c?.item_type === 'M',
+};
+
 /**
- * @returns {'send' | 'retry' | 'done' | 'leave'}
- * send: no event yet. retry: the same event is still waiting. done: a refusal after a timeout means it already landed.
- * leave: the server refused it for real, so it stays until the sorter taps OK.
+ * @returns {'send' | 'retry' | 'new' | 'done' | 'leave'}
+ * send: first tap. retry: that same event is still waiting and is the card's latest, so send it again.
+ * new: a later change to this card came after it, or it already went out: a new event with a new id (Keep, Reopen, Drop, Keep).
+ * done: refused after a timeout, and the fresh card shows it kept. leave: a real refusal, kept until the sorter taps OK.
  */
-export function keepPlan({id, waiting, rejected, timedOut}) {
+export function keepPlan({id, cardId, used, waiting, rejected, timedOut, landed}) {
   const hit = rejected.find(e => e.client_event_id === id);
-  const why = hit?.rejected?.reason ?? hit?.reason;
-  if (hit && timedOut && ALREADY_DONE.has(why)) return 'done';
-  if (waiting.some(e => e.client_event_id === id)) return 'retry';
-  if (hit) return 'leave';
-  return 'send';
+  if (hit) return timedOut && ALREADY_DONE.has(hit.rejected?.reason ?? hit.reason) && landed ? 'done' : 'leave';
+  const mine = waiting.filter(e => e.payload?.card_id === cardId);
+  if (mine.some(e => e.client_event_id === id)) return mine.at(-1).client_event_id === id ? 'retry' : 'new';
+  return used ? 'new' : 'send';
 }
