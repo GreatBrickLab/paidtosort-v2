@@ -50,6 +50,18 @@ Chromium can't decode HEIC itself, so the HEIC path helps on Safari.
 The sorter checks fail against #15's code, which sent both values and the suggestion to sorters. Lossless WebP and
 HEIC are checked only with headers built in the unit tests, because Chromium can't write either format.
 
+## A&S non-blocking items (Nov 29)
+
+- **Upstream names (`mapBrickognize`).** The name from the namer loses control characters and the characters that reorder
+  or hide text (bidi marks and overrides, zero-width marks, line and paragraph separators, the byte order mark). Runs of
+  white space become one space, and the name is cut at 200 characters (whole characters, never half an emoji).
+  `recognizer.test.ts › upstream names lose control and bidi characters …` covers it.
+- **A 200-character name in the card at 390 px.** It overflowed: on the check-by-hand card the unbroken run made the page
+  scroll sideways by 661 px, because the pick buttons and the info column would not shrink below their longest word. Fixed
+  in CSS (`.card-info` column `minmax(0, 1fr)`; `.pick-name` wraps anywhere). `cards.spec.js › a 200-character part name
+  wraps cleanly …` checks the big card, compact row, picked card and approved row at 390 px for sideways scroll, sticking
+  out, overlaps and covered controls; it fails without the CSS fix.
+
 ## Results (local, Nov 29)
 
 - `spec`, `lint:spec`, `typecheck`, `npm test` (467 passed, 1 skipped), `bundle:pages`, `gitleaks` (no leaks) and
