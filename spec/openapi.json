@@ -4812,7 +4812,8 @@
           "rare_5",
           "rare_20",
           "parts_we_need"
-        ]
+        ],
+        "description": "The rare_* tiers show a value, so they are sent to the team and admin roles only: never to sorters."
       },
       "ScannerDecision": {
         "type": "string",

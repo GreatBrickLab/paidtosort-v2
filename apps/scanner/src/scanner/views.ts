@@ -49,7 +49,8 @@ export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: 
       if (!c.color_edited) badges.push('check_color');
       if (cat.part(p.part_no)?.mold_variants?.length) badges.push('check_mold');
       const v = cat.value(p.part_no, color);
-      const tier = v === null ? undefined : RARE.find(([min]) => v >= min);
+      // A rarity tier is the value in disguise, so it follows the same role gate as every price (fails closed).
+      const tier = v === null || !opts.seesValue ? undefined : RARE.find(([min]) => v >= min);
       if (tier) badges.push(tier[1]);
     }
   }

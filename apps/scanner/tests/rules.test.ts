@@ -297,7 +297,14 @@ describe('Cards', () => {
       expect(conforms(await h.call(who, 'GET', `/scanner/cards/${c.json.id}?include[]=values`), 'GET', '/scanner/cards/{card_id}').json, who).toMatchObject({ value_cents: 120, currency: 'USD' });
       expect((await h.call(who, 'GET', `/scanner/cards/${c.json.id}`)).json, who).not.toHaveProperty('value_cents');
     }
-    expect(c.json.badges).toContain('rare_1');
+    expect(c.json.badges).not.toContain('rare_1');
+    const tiers = (j: { badges: string[] }) => j.badges.filter((b) => b.startsWith('rare_'));
+    expect(tiers((await h.call('sorterA', 'GET', `/scanner/cards/${c.json.id}`)).json)).toEqual([]);
+    expect((await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}/cards`)).json.data.flatMap(tiers)).toEqual([]);
+    expect(exp.cards.flatMap(tiers)).toEqual([]);
+    for (const who of ['team', 'admin'] as const) {
+      expect(tiers(conforms(await h.call(who, 'GET', `/scanner/cards/${c.json.id}`), 'GET', '/scanner/cards/{card_id}').json), who).toEqual(['rare_1']);
+    }
   });
   test('LOCK minifig values: fig value, part-out value and the keep or part-out suggestion for team and admin only; sorters get minifig null', async () => {
     const { batch } = await batchWithDrawer(h);

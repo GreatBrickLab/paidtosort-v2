@@ -57,7 +57,9 @@ HEIC are checked only with headers built in the unit tests, because Chromium can
 - `npm run e2e`: 76 passed (3.3 min).
 - Preview: not run by me (no deploy).
 
-## Left as is
+## Rare badges (Web Boss, Nov 29)
 
-The `rare_20` / `rare_5` / `rare_1` badges are worked out from the value but show no amount. They were shown to sorters
-before this slice and still are. That is for Web Boss to decide: tell me if Chris's rule should cover them too.
+The `rare_1` / `rare_5` / `rare_20` badges show how much a part is worth, so they use the same fail-closed gate: only team
+and admin get them; a sorter's cards never carry one (card, card list, add card, `expand[]=cards`). The spec says so, and
+the LOCK values test checks sorter and team/admin answers. The scanner pages still map the three names to labels, but a
+sorter never receives them.
