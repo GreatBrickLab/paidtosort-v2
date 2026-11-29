@@ -2,6 +2,7 @@
 // The server owns the rules; these only show what is possible. Exactly one Finish action exists, and only when it can work.
 import {h} from './dom.js';
 import {isDecided} from '../shared/cards.js';
+import {teamValue} from './team-value.js';
 
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const say = (state) => (state.message ? h('p', {class: `status-line tone-${state.tone}`, role: 'status', 'data-slot': 'finish-status'}, state.message) : null);
@@ -11,14 +12,14 @@ export function finishRow({cards, jobs, ro, state}) {
   if (ro) return null;
   const left = cards.filter(c => !isDecided(c));
   const hand = cards.some(c => !isDecided(c) && c.state === 'check_by_hand');
-  const named = jobs.length;
+  const named = jobs.filter(j => j.state !== 'done' && !j.cardId).length;
   let body;
   if (!cards.length) body = h('p', {class: 'muted'}, 'Finish shows up here once you have a card and every card is decided.');
   else if (left.length) body = h('div', {class: 'row-inline'},
     h('p', {'data-slot': 'left'}, `${plural(left.length, 'card')} left.`),
     h('button', {type: 'button', class: 'btn btn-gold', 'data-action': 'next-card'}, 'Next card'),
     hand ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'next-hand'}, 'Next one to check by hand') : null);
-  else if (named) body = h('p', {class: 'muted'}, `${plural(named, 'photo box')} still being named. Finish is here when that is done.`);
+  else if (named) body = h('p', {class: 'muted'}, `${named} photo ${named === 1 ? 'box is' : 'boxes are'} still being named. Finish is here when that is done.`);
   else body = h('div', {class: 'row-inline'},
     h('p', {}, `All ${plural(cards.length, 'card')} decided.`),
     h('button', {type: 'button', class: 'btn btn-gold', 'data-action': 'finish', disabled: Boolean(state.busy)}, 'Finish batch'));
@@ -35,7 +36,7 @@ function summaryList(state, counts) {
   if (held) rows.push(`${plural(held, 'held minifig')}`);
   const left = [[counts.dropped, 'dropped'], [counts.set_aside, 'set aside'], [counts.unknown, 'unknown']].filter(([n]) => n).map(([n, w]) => `${n} ${w}`);
   if (left.length) rows.push(`Left out of the file: ${left.join(', ')}`);
-  return h('ul', {class: 'plain', 'data-slot': 'finish-summary'}, rows.map(r => h('li', {}, r)));
+  return h('ul', {class: 'plain', 'data-slot': 'finish-summary'}, rows.map(r => h('li', {}, r)), teamValue(s ?? state.info));
 }
 
 /** The panel for a finished or Processed batch. who = {mine, canExport, canProcess}. */

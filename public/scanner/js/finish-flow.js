@@ -1,6 +1,6 @@
 // Finish, reopen, export and Processed for one batch (slice 5). The server decides every rule (finish needs every card decided
 // and at least one card; only admins export; Processed needs a finished batch); this keeps what the screen shows about them.
-import {finishBatch, reopenBatch, markProcessed, createExport, downloadExport, getBatch, reason} from './api.js';
+import {finishBatch, reopenBatch, markProcessed, createExport, getBatch, reason} from './api.js';
 
 const FORMAT_NAME = {bsx: 'inventory file', csv: 'spreadsheet'};
 const PROBLEM = {
@@ -12,11 +12,10 @@ const PROBLEM = {
 };
 const say = (r, what) => (r.status === 401 ? 'You are signed out. Sign in again, then try again.' : PROBLEM[r.problem?.code]?.(r.problem) ?? `${what} didn't work. ${reason(r)}`);
 
-/** Saves a Blob as a file download. The only place the scanner makes a download link. */
-export function saveFile(blob, name) {
-  const url = URL.createObjectURL(blob); const a = document.createElement('a');
+/** Downloads a server file through a same-origin link: the session cookie goes with it and nothing is kept on the device. */
+export function saveFile(url, name) {
+  const a = document.createElement('a');
   a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
 /** deps: {id, log, onChange, focusCard, save}. state: what the finish row and panels read. */
@@ -44,10 +43,11 @@ export function createFinishFlow({id, log, onChange, focusCard, save = saveFile}
     const r = await finishBatch(id);
     if (!r.ok) {
       set(say(r, 'Finishing'), 'bad');
-      if (r.problem?.code === 'cards_undecided' && r.problem.first_card_id) focusCard(r.problem.first_card_id);
-      return done();
+      done();
+      if (r.problem?.code === 'cards_undecided' && r.problem.first_card_id) { await log.retryNow(); focusCard(r.problem.first_card_id); }
+      return;
     }
-    state.summary = r.data; state.info = r.data.batch; set(null);
+    state.summary = r.data; state.info = r.data.batch; state.focusDone = true; set(null);
     await log.retryNow(); done();
   }
   async function reopen() {
@@ -63,9 +63,7 @@ export function createFinishFlow({id, log, onChange, focusCard, save = saveFile}
     state.busy = format; set(`Making the ${FORMAT_NAME[format]}…`); onChange();
     const made = await createExport(id, format);
     if (!made.ok) { set(say(made, 'The export'), 'bad'); return done(); }
-    const file = await downloadExport(made.data.download_url);
-    if (!file.ok) { set(say(file, 'The download'), 'bad'); return done(); }
-    save(file.blob, made.data.file_name);
+    save(made.data.download_url, made.data.file_name);
     state.files.push({name: made.data.file_name, lots: made.data.lots, left: made.data.left_out, format});
     set(null); await refresh(); done();
   }

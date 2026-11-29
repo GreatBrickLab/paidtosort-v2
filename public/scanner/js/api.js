@@ -85,15 +85,6 @@ export const reopenBatch = (id, o) => call('POST', inBatch(id, '/reopen'), o);
 export const markProcessed = (id, o) => call('POST', inBatch(id, '/processed'), o);
 /** format: 'bsx' | 'csv'. Each call makes a new file; the server never overwrites an earlier export. */
 export const createExport = (id, format, o) => call('POST', inBatch(id, '/exports'), {...o, body: {format}});
-/** The export file as a Blob. `url` is the export's download_url. */
-export async function downloadExport(url, {fetchImpl = globalThis.fetch} = {}) {
-  let res;
-  try { res = await fetchImpl(url, {credentials: 'same-origin'}); }
-  catch { return {ok: false, status: 0, problem: {code: 'offline', detail: 'No connection to the server.'}, retryAfterS: null}; }
-  if (res.ok) return {ok: true, status: res.status, blob: await res.blob()};
-  let data = null; try { data = await res.json(); } catch { /* not JSON */ }
-  return {ok: false, status: res.status, problem: data && typeof data.code === 'string' ? data : {code: `http_${res.status}`, title: res.statusText || 'Server error'}, retryAfterS: null};
-}
 
 export function listCards(batchId, {cursor} = {}, o) {
   const q = new URLSearchParams({limit: '100'}); if (cursor) q.set('cursor', cursor);

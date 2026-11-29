@@ -5,7 +5,7 @@ one place it lives and the slice that ships it. `web/tests/unit/structure.test.j
 not in this table, if an action marked for a shipped slice is missing from the code, or if a banned action shows up.
 Card actions repeat once per card; every other action appears at most once per screen (T3).
 
-Carried over from the parked front end (Nov 24) and re-cut into slices. Shipped so far: **slice 4**.
+Carried over from the parked front end (Nov 24) and re-cut into slices. Shipped so far: **slice 5**.
 
 Screens: S1 batch list (`/scanner/`), NB New batch (`/scanner/new`), S2 batch screen (`/scanner/batch?id=…`), P1 phone camera (later), SI preview test sign-in (`/scanner/sign-in`, A&S HANDOFF 0005: preview hosts only, linked from nowhere).
 
@@ -58,12 +58,12 @@ Screens: S1 batch list (`/scanner/`), NB New batch (`/scanner/new`), S2 batch sc
 | `part-page` | Card (icon only, label "Open part page") | Opens the outside part page in a new tab | 4 |
 | `setting-showPartValues` | S1, Your settings | Part values on cards (off by default) | 6 |
 | `next-card` | S2 live edge status row | Jumps to the first undecided card | 5 |
-| `next-hand` | S2 side column | Jumps to the first check-by-hand card | 5 |
+| `next-hand` | S2 live edge status row, when a card needs checking by hand | Jumps to the first check-by-hand card | 5 |
 | `finish` | S2 live edge, **only** when every card is decided | Finish batch | 5 |
 | `reopen-batch` | S2 finished panel (own batch, not processed) | Reopen | 5 |
-| `export-bsx` | S1 finished rows (admin) and S2 top of a finished batch (admin) | Download the inventory file | 5 |
-| `export-csv` | same as export-bsx | Download the spreadsheet | 5 |
-| `mark-processed` | S1 finished rows (admin), S2 export panel (admin) | Mark Processed | 5 |
+| `export-bsx` | S2 finished panel (admin; S1 rows open the batch instead) | Download the inventory file | 5 |
+| `export-csv` | S2 finished panel (admin) | Download the spreadsheet | 5 |
+| `mark-processed` | S2 export panel, after a download (admin) | Mark Processed | 5 |
 | `processed-not-now` | S2 export panel, after an export (admin) | Keep it Finished for now | 5 |
 | `set-aside` | Card (Parts We Need cards, instead of Approve) | Set aside, left out of the file | 4 |
 | `use-phone` | S2 camera dock (desktop) | Shows the code that opens P1 on a phone | 6 |
