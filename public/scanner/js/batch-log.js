@@ -118,6 +118,7 @@ export async function openBatchLog(batchId, {user, onChange = () => {}, outbox, 
     return true;
   }
   async function send() {
+    if (waiting.length && !isOnline()) { st.online = false; st.sending = false; return false; }
     if (waiting.length && !(await sameUser())) return false;
     while (waiting.length) {
       if (!isOnline()) { st.online = false; return false; }

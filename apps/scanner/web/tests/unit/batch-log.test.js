@@ -14,9 +14,14 @@ function memOutbox(rows = new Map(), held = new Map()) {
 }
 const SAM = {id: 'usr_sam_test', name: 'Sam'}; const PAT = {id: 'usr_pat_test', name: 'Pat'};
 function fakeServer() {
-  const events = []; const s = {events, down: 0, offline: false, refuse: null, posts: 0, me: SAM, sent: []};
+  const events = []; const s = {events, down: 0, offline: false, refuse: null, posts: 0, me: SAM, meFail: 0, meCalls: 0, sent: []};
   s.api = {
-    async getMe() { return s.offline ? {ok: false, status: 0, problem: {code: 'offline'}} : {ok: true, status: 200, data: {user: s.me}}; },
+    async getMe() {
+      s.meCalls++;
+      if (s.offline) return {ok: false, status: 0, problem: {code: 'offline'}};
+      if (s.meFail) return {ok: false, status: s.meFail, problem: {code: s.meFail === 401 ? 'unauthenticated' : 'unavailable', title: 'The scanner is busy'}};
+      return {ok: true, status: 200, data: {user: s.me}};
+    },
     async listEvents(_id, {afterSeq}) {
       if (s.offline) return {ok: false, status: 0, problem: {code: 'offline'}};
       return {ok: true, status: 200, data: {data: events.filter(e => e.seq > afterSeq), has_more: false, next_cursor: null}};
@@ -161,5 +166,39 @@ describe('shared device (A&S, slice 3): one sorter\'s changes never go out under
     const back = await open(srv, box);
     expect(box.held.size).toBe(0); expect(back.status().pending).toBe(0);
     expect(srv.events.map(e => e.payload.code)).toEqual(['K1']);
+  });
+});
+
+describe('the session check before every send (A&S, slice 4)', () => {
+  it('/me says 401: nothing is sent, the change stays on the device, the line says Signed out; sent after signing in again', async () => {
+    const srv = fakeServer(); const box = memOutbox(); const log = await open(srv, box);
+    srv.meFail = 401;
+    await log.append('drawer.opened', {code: 'm1'}); await tick();
+    expect(srv.posts).toBe(0); expect(box.rows.size).toBe(1);
+    expect(syncText(log.status())).toMatchObject({tone: 'warn', signIn: true, text: 'Signed out · 1 change waiting, kept on this device'});
+    srv.meFail = 0; await log.retryNow();
+    expect(srv.events.map(e => e.payload.code)).toEqual(['M1']); expect(box.rows.size).toBe(0);
+  });
+  it('/me fails with a 5xx: nothing is sent, the real cause is shown with Try now, and a retry is scheduled', async () => {
+    const srv = fakeServer(); const box = memOutbox(); const t = timers();
+    const log = await openBatchLog('bat_test', {user: SAM, outbox: box, api: srv.api, ...t});
+    srv.meFail = 503;
+    await log.append('drawer.opened', {code: 'm2'}); await tick();
+    expect(srv.posts).toBe(0); expect(box.rows.size).toBe(1);
+    expect(syncText(log.status())).toMatchObject({tone: 'bad', retry: true});
+    expect(syncText(log.status()).text).toContain('1 change waiting');
+    expect(t.q.some(x => x.ms === 2000)).toBe(true);
+    srv.meFail = 0; await log.retryNow();
+    expect(srv.events).toHaveLength(1);
+  });
+  it('offline before a send: neither /me nor the send is tried; both run once the device is back online', async () => {
+    const srv = fakeServer(); const box = memOutbox(); let online = true;
+    const log = await open(srv, box, {isOnline: () => online});
+    const before = srv.meCalls; online = false;
+    await log.append('drawer.opened', {code: 'm3'}); await tick();
+    expect(srv.meCalls).toBe(before); expect(srv.posts).toBe(0); expect(box.rows.size).toBe(1);
+    expect(syncText(log.status()).text).toBe('Offline · 1 change waiting, kept on this device');
+    online = true; await log.setOnline(true);
+    expect(srv.meCalls).toBe(before + 1); expect(srv.events.map(e => e.payload.code)).toEqual(['M3']);
   });
 });

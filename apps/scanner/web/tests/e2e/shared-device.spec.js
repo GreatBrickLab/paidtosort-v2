@@ -50,6 +50,31 @@ test("shared device: the next sorter's session never sends the last sorter's cha
   await expect(page.locator('.divider[data-drawer="S1"]')).toBeVisible();
 });
 
+test('shared device: rows saved before user tagging (outbox version 1) are moved to quarantine on upgrade, never sent', async ({page}) => {
+  await signIn(page, 'sorterA');
+  await page.evaluate(() => new Promise((resolve, reject) => {
+    const gone = indexedDB.deleteDatabase('pts-scanner');
+    gone.onerror = () => reject(gone.error);
+    gone.onsuccess = () => {
+      const open = indexedDB.open('pts-scanner', 1);
+      open.onupgradeneeded = () => { open.result.createObjectStore('outbox', {keyPath: 'client_event_id'}).createIndex('batch_id', 'batch_id'); open.result.createObjectStore('meta'); };
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const tx = open.result.transaction('outbox', 'readwrite');
+        tx.objectStore('outbox').put({client_event_id: 'ce-old-1', batch_id: 'bat_old', device_id: 'dev-old', type: 'drawer.opened', payload: {code: 'old1'}, n: 0});
+        tx.oncomplete = () => { open.result.close(); resolve(); };
+      };
+    };
+  }));
+  const sent = []; page.on('request', r => { if (r.method() === 'POST' && r.url().includes('/events')) sent.push(r.postData()); });
+  await startBatch(page, 'U', {stay: true});
+  await scanLabel(page, 'n1');
+  await expect(page.locator('.divider[data-drawer="N1"]')).toBeVisible();
+  await expect.poll(() => stores(page)).toEqual({outbox: [], quarantine: [['', 'old1']]});
+  await expect(sync(page)).toHaveText(/^All changes synced/);
+  expect(sent.join('\n')).not.toContain('old1');
+});
+
 test('shared device: a tab left open stops sending when someone else signs in, and keeps the changes', async ({page, context}) => {
   await signIn(page, 'sorterA');
   await startBatch(page, 'U', {stay: true});
