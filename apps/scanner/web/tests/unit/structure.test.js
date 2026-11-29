@@ -50,6 +50,7 @@ describe('T10 / T13 one store, one network module, one entry', () => {
   it('indexedDB only in batch-log.js', () => expect(hits('indexedDB').filter(f => f !== 'batch-log.js')).toEqual([]));
   it('localStorage only for settings and theme', () => expect(hits('localStorage').filter(f => !['prefs.js', 'theme-boot.js'].includes(f))).toEqual([]));
   it('no sessionStorage, no cookies from script', () => { expect(hits('sessionStorage')).toEqual([]); expect(hits('document.cookie')).toEqual([]); });
+  it('the browser never sends an Authorization header (sessions are the HttpOnly cookie)', () => expect(hits('authorization').concat(hits('Authorization'))).toEqual([]));
   it('no photo storage: nothing on the device writes image data', () => {
     for (const f of SITE_JS) expect(stripComments(read(f)), rel(f)).not.toMatch(/caches\.open|toDataURL|createObjectURL|\/photos\b.*(blob|image)/i);
   });

@@ -49,6 +49,26 @@ export function reason(r) {
 }
 
 export const getMe = o => call('GET', '/me', o);
+
+// A&S preview-only test sign-in (HANDOFF 0005). The key goes once in the POST body and nowhere else; the session is the
+// HttpOnly cookie the server sets. Never an Authorization header, never stored.
+const AUTH = '/api/v1/auth';
+async function authCall(path, body, fetchImpl = globalThis.fetch) {
+  let res;
+  try {
+    res = await fetchImpl(AUTH + path, {method: 'POST', credentials: 'same-origin', headers: {accept: 'application/json, application/problem+json', ...(body ? {'content-type': 'application/json'} : {})},
+      body: body ? JSON.stringify(body) : undefined});
+  } catch {
+    return {ok: false, status: 0, problem: {code: 'offline', detail: 'No connection to the server.'}, retryAfterS: null};
+  }
+  let data = null;
+  try { data = await res.json(); } catch { /* 204 or not JSON */ }
+  if (res.ok) return {ok: true, status: res.status, data};
+  return {ok: false, status: res.status, problem: data && typeof data.code === 'string' ? data : {code: `http_${res.status}`, title: res.statusText || 'Server error'},
+    retryAfterS: retryAfterSeconds(res.headers.get('retry-after'))};
+}
+export const previewSignIn = (key, fetchImpl) => authCall('/preview-sign-in', {key}, fetchImpl);
+export const signOut = fetchImpl => authCall('/sign-out', null, fetchImpl);
 export function listBatches({owner = 'me', status, cursor, limit = 50} = {}, o) {
   const q = new URLSearchParams({owner, limit: String(limit)});
   if (status) q.set('status', status);
