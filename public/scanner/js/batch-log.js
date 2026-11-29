@@ -93,7 +93,7 @@ export async function openBatchLog(batchId, {user, onChange = () => {}, outbox, 
   const unsaved = new Set();
   const known = () => taken.length ? [...server, ...taken].sort((a, b) => a.seq - b.seq) : server;
   const st = {loaded: false, gone: false, signedOut: false, otherUser: null, online: isOnline(), sending: false, error: null, lastSyncAt: null, held};
-  let lastSeq = 0; let retryTimer = null; let pollTimer = null; let attempt = 0; let busy = false; let cached = null; let closed = false;
+  let lastSeq = 0; let retryTimer = null; let pollTimer = null; let attempt = 0; let busy = false; let again = false; let cached = null; let closed = false;
   const changed = () => { cached = null; onChange(); };
 
   function addServer(events) {
@@ -155,13 +155,17 @@ export async function openBatchLog(batchId, {user, onChange = () => {}, outbox, 
     return true;
   }
   /** Sends the outbox, then pulls anything new (this device's own events come back with their seq). */
+  // A sync asked for while one runs (say the device comes back online mid-send) runs right after it, not at the next backoff.
   async function sync() {
-    if (busy || closed) return; busy = true;
+    if (closed) return;
+    if (busy) { again = true; return; }
+    busy = true;
     try {
       const sent = await send();
       const pulled = !st.gone && !st.otherUser && await pull();
       if (sent && pulled) { attempt = 0; Object.assign(st, {error: null, online: true, signedOut: false}); if (!waiting.length) st.lastSyncAt = now().toISOString(); }
     } finally { busy = false; changed(); }
+    if (again) { again = false; return sync(); }
   }
   function poll() {
     if (closed) return;

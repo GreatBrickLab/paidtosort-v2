@@ -144,6 +144,22 @@ describe('batch-log', () => {
   });
 });
 
+describe('back online while a send is still in flight (T11 flake, slice 4d)', () => {
+  it('the retry is not lost: it runs as soon as the failing send ends, without waiting for the backoff timer', async () => {
+    const srv = fakeServer(); let online = true; const t = timers();
+    const log = await open(srv, memOutbox(), {isOnline: () => online, ...t});
+    const real = srv.api.appendEvents; let release = null;
+    srv.api.appendEvents = async () => { await new Promise(r => { release = r; }); return {ok: false, status: 0, problem: {code: 'offline'}}; };
+    log.append('drawer.opened', {code: 'c1'}); await tick(); await tick();
+    expect(release).toBeTypeOf('function');
+    srv.api.appendEvents = real;
+    const back = log.setOnline(true);
+    release(); await back; for (let i = 0; i < 6; i++) await tick();
+    expect(log.status().pending).toBe(0);
+    expect(syncText(log.status()).text).toMatch(/^All changes synced/);
+  });
+});
+
 describe("the device can't save a change (A&S, slice 4d)", () => {
   it('a failed outbox write keeps the change on screen and says it is lost if the page closes, until the server takes it', async () => {
     const srv = fakeServer(); let online = true; const box = memOutbox();
