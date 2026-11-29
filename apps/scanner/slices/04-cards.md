@@ -42,10 +42,14 @@ No paid recognition or AI provider is wired.
   comes from the crop's SHA-256, so the same crop always gets the same answer. Out of 10 crops, 8 get a sure match, 1 gets
   "check by hand" (two close guesses) and 1 gets no match. Every name ends in "(sample name)", so no one mistakes it for a
   real match.
-  - It is used only with `RECOGNIZER=sample`. Using it on preview needs A&S and Web Boss's OK (gate G-19). It is never the
-    default and never for production.
-- The Brickognize adapter that was already in the code is unchanged and not switched on anywhere. No key or account was
-  added.
+  - It runs only when all three hold, checked on every request: `RECOGNIZER=sample`, `AUTH_MODE=preview`, and a preview
+    host matching `PREVIEW_HOST_RE` from A&S's `preview-auth.ts` (`<name>.pts-v2.pages.dev`). Anywhere else, including
+    the production alias `pts-v2.pages.dev` and `v2.paidtosort.com`, naming answers 503. Using it on preview needs A&S
+    and Web Boss's OK (gate G-19).
+- **`RECOGNIZER=brickognize` answers 503** (A&S, Nov 29), so no crop can reach an outside service until Chris picks a
+  namer. The adapter code stays, but nothing can select it. No key or account was added.
+- Tests (LOCKED L-38, `review-fixes.test.ts`): the flag missing on a preview host, the flag on production hosts, the flag
+  on a preview host (named, marked), and `brickognize` on every host (503 and no outside call).
 - **Recommendation for Chris (G-20): the Brickognize public API.**
   - **Cost:** $0. No key and no account.
   - **Rate limits:** none published. There is no published SLA or uptime promise either.
@@ -168,6 +172,9 @@ drawings; the names are test names.
 
 ## Notes for review
 
-- `RECOGNIZER=sample` on preview means fake names on preview; they are marked "(sample name)" (G-19).
+- `RECOGNIZER=sample` on preview means fake names on preview; they are marked "(sample name)" (G-19). The code refuses
+  it on any host that isn't a preview host with `AUTH_MODE=preview`.
+- A&S NO-GO fixes (Nov 29): sample namer gated to preview, `brickognize` off, rebased onto `main` at `a1e5eeb` (PR #7
+  merged). PR #8 (sign-in page, LOCKED L-34) had not merged yet, so this branch keeps L-35 to L-38 and leaves L-34 to #8.
 - The 390 px card is tall: the info column is narrow, so the color chips and buttons stack. The picture column matches its
   height as the template requires. Chris may prefer the fill picture at 390 px; it is one attribute either way.

@@ -3,7 +3,7 @@
 //
 // FAIL-CLOSED: createApp() defaults to A&S's PreviewVerifier, which refuses every call (401) unless AUTH_MODE=preview, both
 // preview secrets and a <name>.pts-v2.pages.dev preview host all hold (src/platform/preview-auth.ts), and to no recognizer
-// (503) until RECOGNIZER is set. Tests inject fakes through tests/helpers only.
+// (503) unless RECOGNIZER=sample on a preview host with AUTH_MODE=preview (see pickRecognizer in app.ts). Tests inject fakes through tests/helpers only.
 import { createApp, type Env } from './app';
 
 const app = createApp({ log: () => {} }); // the pts-v2 router writes the one log line

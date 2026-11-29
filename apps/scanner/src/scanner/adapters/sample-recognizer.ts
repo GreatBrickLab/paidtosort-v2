@@ -1,5 +1,5 @@
 // SampleRecognizer: a free, offline stand-in for part naming, for local runs and the preview only (Web Boss, Nov 29: "a
-// deterministic stub/fake provider for tests and preview"). Selected only by RECOGNIZER=sample; never the default.
+// deterministic stub/fake provider for tests and preview"). Selected only by RECOGNIZER=sample with AUTH_MODE=preview on a preview host; never the default.
 // It does not look at the picture: the answer comes from the crop's SHA-256, so the same crop always gets the same answer.
 // Every name ends in "(sample name)" so no one mistakes it for a real match. It calls nothing and keeps nothing.
 import type { Candidate, Recognizer, RecognizerResult } from './recognizer';

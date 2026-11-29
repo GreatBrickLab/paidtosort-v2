@@ -40,7 +40,7 @@ State: OPEN (not started), ASKED (request made, waiting), DONE.
 | G-17 | A person runs the slice 3 checklist on a real phone and a desktop on preview (camera, torch, tap-to-focus, label reading) | Chris or a sorter, after G-11 | Slice 3 ticked | OPEN |
 | G-15 | Platform router 404/405/500 still use the old `{error:{...}}` shape; unify on problem+json | Web Boss (platform router), builder can draft | Before slice 5 | OPEN |
 | G-18 | A&S review of the crop upload to the naming route (slice 4): crops only (one JPEG per kept box, never the photo), at most 300 KB and 1024 px on the long side (server refuses otherwise), signed-in sorter only, nothing image-like stored | A&S | Slice 4 merge | ASKED (slice 4 PR) |
-| G-19 | `RECOGNIZER=sample` (free offline stand-in, names marked "(sample name)") allowed on preview until Chris picks a real namer; never the default, never production | A&S, Web Boss | Slice 4 on preview | ASKED (slice 4 PR) |
+| G-19 | `RECOGNIZER=sample` (free offline stand-in, names marked "(sample name)") allowed on preview until Chris picks a real namer. Enforced in code: it works only with `AUTH_MODE=preview` on a `*.pts-v2.pages.dev` preview host, 503 everywhere else; `brickognize` answers 503 too | A&S, Web Boss | Slice 4 on preview | ASKED (slice 4 PR) |
 | G-20 | Chris picks the real part namer (Brickognize free public API recommended in the slice 4 PR; nothing wired, no key or account) | Chris, via Web Boss | Real names on preview | ASKED (slice 4 PR) |
 
 ## Asks

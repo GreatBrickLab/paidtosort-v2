@@ -8,7 +8,8 @@ send_metrics = false
 workers_dev = false
 
 [vars]
-# RECOGNIZER is unset on purpose: naming answers 503 until A&S sets RECOGNIZER="brickognize" (test env first).
+# RECOGNIZER is unset on purpose: naming answers 503. RECOGNIZER="sample" works only with AUTH_MODE="preview" on a
+# *.pts-v2.pages.dev preview host; "brickognize" answers 503 too until Chris picks a namer (A&S, Nov 29).
 IDENTIFY_HOURLY_LIMIT = "100"
 IDENTIFY_PER_MINUTE_LIMIT = "20"
 

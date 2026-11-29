@@ -1,6 +1,5 @@
 // Locks the fixes from the A&S review (M1, M1b, G1–G8, Nov 24 12:17 PM CT) and the Web Boss review (12:19 PM CT).
 import { pickRecognizer } from '../src/app';
-import { BrickognizeRecognizer } from '../src/scanner/adapters/recognizer';
 import { SampleRecognizer, sampleAnswer } from '../src/scanner/adapters/sample-recognizer';
 import { jpegHeader } from '../src/scanner/crop';
 import fixtureCatalog from '../fixtures/catalog.json';
@@ -161,10 +160,15 @@ describe('G6 + Web Boss #2: shipped defaults are fail-closed, fakes only via tes
     expect((await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}/cards`)).json.data).toHaveLength(0);
     expect((await h.db.prepare('SELECT COUNT(*) AS n FROM scan_identify_calls').first<{ n: number }>())!.n).toBe(0);
   });
-  test('RECOGNIZER picks naming: unset or unknown refuses; "sample" is the free offline stand-in, same crop same answer, names marked', async () => {
-    for (const v of [undefined, '', 'Sample', 'stub', 'paid']) expect((pickRecognizer(v) as { notConfigured?: boolean }).notConfigured, String(v)).toBe(true);
-    expect(pickRecognizer('brickognize')).toBeInstanceOf(BrickognizeRecognizer);
-    const s = pickRecognizer('sample'); expect(s).toBeInstanceOf(SampleRecognizer);
+  test('RECOGNIZER picks naming: only "sample", only with AUTH_MODE=preview on a preview host; same crop same answer, names marked', async () => {
+    const PREVIEW = 'https://feat-x.pts-v2.pages.dev/api/v1/scanner/batches/b/cards';
+    const off = (env: Parameters<typeof pickRecognizer>[0], url: string) => (pickRecognizer(env, url) as { notConfigured?: boolean }).notConfigured;
+    for (const v of [undefined, '', 'Sample', 'stub', 'paid', 'brickognize']) expect(off({ RECOGNIZER: v, AUTH_MODE: 'preview' }, PREVIEW), String(v)).toBe(true);
+    expect(off(undefined, PREVIEW)).toBe(true);
+    for (const mode of [undefined, '', 'production', 'Preview']) expect(off({ RECOGNIZER: 'sample', AUTH_MODE: mode }, PREVIEW), String(mode)).toBe(true);
+    for (const url of ['https://pts-v2.pages.dev/x', 'https://v2.paidtosort.com/x', 'https://a.b.pts-v2.pages.dev/x', 'https://feat-x.pts-v2.pages.dev.evil.test/x', 'http://localhost/x', 'not a url'])
+      expect(off({ RECOGNIZER: 'sample', AUTH_MODE: 'preview' }, url), url).toBe(true);
+    const s = pickRecognizer({ RECOGNIZER: 'sample', AUTH_MODE: 'preview' }, PREVIEW); expect(s).toBeInstanceOf(SampleRecognizer);
     const crop = new Blob([jpegHeader(320, 240, 'one crop')]);
     const first = await s.identify(crop, { kind: 'part' });
     expect(await s.identify(new Blob([jpegHeader(320, 240, 'one crop')]), { kind: 'part' })).toEqual(first);
@@ -175,6 +179,42 @@ describe('G6 + Web Boss #2: shipped defaults are fail-closed, fakes only via tes
       if (r.status === 'ok') for (const c of r.candidates) { expect(c.name).toMatch(/\(sample name\)$/); expect(Object.keys(fixtureCatalog.parts)).toContain(c.part_no); }
     }
     expect([...kinds].sort()).toEqual(['hand', 'none', 'sure']);
+  });
+  test('LOCK sample-namer-preview-only: RECOGNIZER=sample without AUTH_MODE=preview → 503 on a preview host', async () => {
+    h = await setup({ defaultRecognizer: true, env: { RECOGNIZER: 'sample' } });
+    const { batch } = await batchWithDrawer(h);
+    const r = await h.call('sorterA', 'POST', `/scanner/batches/${batch.id}/cards`, { form: cardForm({}), host: 'feat-x.pts-v2.pages.dev' });
+    expect(r.status).toBe(503); expect(r.json.code).toBe('recognizer_not_configured');
+    expect((await h.db.prepare('SELECT COUNT(*) AS n FROM scan_identify_calls').first<{ n: number }>())!.n).toBe(0);
+  });
+  test('LOCK sample-namer-preview-only: RECOGNIZER=sample with AUTH_MODE=preview on a production host → 503', async () => {
+    h = await setup({ defaultRecognizer: true, env: { RECOGNIZER: 'sample', AUTH_MODE: 'preview' } });
+    const { batch } = await batchWithDrawer(h);
+    for (const host of [undefined, 'pts-v2.pages.dev', 'v2.paidtosort.com']) {
+      const r = await h.call('sorterA', 'POST', `/scanner/batches/${batch.id}/cards`, { form: cardForm({}), host });
+      expect(r.status, String(host)).toBe(503); expect(r.json.code).toBe('recognizer_not_configured');
+    }
+    expect((await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}/cards`)).json.data).toHaveLength(0);
+  });
+  test('LOCK sample-namer-preview-only: RECOGNIZER=sample with AUTH_MODE=preview on a preview host names the crop with marked sample names', async () => {
+    h = await setup({ defaultRecognizer: true, env: { RECOGNIZER: 'sample', AUTH_MODE: 'preview' } });
+    const { batch } = await batchWithDrawer(h);
+    const r = await h.call('sorterA', 'POST', `/scanner/batches/${batch.id}/cards`, { form: cardForm({}), host: 'feat-x.pts-v2.pages.dev' });
+    expect(r.status).toBe(201); expect(r.json.object).toBe('card');
+    for (const c of r.json.identify.candidates ?? []) expect(c.name).toMatch(/\(sample name\)$/);
+  });
+  test('LOCK no-outside-namer: RECOGNIZER=brickognize → 503 on every host and no outside call is made', async () => {
+    const realFetch = globalThis.fetch; let outside = 0;
+    globalThis.fetch = (async (...a: Parameters<typeof fetch>) => { outside++; return realFetch(...a); }) as typeof fetch;
+    try {
+      h = await setup({ defaultRecognizer: true, env: { RECOGNIZER: 'brickognize', AUTH_MODE: 'preview' } });
+      const { batch } = await batchWithDrawer(h);
+      for (const host of [undefined, 'feat-x.pts-v2.pages.dev', 'pts-v2.pages.dev', 'v2.paidtosort.com']) {
+        const r = await h.call('sorterA', 'POST', `/scanner/batches/${batch.id}/cards`, { form: cardForm({}), host });
+        expect(r.status, String(host)).toBe(503); expect(r.json.code).toBe('recognizer_not_configured');
+      }
+      expect(outside).toBe(0);
+    } finally { globalThis.fetch = realFetch; }
   });
   test('no local-test switch or test fakes in shipped source or in the Pages bundle', () => {
     const files: string[] = [];
