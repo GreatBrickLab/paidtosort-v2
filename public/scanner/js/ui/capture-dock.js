@@ -16,7 +16,7 @@ const btn = (attrs, label, cls = 'btn-line') => h('button', {type: 'button', cla
 
 /** opts: {log, blocked(): string | null (why photos can't be taken now), onLabel(code), onPhoto({photoId, eventId, drawer, crops}), desktop} */
 export function createDock({log, blocked, onLabel, onPhoto = () => {}, desktop = globalThis.matchMedia?.('(pointer: fine)').matches ?? true}) {
-  let cam = null; let mode = 'idle'; let frame = null; let drawer = null; let editor = null; let note = null; let torchOn = false; let reading = false;
+  let cam = null; let mode = 'idle'; let frame = null; let drawer = null; let editor = null; let cutOff = 0; let note = null; let torchOn = false; let reading = false;
   const kept = new Map();
   const video = h('video', {class: 'viewer-video', playsinline: true, muted: true, 'aria-label': 'Camera view. Tap to focus.'});
   const live = h('div', {class: 'viewer viewer-live', hidden: true}, video, h('div', {class: 'viewer-guide', 'aria-hidden': 'true'}));
@@ -28,7 +28,7 @@ export function createDock({log, blocked, onLabel, onPhoto = () => {}, desktop =
     h('h3', {id: 'dock-h'}, 'Photo'), live, check, rows, controls, fileInput);
 
   const back = () => { mode = cam ? 'live' : 'idle'; };
-  function drop() { editor = null; clear(check); release(frame); frame = null; }
+  function drop() { editor = null; cutOff = 0; clear(check); release(frame); frame = null; }
   async function shoot(f) {
     frame = f; drawer = log.state().current_drawer; mode = 'finding'; note = null; render();
     try {
@@ -40,7 +40,7 @@ export function createDock({log, blocked, onLabel, onPhoto = () => {}, desktop =
   async function find() {
     mode = 'finding'; render();
     try {
-      const boxes = await findParts(frame);
+      const found = await findParts(frame); const boxes = found.boxes; cutOff = found.cutOff;
       editor = boxEditor(frame, boxes, {onChange: () => render()});
       put(clear(check), editor.el);
       mode = 'check';
@@ -107,7 +107,8 @@ export function createDock({log, blocked, onLabel, onPhoto = () => {}, desktop =
     const why = blocked();
     const sel = editor?.selected() ?? null; const count = editor?.count() ?? 0; const gone = editor?.lastRemoved() ?? null;
     const hint = mode === 'check' ? twoPartsHint(editor.boxes()) : [];
-    const sig = JSON.stringify([mode, Boolean(cam), cam?.torch, torchOn, why, note, sel, count, gone, hint, reading]);
+    const edge = mode === 'check' ? cutOff : 0;
+    const sig = JSON.stringify([mode, Boolean(cam), cam?.torch, torchOn, why, note, sel, count, gone, hint, edge, reading]);
     if (sig === lastSig) return; lastSig = sig;
     live.hidden = !(cam && mode === 'live');
     check.hidden = mode !== 'check';
@@ -118,6 +119,8 @@ export function createDock({log, blocked, onLabel, onPhoto = () => {}, desktop =
         h('div', {class: 'row-inline'}, btn({'data-action': 'retake'}, 'Retake'), btn({'data-action': 'use-anyway'}, 'Use anyway', 'btn-quiet'))) : null,
       mode === 'check' ? h('p', {role: 'status', 'data-slot': 'box-count'}, `${plural(count, 'box', 'boxes')}. Fix any box, then tap Looks good.`) : null,
       hint.length ? say('warn', `Two parts in one box? Spread them out and retake. (Box ${hint.join(', ')})`) : null,
+      edge ? say('warn', edge === 1 ? 'A part is cut off at the edge of the photo. Move it in from the edge and retake.'
+        : `${edge} parts are cut off at the edge of the photo. Move them in from the edge and retake.`) : null,
       mode === 'check' && gone ? say('info', `Box ${gone} deleted.`, btn({'data-action': 'undo-box'}, 'Undo')) : null,
       note ? say(note.tone, note.text) : null,
       why && (mode === 'idle' || mode === 'live') ? say('warn', why) : null,

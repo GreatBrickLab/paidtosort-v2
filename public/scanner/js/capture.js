@@ -111,11 +111,14 @@ function pixels(src, longSide, area = {x: 0, y: 0, w: src.width, h: src.height})
 /** {dark, blurry} for the inline warning (Chris, Nov 23 2:23 PM: warn with quick tips, no auto-retake). */
 export const checkQuality = frame => inWorker('quality', pixels(frame, 320).img);
 
-/** Boxes {x, y, w, h, touching} in frame pixels, in reading order, found on a FINDER.longSide copy. */
+/**
+ * Found on a FINDER.longSide copy, in frame pixels: {boxes: [{x, y, w, h, split}] in reading order, cutOff: how many parts the
+ * photo edge cuts off}. `split` means the finder proposes two parts in that box; nothing is split.
+ */
 export async function findParts(frame) {
   const {img, k} = pixels(frame, FINDER.longSide);
-  const boxes = await inWorker('find', img);
-  return boxes.map(b => ({x: b.x / k, y: b.y / k, w: b.w / k, h: b.h / k, touching: b.touching}));
+  const {boxes, clipped} = await inWorker('find', img);
+  return {boxes: boxes.map(b => ({x: b.x / k, y: b.y / k, w: b.w / k, h: b.h / k, split: b.split})), cutOff: clipped.filter(c => c.cutOffPart).length};
 }
 
 /** A box (frame px) as the padded rectangle in original pixels. */

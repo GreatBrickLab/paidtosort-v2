@@ -9,8 +9,8 @@ const STEP = 0.01;
 
 export function boxEditor(frame, found, {onChange = () => {}} = {}) {
   const W = frame.width, H = frame.height, minSide = MIN * Math.min(W, H);
-  // `touching` (the finder's "two parts?" flag) stays until the sorter moves or resizes that box.
-  let boxes = found.map(b => ({x: b.x, y: b.y, w: b.w, h: b.h, ...(b.touching ? {touching: true} : {})}));
+  // `split` (the finder's "two parts?" proposal) stays until the sorter moves or resizes that box.
+  let boxes = found.map(b => ({x: b.x, y: b.y, w: b.w, h: b.h, ...(b.split ? {split: true} : {})}));
   let sel = -1; let drag = null; const removed = [];
   const layer = h('div', {class: 'viewer-boxes'});
   frame.classList.add('viewer-frame');
