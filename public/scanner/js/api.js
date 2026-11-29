@@ -19,14 +19,15 @@ export function retryAfterSeconds(value) {
  * Returns {ok: true, status, data} or {ok: false, status, problem, retryAfterS}. status 0 = no connection.
  * One automatic retry (same key) when the server asks for a short wait (429, 503, 409 write_conflict).
  */
-export async function call(method, path, {body, key, fetchImpl = globalThis.fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), tries = 2} = {}) {
+export async function call(method, path, {body, form, key, fetchImpl = globalThis.fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), tries = 2} = {}) {
   const headers = {accept: 'application/json, application/problem+json'};
   if (WRITES.has(method)) headers['idempotency-key'] = key ?? newKey();
   if (body !== undefined) headers['content-type'] = 'application/json';
+  const payload = form ?? (body === undefined ? undefined : JSON.stringify(body));
   for (let attempt = 1; ; attempt++) {
     let res;
     try {
-      res = await fetchImpl(API + path, {method, headers, credentials: 'same-origin', body: body === undefined ? undefined : JSON.stringify(body)});
+      res = await fetchImpl(API + path, {method, headers, credentials: 'same-origin', body: payload});
     } catch {
       return {ok: false, status: 0, problem: {code: 'offline', detail: 'No connection to the server.'}, retryAfterS: null};
     }
@@ -78,6 +79,25 @@ export function listBatches({owner = 'me', status, cursor, limit = 50} = {}, o) 
 export const createBatch = ({condition}, o) => call('POST', '/batches', {...o, body: {condition}});
 export const renameBatch = (id, name, o) => call('PATCH', `/batches/${encodeURIComponent(id)}`, {...o, body: {name}});
 export const getBatch = (id, o) => call('GET', `/batches/${encodeURIComponent(id)}`, o);
+
+export function listCards(batchId, {cursor} = {}, o) {
+  const q = new URLSearchParams({limit: '100'}); if (cursor) q.set('cursor', cursor);
+  return call('GET', `/batches/${encodeURIComponent(batchId)}/cards?${q}`, o);
+}
+/**
+ * Naming (A&S, slice 4: as narrow as possible): one crop per request, a JPEG of at most 1024 px and 300 KB made by
+ * capture.js, plus which photo box it came from. Never the photo. The same key is reused on every retry of this crop.
+ */
+export function createCard(batchId, crop, {photo_id, box, drawer_code}, key, o) {
+  const form = new FormData();
+  form.append('crop', crop, 'crop.jpg');
+  form.append('meta', JSON.stringify({photo_id, box, drawer_code, kind: 'part'}));
+  return call('POST', `/batches/${encodeURIComponent(batchId)}/cards`, {...o, form, key, tries: 1});
+}
+export function retryIdentify(cardId, crop, key, o) {
+  const form = new FormData(); form.append('crop', crop, 'crop.jpg');
+  return call('POST', `/cards/${encodeURIComponent(cardId)}/identify`, {...o, form, key, tries: 1});
+}
 export function listEvents(id, {afterSeq = 0, cursor} = {}, o) {
   const q = new URLSearchParams({after_seq: String(afterSeq), limit: '500'});
   if (cursor) q.set('cursor', cursor);
