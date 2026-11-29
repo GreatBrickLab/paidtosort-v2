@@ -23,24 +23,41 @@ function streamed(total: number) {
   return { body, pulled: () => sent };
 }
 
-describe('export download: same-origin only for cookie callers (A&S, slice 5 review)', () => {
-  test('LOCK export-download-same-origin: a cookie download needs Sec-Fetch-Site same-origin; none, same-site, cross-site or missing → 403; a key download is not checked', async () => {
-    h = await setup();
+describe('export download: same-origin only for cookie callers (A&S, slice 5 reviews)', () => {
+  async function exported(h: H) {
     const { batch } = await batchWithDrawer(h, 'admin');
     const c = await h.call('admin', 'POST', `/scanner/batches/${batch.id}/cards`, { form: cardForm({}) });
     await h.call('admin', 'POST', `/scanner/cards/${c.json.id}/decision`, { body: { state: 'approved' } });
     expect((await h.call('admin', 'POST', `/scanner/batches/${batch.id}/finish`)).status).toBe(200);
     const ex = await h.call('admin', 'POST', `/scanner/batches/${batch.id}/exports`, { body: { format: 'bsx' } });
-    const path = ex.json.download_url.replace('/api/v1', '');
+    return ex.json.download_url.replace('/api/v1', '') as string;
+  }
+  test('LOCK export-download-same-origin: a cookie download needs Sec-Fetch-Site same-origin; none, same-site or cross-site → 403; a key download is not checked', async () => {
+    h = await setup();
+    const path = await exported(h);
     const ok = await h.call('admin', 'GET', path, { via: 'cookie', headers: { 'sec-fetch-site': 'same-origin' } });
     expect(ok.status).toBe(200); expect(ok.text).toContain('<BrickStoreXML>');
-    for (const [site, code] of [['none', 'download_not_same_origin'], [undefined, 'download_not_same_origin'], ['same-site', 'cross_origin_refused'], ['cross-site', 'cross_origin_refused']] as const) {
-      const r = await h.call('admin', 'GET', path, { via: 'cookie', headers: site ? { 'sec-fetch-site': site } : {} });
-      expect(r.status, String(site)).toBe(403); expect(r.json.code, String(site)).toBe(code); isStandardProblem(r);
-      expect(r.text).not.toContain('BrickStoreXML');
+    for (const [site, code] of [['none', 'download_not_same_origin'], ['same-site', 'cross_origin_refused'], ['cross-site', 'cross_origin_refused']] as const) {
+      for (const referer of [undefined, `${SELF}/scanner/batch`]) {
+        const r = await h.call('admin', 'GET', path, { via: 'cookie', headers: { 'sec-fetch-site': site, ...(referer ? { referer } : {}) } });
+        expect(r.status, `${site} ${referer}`).toBe(403); expect(r.json.code, site).toBe(code); isStandardProblem(r);
+        expect(r.text).not.toContain('BrickStoreXML');
+      }
     }
     expect((await h.call('admin', 'GET', path)).text).toBe(ok.text);
     expect((await h.call('admin', 'GET', path, { headers: { 'sec-fetch-site': 'cross-site' } })).status).toBe(200);
+  });
+  test('LOCK export-download-old-safari: with no Sec-Fetch-Site (Safari 15.4 to 16.3) a cookie download is allowed only when Referer is absent or this origin', async () => {
+    h = await setup();
+    const path = await exported(h);
+    for (const referer of [undefined, `${SELF}/scanner/batch?id=x`, SELF]) {
+      const r = await h.call('admin', 'GET', path, { via: 'cookie', headers: referer ? { referer } : {} });
+      expect(r.status, String(referer)).toBe(200); expect(r.text).toContain('<BrickStoreXML>');
+    }
+    for (const referer of ['https://evil.example/page', 'http://localhost.evil.example/', 'https://localhost/', 'http://localhost:8788/', 'not a url', 'null']) {
+      const r = await h.call('admin', 'GET', path, { via: 'cookie', headers: { referer } });
+      expect(r.status, referer).toBe(403); expect(r.json.code).toBe('download_not_same_origin'); isStandardProblem(r);
+    }
   });
 });
 

@@ -160,8 +160,10 @@ test('an admin sees the value, downloads the inventory file and the spreadsheet 
   expect(bytes).not.toMatch(/<Price>|<Cost>/);
   const again = await page.evaluate(async url => (await fetch(url, {credentials: 'same-origin'})).text(), exp.download_url);
   expect(again).toBe(bytes);
-  const outside = await page.request.get(exp.download_url);
-  expect(outside.status()).toBe(403); expect((await outside.json()).code).toBe('download_not_same_origin');
+  for (const headers of [{'sec-fetch-site': 'none'}, {referer: 'https://evil.example/'}]) {
+    const outside = await page.request.get(exp.download_url, {headers});
+    expect(outside.status(), JSON.stringify(headers)).toBe(403); expect((await outside.json()).code).toBe('download_not_same_origin');
+  }
   await expect(page.locator('[data-slot="export-files"]')).toContainText(`Downloaded ${exp.file_name}: 1 lot.`);
   await expect(page.locator('[data-slot="processed-ask"]')).toContainText('Mark as Processed?');
   const csv = page.waitForEvent('download');
@@ -196,5 +198,28 @@ test('team sees the value on a finished batch but has no export, no Processed an
   expect(await write(page, `/batches/${id}/processed`)).toMatchObject({status: 403});
   expect(await write(page, `/batches/${id}/reopen`)).toMatchObject({status: 403});
   expect(await duplicateActions(page)).toEqual([]);
+  expect(errs).toEqual([]);
+});
+
+test('a failed download shows a plain message, not a silent failed file', async ({page, request}) => {
+  const errs = trackErrors(page);
+  const id = await finished(page, request);
+  await open(page, 'admin', id);
+  const downloads = []; page.on('download', d => downloads.push(d.suggestedFilename()));
+  await page.route('**/api/v1/scanner/exports/*/file', r => r.fulfill({status: 403, contentType: 'application/problem+json',
+    body: JSON.stringify({type: 'about:blank', title: 'Download this file from the scanner page', status: 403, code: 'download_not_same_origin', request_id: 'req_test'})}));
+  await page.click('[data-action="export-bsx"]');
+  await expect(page.locator('[data-slot="finish-status"]')).toHaveText('The server refused the download. Reload this page, then download it again.');
+  await page.route('**/api/v1/scanner/exports/*/file', r => r.fulfill({status: 502, contentType: 'text/html', body: '<html>bad gateway</html>'}));
+  await page.click('[data-action="export-csv"]');
+  await expect(page.locator('[data-slot="finish-status"]')).toHaveText(/^The download didn't work\. .*\(502\)\.$/);
+  await expect(page.locator('[data-slot="export-files"]')).toHaveCount(0);
+  expect(downloads).toEqual([]);
+  await page.unroute('**/api/v1/scanner/exports/*/file');
+  const dl = page.waitForEvent('download');
+  await page.click('[data-action="export-bsx"]');
+  expect((await dl).suggestedFilename()).toMatch(/\.bsx$/);
+  await expect(page.locator('[data-slot="finish-status"]')).toHaveCount(0);
+  await expect(page.locator('[data-slot="export-files"] li')).toHaveCount(1);
   expect(errs).toEqual([]);
 });

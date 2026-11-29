@@ -3,6 +3,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { toBSX, toCSV, toJSON } from '../src/scanner/bsx';
 import type { Lot } from '../src/scanner/reducer';
 import { exportFileName } from '../src/scanner/names';
+import { FixtureCatalog } from '../src/scanner/adapters/catalog';
 import { type H, addCard, batchWithDrawer, setup } from './helpers/harness';
 
 const lot = (o: Partial<Lot>): Lot => ({ key: 'k', drawer: 'TEST-A1', item_type: 'P', part_no: '3001', name: 'Brick 2 x 4', color_id: 5, color_name: 'Red', condition: 'U', qty: 3, note: '', card_ids: [], ...o });
@@ -50,4 +51,37 @@ test('LOCK bsx-end-to-end snapshot from a real batch', async () => {
   const file = await h.call('admin', 'GET', `/scanner/exports/${ex.json.id}/file`);
   expect(file.headers.get('content-type')).toMatch(/application\/xml/);
   expect(file.text).toMatchSnapshot();
+});
+
+test('LOCK csv-formula-guard-end-to-end: a part name starting with "=" comes out of the real CSV export quoted and defused', async () => {
+  const { batch } = await batchWithDrawer(h);
+  const c = await addCard(h, batch.id, 'formula');
+  expect(c.json.chosen.name.startsWith('=')).toBe(true);
+  await h.call('sorterA', 'PATCH', `/scanner/cards/${c.json.id}`, { body: { note: '@SUM(A1)' } });
+  const ok = await h.call('sorterA', 'POST', `/scanner/cards/${c.json.id}/decision`, { body: { state: 'approved' } });
+  expect(ok.status, ok.text).toBe(200);
+  expect((await h.call('sorterA', 'POST', `/scanner/batches/${batch.id}/finish`)).status).toBe(200);
+  const ex = await h.call('admin', 'POST', `/scanner/batches/${batch.id}/exports`, { body: { format: 'csv' } });
+  expect(ex.status, ex.text).toBe(201);
+  const file = await h.call('admin', 'GET', `/scanner/exports/${ex.json.id}/file`);
+  const row = file.text.split('\r\n')[1];
+  expect(row).toContain(`"'=HYPERLINK(""http://example.invalid"",""Plate 2 x 2"")"`);
+  expect(row).toContain(`"'@SUM(A1)"`);
+  for (const cell of row.match(/("([^"]|"")*"|[^,]*)/g) ?? []) expect(cell, row).not.toMatch(/^[=+\-@]/);
+});
+
+test('stand-in catalog: Chris\'s mat parts have named public colors and no values, so their cards can be approved and exported', async () => {
+  const cat = new FixtureCatalog();
+  const mat: Record<string, number[]> = { '3063b': [156, 153], '85080': [], '32566': [11], '60581': [12], '3022': [], '3003': [] };
+  for (const [part, must] of Object.entries(mat)) {
+    expect(cat.part(part)?.name, part).toBeTruthy();
+    expect(cat.validColors(part).length, part).toBeGreaterThanOrEqual(3);
+    for (const id of must) expect(cat.validColors(part), part).toContain(id);
+    for (const id of cat.validColors(part)) { expect(cat.colorName(id), `${part} color ${id}`).not.toBe(''); expect(cat.value(part, id)).toBeNull(); }
+  }
+  expect(cat.colorName(156)).toBe('Medium Azure'); expect(cat.colorName(12)).toBe('Trans-Clear');
+  const { batch } = await batchWithDrawer(h);
+  const card = await addCard(h, batch.id, 'part=3063b,score=0.9');
+  for (const c of card.json.colors as { color_id: number }[]) expect(cat.validColors('3063b')).toContain(c.color_id);
+  expect(card.json.allowed_decisions).toContain('approved');
 });

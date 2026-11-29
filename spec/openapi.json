@@ -3610,7 +3610,7 @@
           "scanner-exports"
         ],
         "summary": "Download the file",
-        "description": "Rebuilt from the event list up to the export's sequence number, so it is always the same file. Scope `exports:create`. With a session cookie the request must carry `Sec-Fetch-Site: same-origin` (the scanner page's own download link); anything else is 403 `download_not_same_origin`. Key callers are not checked.",
+        "description": "Rebuilt from the event list up to the export's sequence number, so it is always the same file. Scope `exports:create`. With a session cookie the request must carry `Sec-Fetch-Site: same-origin` (the scanner page's own download); `none`, `same-site` and `cross-site` are 403 (`download_not_same_origin`, or `cross_origin_refused` from the cookie guard). Browser floor: browsers that send `Sec-Fetch-Site` (Chrome and Edge 76+, Firefox 90+, Safari 16.4+) are checked by it; for older Safari (15.4 to 16.3), which sends no `Sec-Fetch-Site`, the request is allowed only when `Referer` is absent or is this origin. Key callers are not checked.",
         "parameters": [
           {
             "schema": {

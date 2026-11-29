@@ -71,14 +71,22 @@ export const sameSiteForCookies: MiddlewareHandler = async (c, next) => {
   await next();
 };
 
+const sameOriginReferer = (c: Context) => {
+  const ref = c.req.header('referer');
+  if (ref === undefined || ref === '') return true;
+  try { return new URL(ref).origin === new URL(c.req.url).origin; } catch { return false; }
+};
 /**
- * For reads that hand out a file (the export download): a cookie caller must be this site's own page, so `Sec-Fetch-Site`
- * must be exactly `same-origin`. A typed URL or bookmark (`none`), a sibling subdomain, another site, or no header at all
- * is refused with 403 `download_not_same_origin`. Key callers carry no ambient credential and are not checked.
+ * For reads that hand out a file (the export download): a cookie caller must be this site's own page. `Sec-Fetch-Site`
+ * must be `same-origin`; `none` (a typed URL or bookmark), `same-site` and `cross-site` are refused. Browsers too old to
+ * send the header (Safari 15.4 to 16.3) are let through only when `Referer` is absent or is this origin. Refusal is 403
+ * `download_not_same_origin`. Key callers carry no ambient credential and are not checked.
  */
 export function requireSameOriginRead(c: Context) {
   if (!hasSessionCookie(c.req.header('cookie')) || hasKeyCredential(c.req.header('authorization'))) return;
-  if (c.req.header('sec-fetch-site') !== 'same-origin') throw problem(403, 'download_not_same_origin', { detail: 'Open the batch in the scanner and download it from there.' });
+  const site = c.req.header('sec-fetch-site');
+  if (site === 'same-origin' || (site === undefined && sameOriginReferer(c))) return;
+  throw problem(403, 'download_not_same_origin', { detail: 'Open the batch in the scanner and download it from there.' });
 }
 
 /**

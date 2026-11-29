@@ -67,7 +67,16 @@ describe('T10 / T13 one store, one network module, one entry', () => {
   it('no sessionStorage, no cookies from script', () => { expect(hits('sessionStorage')).toEqual([]); expect(hits('document.cookie')).toEqual([]); });
   it('the browser never sends an Authorization header (sessions are the HttpOnly cookie)', () => expect(hits('authorization').concat(hits('Authorization'))).toEqual([]));
   it('no photo storage: nothing on the device writes image data', () => {
-    for (const f of SITE_JS) expect(stripComments(read(f)), rel(f)).not.toMatch(/caches\.open|toDataURL|createObjectURL|\/photos\b.*(blob|image)/i);
+    for (const f of SITE_JS.filter(f => !f.endsWith('js/save-file.js'))) expect(stripComments(read(f)), rel(f)).not.toMatch(/caches\.open|toDataURL|createObjectURL|\/photos\b.*(blob|image)/i);
+    expect(stripComments(read(join(SITE, 'js/save-file.js')))).not.toMatch(/caches\.open|toDataURL|indexedDB|localStorage|\/photos\b/i);
+  });
+  it('the one download helper saves only export files fetched from the server', () => {
+    const users = SITE_JS.filter(f => !f.endsWith('js/save-file.js') && /save-file\.js/.test(read(f))).map(rel);
+    expect(users).toEqual(['public/scanner/js/finish-flow.js']);
+    const flow = stripComments(read(join(SITE, 'js/finish-flow.js')));
+    expect(flow).toMatch(/const file = await downloadFile\(made\.data\.download_url\);/);
+    expect([...flow.matchAll(/\bsave\(/g)]).toHaveLength(1);
+    expect(flow).toMatch(/save\(file\.blob, made\.data\.file_name\)/);
   });
   it('the browser never calls the recognizer or any outside API directly', () => {
     for (const f of SITE_JS) expect(stripComments(read(f)), rel(f)).not.toMatch(/fetch\(\s*['`"]https?:|new WebSocket|EventSource\(\s*['`"]https?:/);

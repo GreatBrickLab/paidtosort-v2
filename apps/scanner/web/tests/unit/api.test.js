@@ -1,6 +1,6 @@
 // The API client: the one place that calls fetch.
 import {describe, it, expect} from 'vitest';
-import {call, createBatch, reason, retryAfterSeconds, AUTO_RETRY_MAX_S} from '../../../../../public/scanner/js/api.js';
+import {call, createBatch, downloadFile, reason, retryAfterSeconds, AUTO_RETRY_MAX_S} from '../../../../../public/scanner/js/api.js';
 
 const reply = (status, body, headers = {}) => new Response(body === undefined ? null : JSON.stringify(body), {status, headers: {'content-type': status < 400 ? 'application/json' : 'application/problem+json', ...headers}});
 function fakeFetch(...replies) {
@@ -65,5 +65,16 @@ describe('api client', () => {
   it('reads Retry-After as seconds or an HTTP date', () => {
     expect(retryAfterSeconds('3')).toBe(3); expect(retryAfterSeconds(null)).toBe(null);
     expect(retryAfterSeconds(new Date(Date.now() + 10_000).toUTCString())).toBeGreaterThanOrEqual(9);
+  });
+  it('downloads an export file as a Blob with the session cookie, and turns a refusal into a plain problem', async () => {
+    const seen = [];
+    const ok = await downloadFile('/api/v1/scanner/exports/exp_1/file', {fetchImpl: async (url, init) => { seen.push([url, init.credentials]); return new Response('<BrickStoreXML/>', {status: 200}); }});
+    expect(ok.ok).toBe(true); expect(await ok.blob.text()).toBe('<BrickStoreXML/>');
+    expect(seen).toEqual([['/api/v1/scanner/exports/exp_1/file', 'same-origin']]);
+    const no = await downloadFile('/x', {fetchImpl: async () => reply(403, {code: 'download_not_same_origin', title: 'Download this file from the scanner page', status: 403})});
+    expect(no).toMatchObject({ok: false, status: 403, problem: {code: 'download_not_same_origin'}});
+    const html = await downloadFile('/x', {fetchImpl: async () => new Response('<html>', {status: 500, statusText: 'Internal Server Error'})});
+    expect(html).toMatchObject({ok: false, status: 500, problem: {code: 'http_500'}}); expect(reason(html)).toBe('Internal Server Error (500).');
+    expect(await downloadFile('/x', {fetchImpl: async () => { throw new TypeError('offline'); }})).toMatchObject({ok: false, status: 0});
   });
 });
