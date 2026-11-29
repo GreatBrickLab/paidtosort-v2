@@ -28,6 +28,18 @@ export class StubRecognizer implements Recognizer {
     if (d === 'parts-closefig') return kind === 'fig' ? ok([FIG(0.82), { part_no: 'cty0002', name: 'Other figure', item_type: 'M', score: 0.8 }]) : { status: 'none' };
     if (d === 'parts-weakfigerr') return kind === 'fig' ? { status: 'error', kind: 'error', upstream_status: 502 } : ok([{ part_no: '3001', name: 'Brick 2 x 4', item_type: 'P', score: 0.22 }]);
     if (d === 'parts-figerr') return kind === 'fig' ? { status: 'error', kind: 'error', upstream_status: 502 } : { status: 'none' };
+    if (d.startsWith('comp-')) {
+      const TORSO = (score: number): Candidate => ({ part_no: '973pb0001c01', name: 'Torso with print', item_type: 'P', score, category: 'Minifigure, Torso' });
+      const FIGS: Record<string, RecognizerResult> = {
+        'comp-fig': ok([FIG(0.93)]), 'comp-lowfig': ok([FIG(0.5)]), 'comp-nofig': { status: 'none' }, 'comp-figerr': { status: 'error', kind: 'error', upstream_status: 502 },
+        'comp-closefig': ok([FIG(0.82), { part_no: 'cty0002', name: 'Other figure', item_type: 'M', score: 0.8 }]), 'comp-weak': ok([FIG(0.6)]), 'comp-partfig': ok([{ part_no: '3001', name: 'Brick 2 x 4', item_type: 'P', score: 0.9 }]),
+        'comp-cat': ok([FIG(0.93)]), 'comp-plate': ok([FIG(0.93)]),
+        'comp-loose': ok([FIG(0.72)]), 'comp-equal': ok([FIG(0.93)]), 'comp-closehigh': ok([FIG(0.82), { part_no: 'cty0002', name: 'Other figure', item_type: 'M', score: 0.8 }]),
+      };
+      const part: Record<string, Candidate> = { 'comp-weak': TORSO(0.45), 'comp-loose': TORSO(0.95), 'comp-equal': TORSO(0.93), 'comp-closehigh': TORSO(0.72), 'comp-cat': { part_no: '99999', name: 'Odd head', item_type: 'P', score: 0.9, category: 'Minifigure, Head' },
+        'comp-plate': { part_no: '3023', name: 'Plate 1 x 2', item_type: 'P', score: 0.9, category: 'Plate' } };
+      return kind === 'fig' ? FIGS[d] ?? { status: 'none' } : ok([part[d] ?? TORSO(0.91)]);
+    }
     if (d.startsWith('busy')) return { status: 'error', kind: 'busy', retry_after_s: Number(d.split('=')[1] ?? 30) || 30, upstream_status: 429 };
     if (d === 'throw') throw new Error('recognizer crashed');
     if (d === 'error') return { status: 'error', kind: 'error', upstream_status: 502 };
