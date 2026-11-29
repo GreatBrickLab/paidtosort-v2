@@ -29,6 +29,7 @@ export class StubRecognizer implements Recognizer {
     if (d === 'parts-weakfigerr') return kind === 'fig' ? { status: 'error', kind: 'error', upstream_status: 502 } : ok([{ part_no: '3001', name: 'Brick 2 x 4', item_type: 'P', score: 0.22 }]);
     if (d === 'parts-figerr') return kind === 'fig' ? { status: 'error', kind: 'error', upstream_status: 502 } : { status: 'none' };
     if (d.startsWith('busy')) return { status: 'error', kind: 'busy', retry_after_s: Number(d.split('=')[1] ?? 30) || 30, upstream_status: 429 };
+    if (d === 'throw') throw new Error('recognizer crashed');
     if (d === 'error') return { status: 'error', kind: 'error', upstream_status: 502 };
     if (d === 'timeout') return { status: 'error', kind: 'timeout', upstream_status: 504 };
     if (d === 'none') return { status: 'none' };

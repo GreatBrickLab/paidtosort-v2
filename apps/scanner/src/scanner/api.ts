@@ -374,12 +374,14 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
    * One naming per (caller, Idempotency-Key, crop). A retry of the same request (for example after 409 write_conflict) reuses
    * the stored result and never calls the recognizer or spends a slot again. New calls reserve a slot first (G2).
    */
-  async function nameOnce(c: Ctx, p: Principal, key: string, cropSha256: string, call: () => Promise<RecognizerResult>): Promise<RecognizerResult> {
+  async function nameOnce(c: Ctx, p: Principal, key: string, cropSha256: string, call: () => Promise<RecognizerResult>, figCard?: string): Promise<RecognizerResult> {
     const e = env(c);
+    if (figCard) key = `fig:${figCard}:${(await sha256Hex(new TextEncoder().encode(key) as Uint8Array<ArrayBuffer>)).slice(0, 32)}`;
     const cached = await e.store.cachedIdentify(p.user_id, key, cropSha256);
     if (cached) return JSON.parse(cached) as RecognizerResult;
-    const slot = await rateCap(c, p, key, cropSha256);
-    const res = await call();
+    const slot = await rateCap(c, p, key, cropSha256, figCard);
+    // A fig row with no answer blocks its card, so a recognizer that throws still has to leave an answer behind.
+    const res = figCard ? await call().catch(async (err) => { await e.store.saveIdentifyResult(slot, JSON.stringify({ status: 'error', kind: 'error' })); throw err; }) : await call();
     if (res.status === 'error') c.set('naming' as never, { upstream_status: res.upstream_status, error_class: res.error_class } as never);
     await e.store.saveIdentifyResult(slot, JSON.stringify(res));
     return res;
@@ -389,13 +391,18 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
     if (Math.random() >= e.purgeChance) return;
     await e.store.purgeIdentifyCalls(nowIso(new Date(e.now().getTime() - ID_LIMITS.rateRowRetentionDays * 86_400_000)));
   }
-  async function rateCap(c: Ctx, p: Principal, key: string, cropSha256: string): Promise<number> {
+  async function rateCap(c: Ctx, p: Principal, key: string, cropSha256: string, figCard?: string): Promise<number> {
     const e = env(c); const now = e.now();
     const hook = await (e.rateLimit ?? allowAll).check(`${p.user_id}:${p.key_id ?? '-'}`, 'scanner.identify');
     if (!hook.ok) throw problem(429, 'rate_limited', { retry_after_s: hook.retry_after_s, detail: 'Too many naming requests from this caller.' }, { 'Retry-After': String(hook.retry_after_s) });
     const minuteAgo = nowIso(new Date(now.getTime() - 60_000)); const hourAgo = nowIso(new Date(now.getTime() - 3600_000));
     const ok = await e.store.reserveIdentify({ user: p.user_id, at: nowIso(now), requestId: c.get('request_id' as never) as string, minuteAgo, hourAgo,
-      perMinute: e.perMinute, perHour: e.limit, globalPerMinute: e.globalPerMinute, globalPerHour: e.globalPerHour, idempotencyKey: key, cropSha256 });
+      perMinute: e.perMinute, perHour: e.limit, globalPerMinute: e.globalPerMinute, globalPerHour: e.globalPerHour, idempotencyKey: key, cropSha256, figCard });
+    if (ok === null && figCard) {
+      const held = await e.store.figHeld(p.user_id, figCard, nowIso(now));
+      if (held === 'in_flight') throw problem(409, 'fig_in_flight', { retry_after_s: 3, detail: 'A minifig search for this card is already running. Wait a moment, then tap again.' }, { 'Retry-After': '3' });
+      if (held === 'answered') throw figRefused();
+    }
     if (ok !== null) { await purgeRateRows(c); return ok; } // slot reserved before the call; it stays counted even if the call or the write fails
     const windows = [
       { limit: 'minute', user: p.user_id, since: minuteAgo, ms: 60_000, cap: e.perMinute, detail: `${e.perMinute} namings per minute per person.` },
@@ -540,7 +547,6 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
   // One minifig try per card. The check and the in-flight mark happen in the batch queue before any slot or recognizer call, so
   // parallel taps with different keys are one slot and one call and the rest are 409. The check runs again in the queue before the
   // write, so an Approve that lands while the search is out wins and the card stays an approved part.
-  const figInFlight = new Map<string, string>();
   const figTryOk = (card: Card) => !(card.parent_card_id || card.fig_tried || !isUndecided(card) || !['no_match', 'pending', 'check_by_hand'].includes(cardState(card)) || itemType(card) === 'M');
   const figRefused = () => problem(409, 'decision_not_allowed', { detail: 'Only a part or a no-match card can be named as a minifig, once.' });
   add(R.nameAsFig, async (c) => {
@@ -550,34 +556,30 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
     const key = valid(c, 'header')['idempotency-key'];
     const body = { crop_sha256: await sha256Hex(await crop.arrayBuffer()) };
     let ident: Identify | null = null;
-    let mine = false;
     const fresh = await serial(row.id, async () => {
       const events = await e.store.events(row.id);
       if (events.some((x) => x.client_event_id === key)) return false;
       const s = reduce(row.id, events); openOnly(s);
-      const card = findCard(s, card_id); const other = figInFlight.get(card_id);
-      if (!figTryOk(card) || (other !== undefined && other !== key)) throw figRefused();
+      const card = findCard(s, card_id);
+      if (!figTryOk(card)) throw figRefused();
       roomFor(c, s, 1); recognizerReady(c);
-      if (other === undefined) { figInFlight.set(card_id, key); mine = true; }
       return true;
     });
-    try {
-      if (fresh) {
-        ident = identifyFrom(await nameOnce(c, p, key, body.crop_sha256, () => e.recognizer.identify(crop, { kind: 'fig' })), e.catalog);
-        // A recognizer error is a real error and the card is left exactly as it was. The slot is spent either way.
-        if (ident.status === 'error') throw identifyProblem({ id: card_id, identify: ident } as Card);
-      }
-      // Only a minifig answer (clears L-10, or a check-by-hand fig) turns the card into a fig card. Anything else leaves the part,
-      // its candidates and its state alone and only records that the one try is used.
-      const isFig = ident?.status === 'ok' && ident.candidates?.[0]?.item_type === 'M';
-      return await write(c, row.id, { body, status: 200,
-        run: (s) => {
-          openOnly(s);
-          if (!figTryOk(findCard(s, card_id))) throw figRefused();
-          return [{ type: 'card.updated', payload: isFig ? { card_id, identify: ident, kind: 'fig', identify_call: 1 } : { card_id, fig_tried: true, identify_call: 1 } }];
-        },
-        respond: (s, _r, _f, replay) => json(c, cardOut(c, s, findCard(s, card_id)), 200, replay) });
-    } finally { if (mine) figInFlight.delete(card_id); }
+    if (fresh) {
+      ident = identifyFrom(await nameOnce(c, p, key, body.crop_sha256, () => e.recognizer.identify(crop, { kind: 'fig' }), card_id), e.catalog);
+      // A recognizer error is a real error and the card is left exactly as it was. The slot is spent either way.
+      if (ident.status === 'error') throw identifyProblem({ id: card_id, identify: ident } as Card);
+    }
+    // Only a minifig answer (clears L-10, or a check-by-hand fig) turns the card into a fig card. Anything else leaves the part,
+    // its candidates and its state alone and only records that the one try is used.
+    const isFig = ident?.status === 'ok' && ident.candidates?.[0]?.item_type === 'M';
+    return await write(c, row.id, { body, status: 200,
+      run: (s) => {
+        openOnly(s);
+        if (!figTryOk(findCard(s, card_id))) throw figRefused();
+        return [{ type: 'card.updated', payload: isFig ? { card_id, identify: ident, kind: 'fig', identify_call: 1 } : { card_id, fig_tried: true, identify_call: 1 } }];
+      },
+      respond: (s, _r, _f, replay) => json(c, cardOut(c, s, findCard(s, card_id)), 200, replay) });
   });
 
   add(R.decideCard, async (c) => {
