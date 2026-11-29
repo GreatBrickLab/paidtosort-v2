@@ -2,7 +2,7 @@
 //  1. figHeld lookup without user_id (another user's fig row turns my 429 into 409 fig_in_flight)
 //  2. naming replay broken only for ':' / 128-char keys (slot-key-replay never reaches nameOnce: the event replay answers first)
 //  3. cachedIdentify without user_id (another user's stored answer replays for me)
-//  4. a LOCKED test turned into test.skip / .only / describe.skip (structure.test.js only checks the title text exists)
+//  4. a LOCKED test turned into a skipped or focused test (structure.test.js only checks the title text exists)
 import { describe, test, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
