@@ -22,7 +22,14 @@ describe('LOCK preview-switches-not-in-repo-config', () => {
   });
   test('a .dev.vars file is never tracked, and one on this machine does not set them either', () => {
     expect(tracked.filter((f) => /(^|\/)\.dev\.vars/.test(f) && !f.endsWith('.example'))).toEqual([]);
-    for (const f of ['.dev.vars', 'apps/scanner/.dev.vars']) if (existsSync(join(ROOT, f))) expect(BAD.test(code(f)), f).toBe(false);
+    for (const f of ['.dev.vars', 'apps/scanner/.dev.vars', 'public/.dev.vars']) if (existsSync(join(ROOT, f))) expect(BAD.test(code(f)), f).toBe(false);
+  });
+  test('no package.json script sets AUTH_MODE or PREVIEW_*', () => {
+    const pkgs = tracked.filter((f) => f.endsWith('package.json') && !f.includes('node_modules/'));
+    expect(pkgs).toContain('apps/scanner/package.json');
+    const hits = pkgs.filter((f) => Object.values(JSON.parse(readFileSync(join(ROOT, f), 'utf8')).scripts ?? {}).some((v) => BAD.test(String(v))));
+    expect(hits).toEqual([]);
+    expect(BAD.test('AUTH_MODE=preview wrangler pages dev')).toBe(true);
   });
   test('the comment-stripping works: a set line is caught, a comment is not', () => {
     const sample = '# AUTH_MODE="preview" note\n[vars]\nAUTH_MODE = "preview"\n';
