@@ -14,7 +14,7 @@ needs an Accounts and Security review; any table change also needs Chris's typed
 | Conventions (README "Conventions"), spec layout, CI | Web Boss | Accounts and Security |
 | Deploys (Pages project `pts-v2`) and DNS (Chris's OK) | Web Boss | Accounts and Security |
 | Shared UI component kit | Web Boss | Each builder |
-| Security headers, CORS, CSP | Accounts and Security | Web Boss |
+| Security headers, CORS, CSP (static pages: `public/_headers`, drafted by Part Scanner v2) | Accounts and Security | Web Boss |
 | Secrets, API keys, Turnstile | Accounts and Security | - |
 | Security test kit | Accounts and Security | - |
 

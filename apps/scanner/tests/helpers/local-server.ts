@@ -14,6 +14,7 @@ import { rand } from '../../src/platform/ids';
 import { SESSION_COOKIE } from '../../src/platform/security';
 import { FakeLocalVerifier } from './fake-auth';
 import { PEOPLE, SCHEMA_TABLES, type Who, loadSchema } from './people';
+import { headersFor, loadHeaders } from './pages-headers';
 
 const port = Number(process.argv[process.argv.indexOf('--port') + 1]) || 4791;
 const PUBLIC = new URL('../../../../public/', import.meta.url).pathname;
@@ -31,15 +32,18 @@ const tokens: Record<string, Principal> = {}; const tokenOf = {} as Record<Who, 
 for (const [k, v] of Object.entries(PEOPLE)) { const t = `pts_test_${rand(32).replace(/[^A-Za-z0-9]/g, 'x')}`; tokens[t] = v; tokenOf[k as Who] = t; }
 const app = createApp({ verifier: new FakeLocalVerifier(tokens), log: () => {} });
 
+const HEADERS = loadHeaders(join(PUBLIC, '_headers'));
 async function staticFile(path: string): Promise<Response> {
   let p = normalize(decodeURIComponent(path)).replace(/^(\.\.[/\\])+/, '');
   if (p.endsWith('/')) p += 'index.html';
+  else if (!extname(p)) p += '.html'; // like Pages: /scanner/batch serves batch.html
+  const headers = { ...headersFor(HEADERS, path), 'cache-control': 'no-store' };
   try {
     const body = await readFile(join(PUBLIC, p));
-    return new Response(body, { headers: { 'content-type': TYPES[extname(p)] ?? 'application/octet-stream', 'cache-control': 'no-store' } });
+    return new Response(body, { headers: { ...headers, 'content-type': TYPES[extname(p)] ?? 'application/octet-stream' } });
   } catch {
-    if (!extname(p)) return new Response(null, { status: 308, headers: { location: `${path}/` } });
-    return new Response('Not found', { status: 404 });
+    if (p.endsWith('.html') && !path.endsWith('.html') && !path.endsWith('/')) return new Response(null, { status: 308, headers: { location: `${path}/` } });
+    return new Response('Not found', { status: 404, headers });
   }
 }
 

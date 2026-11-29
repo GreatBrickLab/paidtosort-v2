@@ -5,14 +5,17 @@ one place it lives and the slice that ships it. `web/tests/unit/structure.test.j
 not in this table, if an action marked for a shipped slice is missing from the code, or if a banned action shows up.
 Card actions repeat once per card; every other action appears at most once per screen (T3).
 
-Carried over from the parked front end (Nov 24) and re-cut into slices. Shipped so far: **slice 1**.
+Carried over from the parked front end (Nov 24) and re-cut into slices. Shipped so far: **slice 2**.
+
+Screens: S1 batch list (`/scanner/`), NB New batch (`/scanner/new`), S2 batch screen (`/scanner/batch?id=…`), P1 phone camera (later).
 
 | Action | Home | What it does | Slice |
 |---|---|---|---|
-| `sign-in` | S1, signed-out row | Goes to the platform sign-in | 1 |
-| `reload-list` | S1, load error row | Try loading again | 1 |
-| `condition` | S1, "Start a batch" panel | Used / New for the batch | 1 |
-| `new-batch` | S1, "Start a batch" panel (only when you have no open batch) | Starts a batch; the server names it | 1 |
+| `sign-in` | Any screen's signed-out row; S2 sync line when signed out | Goes to the platform sign-in | 1 |
+| `reload-list` | Any screen's "couldn't reach" row; S1 load error row | Try loading again | 1 |
+| `start-new` | S1, "No open batch" panel | Goes to the New batch screen | 2 |
+| `condition` | NB, "Start a batch" panel | Used / New for the batch | 1 |
+| `new-batch` | NB, "Start a batch" panel (only when you have no open batch) | Starts a batch; the server names it, then opens it | 1 |
 | `rename` | S1, each of your own batch rows (not Processed) | Shows the inline name field | 1 |
 | `save-name` | S1, inline name field | Saves the new name | 1 |
 | `cancel-name` | S1, inline name field | Keeps the old name | 1 |
@@ -20,15 +23,15 @@ Carried over from the parked front end (Nov 24) and re-cut into slices. Shipped 
 | `filter-all` | S1 (team and admin only) | Show all sorters' batches | 1 |
 | `more-batches` | S1, end of the list (when there are more) | Loads the next page | 1 |
 | `setting-theme` | S1, Your settings | Light / dark / follow device | 1 |
-| `resume` | S1, your open batch row (top) | Opens your open batch | 2 |
+| `resume` | S1, your open batch row (top); NB, "You already have an open batch" panel | Opens your open batch | 2 |
 | `open-batch` | S1, other batch rows | Opens a finished / processed / other sorter's batch | 2 |
 | `open-drawer` | S2 live edge, drawer field | Opens the typed or scanned drawer | 2 |
-| `scan-label` | S2 live edge drawer field, while the camera can read barcodes | Reads a Code 128 label | 2 |
-| `cancel-drawer` | S2 drawer field, when a drawer is already open | Keep the current drawer | 2 |
-| `new-drawer` | S2 camera dock | Shows the drawer field | 2 |
+| `scan-label` | S2 live edge drawer field, while the camera can read barcodes | Reads a Code 128 label with the camera (a barcode reader already works by typing into the field) | 3 |
+| `cancel-drawer` | S2 drawer field, when the camera dock hides it | Keep the current drawer | 3 |
+| `new-drawer` | S2 camera dock | Shows the drawer field | 3 |
 | `retry-sync` | S2 sync label, after a sync problem | Try sending now | 2 |
 | `dismiss-rejected` | S2 row when the server refused a change | OK | 2 |
-| `back-to-batches` | S2 top and finished panel | To S1 | 2 |
+| `back-to-batches` | S2 top; NB start panel or open-batch panel; "couldn't find that batch" row | To S1 | 2 |
 | `start-camera` | S2 / P1 camera dock | Turns the camera on | 3 |
 | `stop-camera` | S2 / P1 camera dock | Turns it off | 3 |
 | `torch` | S2 / P1 camera dock (only when the camera has a light) | Light on/off | 3 |

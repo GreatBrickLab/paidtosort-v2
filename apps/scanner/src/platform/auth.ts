@@ -60,9 +60,10 @@ export function requireAuth(getVerifier: (c: Context) => AuthVerifier): Middlewa
   };
 }
 
-/** Pending or declined users have a valid sign-in but no role: 403 on every route that uses this (contract §4). */
+/** Allow-list: only sorter, team and admin may use the scanner. Pending, declined or any other role gets 403 (contract §4). */
+const SCANNER_ROLES: ReadonlySet<string> = new Set(['sorter', 'team', 'admin']);
 export const requireRole: MiddlewareHandler = async (c, next) => {
-  if (principalOf(c).role === 'pending') throw problem(403, 'forbidden', { need: 'role', detail: 'This account is waiting for a role. Ask an admin.' });
+  if (!SCANNER_ROLES.has(principalOf(c).role)) throw problem(403, 'forbidden', { need: 'role', detail: 'This account has no scanner role yet. Ask an admin.' });
   await next();
 };
 

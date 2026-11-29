@@ -138,6 +138,32 @@ describe('A&S requireAuth spec §4', () => {
       expect(r.status, `len ${user_id.length}`).toBe(401); expect(r.json.code).toBe('api_key_invalid');
     }
   });
+  test('requireRole is an allow-list: only sorter, team and admin get in (A&S, slice 2)', async () => {
+    h = await setup();
+    const realKey = h.verifier.verifyKey.bind(h.verifier);
+    for (const role of ['pending', 'declined', 'partner', '', 'Admin']) {
+      h.verifier.verifyKey = async (req) => { const p = await realKey(req); return p && ({ ...p, role } as typeof p); };
+      const r = await h.call('admin', 'GET', '/scanner/me');
+      expect(r.status, `role "${role}"`).toBe(403); expect(r.json).toMatchObject({ code: 'forbidden', need: 'role' });
+    }
+    for (const role of ['sorter', 'team', 'admin']) {
+      h.verifier.verifyKey = async (req) => { const p = await realKey(req); return p && ({ ...p, role } as typeof p); };
+      expect((await h.call('admin', 'GET', '/scanner/me')).status, role).toBe(200);
+    }
+  });
+  test('the proposed tables refuse an empty or over-long user id (BETWEEN 1 AND 64, all 4 columns)', async () => {
+    h = await setup();
+    const at = '2026-11-28T00:00:00.000Z';
+    const batch = (owner: string, by: string | null) => h!.db.prepare(`INSERT INTO scan_batches (id, owner_user_id, name, condition, status, processed_by, created_at, updated_at) VALUES (?, ?, 'N', 'U', 'open', ?, ?, ?)`).bind(`bat_${Math.random().toString(36).slice(2, 12)}`, owner, by, at, at).run();
+    for (const bad of ['', 'u'.repeat(65)]) {
+      await expect(batch(bad, null), `owner "${bad.length}"`).rejects.toThrow(/CHECK/);
+      await expect(batch('usr_ok', bad), `processed_by "${bad.length}"`).rejects.toThrow(/CHECK/);
+    }
+    await expect(batch('u'.repeat(64), 'u'.repeat(64))).resolves.toBeTruthy();
+    const sql = (await import('node:fs')).readFileSync(new URL('../proposed-schema/0001_scan_tables.sql', import.meta.url), 'utf8');
+    expect(sql.match(/length\((owner_user_id|processed_by|user_id)\) BETWEEN 1 AND 64/g)).toHaveLength(4);
+    expect(sql).not.toMatch(/length\((owner_user_id|processed_by|user_id)\) <= 64/);
+  });
   test('the cookie path names the cookie user as the event author, like the key path', async () => {
     h = await setup();
     const b = await h.call('sorterA', 'POST', '/scanner/batches', { via: 'cookie', body: { condition: 'U' }, headers: SAME });

@@ -57,3 +57,11 @@ export function listBatches({owner = 'me', status, cursor, limit = 50} = {}, o) 
 }
 export const createBatch = ({condition}, o) => call('POST', '/batches', {...o, body: {condition}});
 export const renameBatch = (id, name, o) => call('PATCH', `/batches/${encodeURIComponent(id)}`, {...o, body: {name}});
+export const getBatch = (id, o) => call('GET', `/batches/${encodeURIComponent(id)}`, o);
+export function listEvents(id, {afterSeq = 0, cursor} = {}, o) {
+  const q = new URLSearchParams({after_seq: String(afterSeq), limit: '500'});
+  if (cursor) q.set('cursor', cursor);
+  return call('GET', `/batches/${encodeURIComponent(id)}/events?${q}`, o);
+}
+/** Each event's client_event_id is its own idempotency key on the server, so a resend is always safe. */
+export const appendEvents = (id, events, o) => call('POST', `/batches/${encodeURIComponent(id)}/events`, {...o, body: {events}});

@@ -47,7 +47,7 @@ describe('T8 one home per action (ACTIONS.md)', () => {
 describe('T10 / T13 one store, one network module, one entry', () => {
   const hits = needle => SITE_JS.filter(f => stripComments(read(f)).includes(needle)).map(base);
   it('fetch only in api.js', () => expect(hits('fetch')).toEqual(['api.js']));
-  it('indexedDB only in batch-log.js (none yet)', () => expect(hits('indexedDB').filter(f => f !== 'batch-log.js')).toEqual([]));
+  it('indexedDB only in batch-log.js', () => expect(hits('indexedDB').filter(f => f !== 'batch-log.js')).toEqual([]));
   it('localStorage only for settings and theme', () => expect(hits('localStorage').filter(f => !['prefs.js', 'theme-boot.js'].includes(f))).toEqual([]));
   it('no sessionStorage, no cookies from script', () => { expect(hits('sessionStorage')).toEqual([]); expect(hits('document.cookie')).toEqual([]); });
   it('no photo storage: nothing on the device writes image data', () => {

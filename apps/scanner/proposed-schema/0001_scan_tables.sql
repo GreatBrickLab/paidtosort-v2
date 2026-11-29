@@ -9,7 +9,7 @@
 -- scan_events is append-only: no app path updates or deletes it.
 CREATE TABLE scan_batches (
   id            TEXT PRIMARY KEY CHECK (id LIKE 'bat\_%' ESCAPE '\' AND length(id) <= 40),
-  owner_user_id TEXT NOT NULL CHECK (length(owner_user_id) <= 64),
+  owner_user_id TEXT NOT NULL CHECK (length(owner_user_id) BETWEEN 1 AND 64),
   name          TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 60),
   condition     TEXT NOT NULL CHECK (condition IN ('U','N')),
   status        TEXT NOT NULL CHECK (status IN ('open','finished','processed')),
@@ -19,7 +19,7 @@ CREATE TABLE scan_batches (
   updated_at    TEXT NOT NULL CHECK (updated_at IS strftime('%Y-%m-%dT%H:%M:%fZ', updated_at)),
   finished_at   TEXT CHECK (finished_at IS NULL OR finished_at IS strftime('%Y-%m-%dT%H:%M:%fZ', finished_at)),
   processed_at  TEXT CHECK (processed_at IS NULL OR processed_at IS strftime('%Y-%m-%dT%H:%M:%fZ', processed_at)),
-  processed_by  TEXT CHECK (processed_by IS NULL OR length(processed_by) <= 64)
+  processed_by  TEXT CHECK (processed_by IS NULL OR length(processed_by) BETWEEN 1 AND 64)
 ) STRICT;
 CREATE UNIQUE INDEX scan_batches_one_open ON scan_batches(owner_user_id) WHERE status = 'open';
 CREATE INDEX scan_batches_owner ON scan_batches(owner_user_id, updated_at);
@@ -33,7 +33,7 @@ CREATE TABLE scan_events (
   type            TEXT NOT NULL CHECK (type IN ('batch.created','batch.renamed','batch.noted','drawer.opened','photo.taken','card.added','card.updated',
                     'card.edited','card.decided','card.reopened','batch.finished','batch.reopened','batch.exported','batch.processed')),
   payload_json    TEXT NOT NULL CHECK (length(payload_json) <= 8000),  -- never image data
-  user_id         TEXT NOT NULL CHECK (length(user_id) <= 64),         -- who (signed-in user id)
+  user_id         TEXT NOT NULL CHECK (length(user_id) BETWEEN 1 AND 64),         -- who (signed-in user id)
   key_id          TEXT CHECK (key_id IS NULL OR length(key_id) <= 64),  -- which API key (audit, platform base #14)
   request_id      TEXT CHECK (request_id IS NULL OR length(request_id) <= 64), -- matches the log line and x-request-id (#4, #14, #28)
   device_id       TEXT CHECK (device_id IS NULL OR length(device_id) <= 64),
@@ -54,7 +54,7 @@ CREATE INDEX scan_events_create_key ON scan_events(user_id, client_event_id) WHE
 -- and never calls the recognizer twice. Text results only (part numbers, names, scores), never image data.
 CREATE TABLE scan_identify_calls (
   id              INTEGER PRIMARY KEY,
-  user_id         TEXT NOT NULL CHECK (length(user_id) <= 64),
+  user_id         TEXT NOT NULL CHECK (length(user_id) BETWEEN 1 AND 64),
   at              TEXT NOT NULL CHECK (at IS strftime('%Y-%m-%dT%H:%M:%fZ', at)),
   request_id      TEXT CHECK (request_id IS NULL OR length(request_id) <= 64),
   idempotency_key TEXT CHECK (idempotency_key IS NULL OR length(idempotency_key) BETWEEN 1 AND 128),
