@@ -3,6 +3,7 @@
 // big, other undecided cards are compact rows (tap to make one next), decided cards are thin rows with Undo or Reopen.
 // No prices, no vendor names (the part page link is an icon), no urgency words. Each card renders inside a guard.
 import {h} from './dom.js';
+import {figValues} from './team-value.js';
 
 const STATE = {identifying: 'Naming…', error: 'Not named yet', no_match: 'No match', check_by_hand: 'Check by hand', pending: 'Ready to check',
   approved: 'Approved', dropped: 'Dropped', set_aside: 'Set aside', unknown: 'Unknown', parted_out: 'Parted out'};
@@ -12,8 +13,8 @@ const pct = s => (typeof s === 'number' ? `${Math.round(s * 100)}% sure` : null)
 const PART_PAGE = p => `https://www.bricklink.com/v2/catalog/catalogitem.page?${new URLSearchParams({P: p})}`;
 
 /** Copies an in-memory crop canvas (a canvas can only sit in one place), or says the picture isn't on this device. */
-export function picture(thumb, cls = 'card-pic') {
-  if (!thumb) return h('div', {class: `${cls} mat mat-none`}, h('span', {class: 'mat-label'}, 'No picture on this device'));
+export function picture(thumb, cls = 'card-pic', piece = false) {
+  if (!thumb) return h('div', {class: `${cls} mat mat-none`}, h('span', {class: 'mat-label'}, piece ? 'Fig piece' : 'No picture on this device'));
   const cv = document.createElement('canvas'); cv.width = thumb.width; cv.height = thumb.height;
   cv.getContext('2d')?.drawImage(thumb, 0, 0);
   cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'The part as photographed');
@@ -34,7 +35,7 @@ function title(c) {
   return [h('span', {class: 'mono part-no'}, p.part_no), ' ', h('span', {class: 'part-name'}, p.name),
     unsure(c) ? [' ', h('span', {class: 'tag-check'}, 'check')] : null];
 }
-const where = c => [c.photo_number ? `Photo ${c.photo_number}` : null, c.box ? `Box ${c.box}` : null, c.drawer_code ? `Drawer ${c.drawer_code}` : null].filter(Boolean).join(' · ');
+const where = c => [c.parent_card_id ? 'Piece of a parted-out fig' : null, c.photo_number ? `Photo ${c.photo_number}` : null, c.box ? `Box ${c.box}` : null, c.drawer_code ? `Drawer ${c.drawer_code}` : null].filter(Boolean).join(' · ');
 
 function stateRow(c, job) {
   const a = (text, ...kids) => h('div', {class: 'row-note tone-warn', 'data-slot': 'card-state'}, h('p', {}, text), kids);
@@ -74,6 +75,18 @@ function qty(c) {
     h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'qty-plus', 'data-card': c.id, disabled: c.qty >= 9999, 'aria-label': 'One more'}, '+'));
 }
 
+/** A minifig: Keep as fig, Part out or Hold (missing piece), then Drop or Unknown (Chris, Nov 23). No Set aside of its own. */
+function figDecisions(c, busy) {
+  const can = d => c.allowed_decisions.includes(d);
+  const off = Boolean(busy);
+  return h('div', {class: 'row-inline card-actions'},
+    can('approved') ? h('button', {type: 'button', class: 'btn btn-gold', 'data-action': 'keep-fig', 'data-card': c.id, disabled: off}, 'Keep as fig') : null,
+    can('approved') ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'part-out', 'data-card': c.id, disabled: off}, 'Part out') : null,
+    can('set_aside') ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'hold-fig', 'data-card': c.id, disabled: off}, 'Hold: a piece is missing') : null,
+    can('dropped') ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'drop', 'data-card': c.id, disabled: off}, 'Drop') : null,
+    can('unknown') ? h('button', {type: 'button', class: 'btn btn-quiet', 'data-action': 'unknown', 'data-card': c.id, disabled: off}, 'Unknown') : null);
+}
+
 function decisions(c) {
   const can = d => c.allowed_decisions.includes(d);
   return h('div', {class: 'row-inline card-actions'},
@@ -86,38 +99,49 @@ function decisions(c) {
 }
 
 /** The next card: everything needed to decide it, nothing else. */
-export function bigCard(c, {thumb, job, ro} = {}) {
+export function bigCard(c, {thumb, piece, job, ro, busy, figNote} = {}) {
   const sure = c.state === 'pending' || unsure(c) ? pct(shown(c)?.score) : null;
   return h('article', {class: 'card card-next', 'data-card': c.id, 'data-state': c.state, 'aria-labelledby': `card-h-${c.id}`},
-    picture(thumb),
+    picture(thumb, 'card-pic', piece),
     h('div', {class: 'card-info'},
       h('h3', {id: `card-h-${c.id}`, class: 'card-title', tabindex: '-1'}, title(c)),
       h('p', {class: 'muted card-where'}, [where(c), sure].filter(Boolean).join(' · ')),
       stateRow(c, job),
       c.badges.length ? h('ul', {class: 'plain badges', 'aria-label': 'Notes'}, c.badges.map(b => h('li', {class: `badge badge-${b}`}, BADGE[b] ?? b))) : null,
       c.merges_into ? h('p', {class: 'muted'}, 'Same part and color as an earlier card in this drawer: they count as one lot.') : null,
-      ro ? h('p', {class: 'muted'}, `× ${c.qty}`) : [picks(c), colors(c), c.chosen ? qty(c) : null, decisions(c)]));
+      c.item_type === 'M' ? figValues(c) : null,
+      figNote ? h('p', {class: 'row-note tone-bad', role: 'status', 'data-slot': 'fig-status'}, figNote) : null,
+      ro ? h('p', {class: 'muted'}, `× ${c.qty}`)
+        : [picks(c), colors(c), c.chosen ? qty(c) : null, c.item_type === 'M' && c.chosen ? figDecisions(c, busy) : decisions(c)]));
 }
 
 /** An undecided card that isn't next: tap to open it in place. */
-export function compactCard(c, {thumb} = {}) {
+export function compactCard(c, {thumb, piece} = {}) {
   return h('div', {class: 'card card-compact', 'data-card': c.id, 'data-state': c.state},
     h('button', {type: 'button', class: 'card-open', 'data-action': 'expand', 'data-card': c.id},
-      picture(thumb, 'card-pic-sm'),
+      picture(thumb, 'card-pic-sm', piece),
       h('span', {class: 'card-line'}, h('span', {class: 'card-title-sm'}, h('span', {class: 'sr-only'}, 'Open: '), title(c)), h('span', {class: 'muted'}, [where(c), c.state === 'pending' || unsure(c) ? pct(shown(c)?.score) : null, STATE[c.state]].filter(Boolean).join(' · ')))));
 }
 
-/** A decided card: picture, qty, swatch, part, and its way back. */
-export function thinCard(c, {thumb, ro} = {}) {
+/** What a decided card says. A kept fig is "Kept as fig"; a held fig names why; a parted-out fig points at its pieces. */
+function thinState(c) {
+  if (c.item_type === 'M' && c.state === 'approved') return 'Kept as fig';
+  if (c.held) return c.hold_reason === 'missing_piece' ? 'Held: a piece is missing' : 'Held';
+  if (c.state === 'parted_out') return 'Parted out: its pieces are below';
+  return STATE[c.state];
+}
+
+/** A decided card: picture, qty, swatch, part, and its way back (a parted-out fig has none: drop its pieces instead). */
+export function thinCard(c, {thumb, piece, ro} = {}) {
   const muted = c.state !== 'approved';
   return h('div', {class: `card card-thin${muted ? ' is-muted' : ''}`, 'data-card': c.id, 'data-state': c.state},
-    picture(thumb, 'card-pic-xs'),
+    picture(thumb, 'card-pic-xs', piece),
     h('p', {class: 'card-line'},
       h('span', {class: 'card-title-sm'}, c.chosen ? [swatch(c.color_id), ' ', title(c)] : shown(c) ? title(c) : where(c)),
-      h('span', {class: 'muted'}, [`× ${c.qty}`, STATE[c.state], c.badges.includes('new_lot') && c.state === 'approved' ? 'New lot' : null].filter(Boolean).join(' · '))),
-    ro ? null : c.state === 'approved'
+      h('span', {class: 'muted'}, [`× ${c.qty}`, thinState(c), c.badges.includes('new_lot') && c.state === 'approved' ? 'New lot' : null].filter(Boolean).join(' · '))),
+    ro || c.state === 'parted_out' ? null : c.state === 'approved'
       ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'reopen', 'data-card': c.id, 'aria-label': `Reopen ${c.chosen?.part_no ?? 'card'}`}, 'Reopen')
-      : h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'undo', 'data-card': c.id, 'aria-label': `Undo ${STATE[c.state].toLowerCase()}`}, 'Undo'));
+      : h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'undo', 'data-card': c.id, 'aria-label': `Undo ${thinState(c).toLowerCase()}`}, 'Undo'));
 }
 
 /** A kept box with no card yet (waiting, naming, or stopped before the server made a card). */

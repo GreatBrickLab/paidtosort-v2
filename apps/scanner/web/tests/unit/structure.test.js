@@ -26,8 +26,9 @@ describe('no prices in the scanner UI', () => {
     const src = stripComments(read(join(SITE, 'js', TEAM_VALUE)));
     expect(src).not.toMatch(/['"`]\$\d|\bUSD\b|toFixed|\bprices?\b/i);
     expect(src).toMatch(/if \(!Number\.isInteger\(cents\) \|\| typeof from\.currency !== 'string'\) return null;/);
+    expect(src).toMatch(/const m = card\?\.minifig;\n  if \(!m \|\| /);
     const users = SITE_JS.filter(f => !f.endsWith(TEAM_VALUE) && /team-value\.js/.test(read(f))).map(rel);
-    expect(users).toEqual(['public/scanner/js/ui/finish.js']);
+    expect(users.sort()).toEqual(['public/scanner/js/ui/card.js', 'public/scanner/js/ui/finish.js']);
   });
 });
 
@@ -45,8 +46,10 @@ describe('T6/T7 nothing floats over controls', () => {
 
 describe('T8 one home per action (ACTIONS.md)', () => {
   const md = read(join(WEB, 'ACTIONS.md'));
-  const rows = [...md.matchAll(/^\| `([A-Za-z-]+)` \|[^|]*\|[^|]*\| (\d+) \|$/gm)].map(m => ({action: m[1], slice: Number(m[2])}));
-  const shipped = Number(/Shipped so far: \*\*slice (\d+)\*\*/.exec(md)[1]);
+  const rows = [...md.matchAll(/^\| `([A-Za-z-]+)` \|[^|]*\|[^|]*\| (\d+[a-z]?) \|$/gm)].map(m => ({action: m[1], slice: m[2]}));
+  const upTo = Number(/Shipped so far: \*\*slice (\d+)\*\*/.exec(md)[1]);
+  const parts = [.../Shipped so far: [^\n]*/.exec(md)[0].matchAll(/\*\*(\d+[a-z])\*\*/g)].map(m => m[1]);
+  const isShipped = s => (/^\d+$/.test(s) ? Number(s) <= upTo : parts.includes(s) || Number.parseInt(s, 10) <= upTo);
   const banned = [...md.split('## Banned')[1].split('\n\n')[0].matchAll(/`([a-z-]+)`/g)].map(m => m[1]);
   const code = SITE_JS.map(f => stripComments(read(f))).join('\n');
   const used = new Set([...code.matchAll(/'data-action': ?[`']([a-z-]+)[`']/g)].map(m => m[1]));
@@ -54,8 +57,8 @@ describe('T8 one home per action (ACTIONS.md)', () => {
   for (const m of labels.matchAll(/(\w+): \{label:/g)) used.add(`setting-${m[1]}`);
   it('ACTIONS.md parses', () => { expect(rows.length).toBeGreaterThan(40); expect(banned).toContain('photo-fallback'); expect(banned).not.toContain('looks-good'); });
   it('every rendered action is listed', () => expect([...used].filter(a => !rows.some(r => r.action === a))).toEqual([]));
-  it('every action for a shipped slice exists in code', () => expect(rows.filter(r => r.slice <= shipped && !used.has(r.action)).map(r => r.action)).toEqual([]));
-  it('no action from a later slice renders early', () => expect(rows.filter(r => r.slice > shipped && used.has(r.action)).map(r => r.action)).toEqual([]));
+  it('every action for a shipped slice exists in code', () => expect(rows.filter(r => isShipped(r.slice) && !used.has(r.action)).map(r => r.action)).toEqual([]));
+  it('no action from a later slice renders early', () => expect(rows.filter(r => !isShipped(r.slice) && used.has(r.action)).map(r => r.action)).toEqual([]));
   it('banned actions never appear', () => { for (const b of banned) expect(used.has(b), b).toBe(false); });
 });
 

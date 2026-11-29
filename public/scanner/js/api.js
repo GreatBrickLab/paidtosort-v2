@@ -76,6 +76,11 @@ export function listBatches({owner = 'me', status, cursor, limit = 50} = {}, o) 
   if (cursor) q.set('cursor', cursor);
   return call('GET', `/batches?${q}`, o);
 }
+const inCard = (id, tail) => `/cards/${encodeURIComponent(id)}${tail}`;
+/** Parts out a minifig with its known pieces: the pieces come back as cards. Needs the server (it makes the piece cards). */
+export const partOutFig = (cardId, o) => call('POST', inCard(cardId, '/part-out'), {...o, body: {}});
+/** Holds a minifig that is missing a piece (admins see it on Held figs). */
+export const holdFig = (cardId, o) => call('POST', inCard(cardId, '/hold'), {...o, body: {reason: 'missing_piece'}});
 export const createBatch = ({condition}, o) => call('POST', '/batches', {...o, body: {condition}});
 export const renameBatch = (id, name, o) => call('PATCH', `/batches/${encodeURIComponent(id)}`, {...o, body: {name}});
 export const getBatch = (id, o) => call('GET', `/batches/${encodeURIComponent(id)}`, o);

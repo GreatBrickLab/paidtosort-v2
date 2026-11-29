@@ -15,3 +15,12 @@ export function teamValue(from) {
   if (!Number.isInteger(cents) || typeof from.currency !== 'string') return null;
   return h('li', {'data-slot': 'team-value'}, `Estimated value: ${valueText(cents, from.currency)}`);
 }
+
+const SUGGEST = {keep: 'keep as fig', part_out: 'part out'};
+/** A minifig card's values and the keep / part-out suggestion. card.minifig is null for sorters (L-40), so they see nothing. */
+export function figValues(card) {
+  const m = card?.minifig;
+  if (!m || !Number.isInteger(m.fig_value_cents) || !Number.isInteger(m.part_out_value_cents) || typeof m.currency !== 'string') return null;
+  return h('p', {class: 'muted', 'data-slot': 'fig-values'}, [`As a fig: ${valueText(m.fig_value_cents, m.currency)}`,
+    `Parted out: ${valueText(m.part_out_value_cents, m.currency)}`, SUGGEST[m.suggestion] ? `Suggested: ${SUGGEST[m.suggestion]}` : null].filter(Boolean).join(' · '));
+}
