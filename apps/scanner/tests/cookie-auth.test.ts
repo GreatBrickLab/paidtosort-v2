@@ -54,7 +54,7 @@ describe('export download: same-origin only for cookie callers (A&S, slice 5 rev
       const r = await h.call('admin', 'GET', path, { via: 'cookie', headers: referer ? { referer } : {} });
       expect(r.status, String(referer)).toBe(200); expect(r.text).toContain('<BrickStoreXML>');
     }
-    for (const referer of ['https://evil.example/page', 'http://localhost.evil.example/', 'https://localhost/', 'http://localhost:8788/', 'not a url', 'null']) {
+    for (const referer of ['https://evil.example/page', 'http://localhost.evil.example/', 'https://localhost/', 'http://localhost:8788/', 'not a url', 'null', 'http://localhost.evil.com/', 'http://host.evil.com/', 'http://localhost@evil.example/', 'http://host@evil/', 'http://evil@localhost.evil.com/']) {
       const r = await h.call('admin', 'GET', path, { via: 'cookie', headers: { referer } });
       expect(r.status, referer).toBe(403); expect(r.json.code).toBe('download_not_same_origin'); isStandardProblem(r);
     }

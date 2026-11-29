@@ -7,6 +7,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { expect } from 'vitest';
 import { createApp } from '../../src/app';
+import { FixtureCatalog } from '../../src/scanner/adapters/catalog';
 import type { Principal } from '../../src/platform/auth';
 import { FakeLocalVerifier } from './fake-auth';
 import { SESSION_COOKIE } from '../../src/platform/security';
@@ -22,7 +23,7 @@ export const covered = new Set<string>(); // "operationId status"
 
 export { PEOPLE, type Who } from './people';
 
-export async function setup(opts: { limit?: number; perMinute?: number; globalPerMinute?: number; globalPerHour?: number; eventsPerBatch?: number; writeAttempts?: number; purgeChance?: number; defaults?: boolean; defaultRecognizer?: boolean; env?: Record<string, string>; now?: () => Date; rateLimit?: import('../../src/platform/ratelimit').RateLimitHook } = {}) {
+export async function setup(opts: { limit?: number; perMinute?: number; globalPerMinute?: number; globalPerHour?: number; eventsPerBatch?: number; writeAttempts?: number; purgeChance?: number; defaults?: boolean; defaultRecognizer?: boolean; defaultCatalog?: boolean; env?: Record<string, string>; now?: () => Date; rateLimit?: import('../../src/platform/ratelimit').RateLimitHook } = {}) {
   const mf = new Miniflare({ modules: true, script: 'export default { fetch() { return new Response(null) } }', d1Databases: ['DB'] });
   const db = await mf.getD1Database('DB');
   await loadSchema(db);
@@ -32,7 +33,7 @@ export async function setup(opts: { limit?: number; perMinute?: number; globalPe
   const logs: Record<string, unknown>[] = [];
   // `defaults: true` builds the app exactly as shipped (PreviewVerifier with no preview env = refuse all, no recognizer configured): nothing injected.
   const verifier = new FakeLocalVerifier(tokens);
-  const make = () => (opts.defaults ? createApp({ log: (l) => logs.push(l) }) : createApp({ verifier, deps: { ...(opts.defaultRecognizer ? {} : { recognizer }), identifyHourlyLimit: opts.limit ?? 100, identifyPerMinuteLimit: opts.perMinute ?? 20,
+  const make = () => (opts.defaults ? createApp({ log: (l) => logs.push(l) }) : createApp({ verifier, deps: { ...(opts.defaultCatalog ? {} : { catalog: new FixtureCatalog() }), ...(opts.defaultRecognizer ? {} : { recognizer }), identifyHourlyLimit: opts.limit ?? 100, identifyPerMinuteLimit: opts.perMinute ?? 20,
     identifyGlobalPerMinute: opts.globalPerMinute, identifyGlobalPerHour: opts.globalPerHour, eventsPerBatch: opts.eventsPerBatch, writeAttempts: opts.writeAttempts, identifyPurgeChance: opts.purgeChance ?? 0,
     now: opts.now, rateLimit: opts.rateLimit }, log: (l) => logs.push(l) }));
   // app2 = a second isolate on the same D1 (its own in-memory per-batch queue), for cross-isolate race tests.

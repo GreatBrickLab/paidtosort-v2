@@ -214,6 +214,10 @@ test('a failed download shows a plain message, not a silent failed file', async 
   await page.click('[data-action="export-csv"]');
   await expect(page.locator('[data-slot="finish-status"]')).toHaveText(/^The download didn't work\. .*\(502\)\.$/);
   await expect(page.locator('[data-slot="export-files"]')).toHaveCount(0);
+  await page.route('**/api/v1/scanner/exports/*/file', r => r.fulfill({status: 200, contentType: 'text/html', body: '<html>Sign in to the Wi-Fi</html>'}));
+  await page.click('[data-action="export-bsx"]');
+  await expect(page.locator('[data-slot="finish-status"]')).toHaveText(/^The download was not the inventory file/);
+  await expect(page.locator('[data-slot="export-files"]')).toHaveCount(0);
   expect(downloads).toEqual([]);
   await page.unroute('**/api/v1/scanner/exports/*/file');
   const dl = page.waitForEvent('download');
