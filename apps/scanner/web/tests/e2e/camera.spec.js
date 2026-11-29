@@ -2,7 +2,7 @@
 // uploads are pictures drawn in the test. Titles are guards in LOCKED.md.
 import {test, expect} from '@playwright/test';
 import {reset, signIn, startBatch, scanLabel, trackErrors} from './helpers.js';
-import {photo, TWO_PARTS, TOUCHING, DARK} from './photos.js';
+import {photo, TWO_PARTS, TOUCHING, CUT_OFF, DARK} from './photos.js';
 import {hitTest, duplicateActions, renderedActions, sidewaysOverflow} from './checks.js';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
@@ -165,14 +165,23 @@ test('a dark or blurry photo gets a warning with tips; Retake or Use anyway', as
   await expect(page.locator('[data-slot="box-check"]')).toBeHidden();
 });
 
-test('"Two parts in one box?" when one box is far bigger than the rest', async ({page}) => {
+test('"Two parts in one box?" when the finder proposes a split (two flush parts of different colors); nothing is split', async ({page}) => {
   await ready(page);
   await upload(page, TOUCHING);
   await expect(boxes(page)).toHaveCount(3);
   await expect(page.locator('[data-slot="dock"]')).toContainText('Two parts in one box? Spread them out and retake. (Box 3)');
 });
 
-test("Chris's real mat photo (4 parts, one clear) gets exactly 4 boxes, none flagged as two parts", async ({page}) => {
+test('a part cut off by the photo edge gets no box and a plain "move it in from the edge" line', async ({page}) => {
+  await ready(page);
+  await upload(page, CUT_OFF);
+  await expect(boxes(page)).toHaveCount(1);
+  await expect(page.locator('[data-slot="dock"]')).toContainText('A part is cut off at the edge of the photo. Move it in from the edge and retake.');
+  await page.click('[data-action="retake"]');
+  await expect(page.locator('[data-slot="dock"]')).not.toContainText('cut off at the edge');
+});
+
+test("Chris's real mat photo (4 parts, one clear) gets exactly 4 boxes, none flagged as two parts or cut off", async ({page}) => {
   await ready(page);
   const chooser = page.waitForEvent('filechooser');
   await page.click('[data-action="upload"]');
@@ -180,6 +189,7 @@ test("Chris's real mat photo (4 parts, one clear) gets exactly 4 boxes, none fla
   await expect(boxes(page)).toHaveCount(4);
   await expect(count(page)).toContainText('4');
   await expect(page.locator('[data-slot="dock"]')).not.toContainText('Two parts in one box?');
+  await expect(page.locator('[data-slot="dock"]')).not.toContainText('cut off at the edge');
   if (process.env.SHOTS_DIR) await page.locator('[data-slot="box-photo"]').screenshot({path: `${process.env.SHOTS_DIR}/finder-chris-sample-4-boxes.png`});
 });
 

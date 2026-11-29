@@ -3,6 +3,7 @@
 // Crops must look like the real photo (Chris, Nov 29): they are cut 1:1 from the decoded original, in its own color space
 // (Display P3 stays P3), never from the display or finder copies, and a box at or under CROP.longSide is never resized.
 import {CROP, FINDER, padBox} from './shared/finder.js';
+import {HEAD_BYTES, imageSize, tooBigMessage} from './shared/photo-size.js';
 
 let worker = null; let nextId = 1; const waiting = new Map();
 const WORKER_TIMEOUT_MS = 20000;
@@ -48,6 +49,14 @@ export async function focusAt(cam, x, y) {
 }
 
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
+/** A problem with the photo itself; its message is plain enough to show as is. */
+export class PhotoError extends Error {}
+/** A canvas's 2d context; browsers return null when they are out of canvas memory. */
+function ctx2d(c, opts) {
+  const g = c.getContext('2d', opts);
+  if (!g) throw new PhotoError('This device ran out of memory for the photo. Close other tabs or apps and try again.');
+  return g;
+}
 /** frame canvas → {image, colorSpace, scale}: the full-size decoded original a crop is cut from, and original px per frame px. */
 const originals = new WeakMap();
 export const release = c => {
@@ -58,8 +67,9 @@ export const release = c => {
 const originalOf = frame => originals.get(frame) ?? {image: frame, colorSpace: 'srgb', scale: 1};
 
 /** 'display-p3' when the file carries a Display P3 ICC profile (most iPhone photos), else 'srgb'. */
-export async function colorSpaceOf(file) {
-  const head = new Uint8Array(await file.slice(0, 262144).arrayBuffer());
+export async function colorSpaceOf(file) { return colorSpaceIn(await headOf(file)); }
+const headOf = async file => new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer());
+function colorSpaceIn(head) {
   // ICC profile names may be UTF-16, so zero bytes are ignored.
   const text = new TextDecoder('latin1').decode(head.filter(v => v !== 0));
   return text.includes('ICC_PROFILE') && text.includes('Display P3') ? 'display-p3' : 'srgb';
@@ -68,20 +78,32 @@ export async function colorSpaceOf(file) {
 /** One frame from the running camera, as a canvas. */
 export function grabFrame(video) {
   const c = canvas(video.videoWidth || 1280, video.videoHeight || 720);
-  c.getContext('2d').drawImage(video, 0, 0, c.width, c.height); return c;
+  ctx2d(c).drawImage(video, 0, 0, c.width, c.height); return c;
 }
-/** A picked file as a canvas for the screen and the finder, at most 4096 px on its long side; crops come from the original. */
+/**
+ * A picked file as a canvas for the screen and the finder, at most 4096 px on its long side; crops come from the original.
+ * Photos over MAX_PIXELS are refused with a PhotoError, from the header before decoding when it says, else after.
+ */
 export async function frameFromFile(file) {
-  const colorSpace = await colorSpaceOf(file);
+  const head = await headOf(file);
+  const size = imageSize(head);
+  if (size && tooBigMessage(size.w, size.h)) throw new PhotoError(tooBigMessage(size.w, size.h));
   const bmp = await createImageBitmap(file, {imageOrientation: 'from-image'});
-  const k = Math.min(1, 4096 / Math.max(bmp.width, bmp.height));
-  const c = canvas(bmp.width * k, bmp.height * k); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-  originals.set(c, {image: bmp, colorSpace, scale: bmp.width / c.width});
-  return c;
+  let c = null; let kept = false;
+  try {
+    if (tooBigMessage(bmp.width, bmp.height)) throw new PhotoError(tooBigMessage(bmp.width, bmp.height));
+    const k = Math.min(1, 4096 / Math.max(bmp.width, bmp.height));
+    c = canvas(bmp.width * k, bmp.height * k); ctx2d(c).drawImage(bmp, 0, 0, c.width, c.height);
+    originals.set(c, {image: bmp, colorSpace: colorSpaceIn(head), scale: bmp.width / c.width});
+    kept = true;
+    return c;
+  } finally {
+    if (!kept) { bmp.close(); release(c); }
+  }
 }
 function pixels(src, longSide, area = {x: 0, y: 0, w: src.width, h: src.height}) {
   const k = Math.min(1, longSide / Math.max(area.w, area.h));
-  const c = canvas(area.w * k, area.h * k); const g = c.getContext('2d', {willReadFrequently: true});
+  const c = canvas(area.w * k, area.h * k); const g = ctx2d(c, {willReadFrequently: true});
   g.drawImage(src, area.x, area.y, area.w, area.h, 0, 0, c.width, c.height);
   const img = g.getImageData(0, 0, c.width, c.height); release(c); return {img, k};
 }
@@ -89,11 +111,14 @@ function pixels(src, longSide, area = {x: 0, y: 0, w: src.width, h: src.height})
 /** {dark, blurry} for the inline warning (Chris, Nov 23 2:23 PM: warn with quick tips, no auto-retake). */
 export const checkQuality = frame => inWorker('quality', pixels(frame, 320).img);
 
-/** Boxes {x, y, w, h, touching} in frame pixels, in reading order, found on a FINDER.longSide copy. */
+/**
+ * Found on a FINDER.longSide copy, in frame pixels: {boxes: [{x, y, w, h, split}] in reading order, cutOff: how many parts the
+ * photo edge cuts off}. `split` means the finder proposes two parts in that box; nothing is split.
+ */
 export async function findParts(frame) {
   const {img, k} = pixels(frame, FINDER.longSide);
-  const boxes = await inWorker('find', img);
-  return boxes.map(b => ({x: b.x / k, y: b.y / k, w: b.w / k, h: b.h / k, touching: b.touching}));
+  const {boxes, clipped} = await inWorker('find', img);
+  return {boxes: boxes.map(b => ({x: b.x / k, y: b.y / k, w: b.w / k, h: b.h / k, split: b.split})), cutOff: clipped.filter(c => c.cutOffPart).length};
 }
 
 /** A box (frame px) as the padded rectangle in original pixels. */
@@ -107,9 +132,9 @@ export function cropCanvas(frame, area, side = CROP.longSide) {
   const {image, colorSpace} = originalOf(frame);
   const k = Math.min(1, side / Math.max(area.w, area.h));
   const c = canvas(area.w * k, area.h * k);
-  let g = c.getContext('2d', {colorSpace});
-  // A browser without that color space gets an sRGB crop: converted, as close as it allows.
-  if ((g.getContextAttributes?.().colorSpace ?? 'srgb') !== colorSpace) g = c.getContext('2d');
+  // A browser without that color space gives (or, if it rejects the name, falls back to) an sRGB context, so the crop is
+  // converted, as close as it allows.
+  let g; try { g = ctx2d(c, {colorSpace}); } catch (e) { if (e instanceof PhotoError) throw e; g = ctx2d(c); }
   if (k === 1) g.imageSmoothingEnabled = false; else g.imageSmoothingQuality = 'high';
   g.drawImage(image, area.x, area.y, area.w, area.h, 0, 0, c.width, c.height);
   return c;
@@ -139,7 +164,7 @@ export async function cropBoxes(frame, boxes) {
     }
     const empty = await inWorker('empty', pixels(c, 256).img);
     const tk = Math.min(1, 320 / Math.max(c.width, c.height));
-    const thumb = canvas(c.width * tk, c.height * tk); thumb.getContext('2d').drawImage(c, 0, 0, thumb.width, thumb.height);
+    const thumb = canvas(c.width * tk, c.height * tk); ctx2d(thumb).drawImage(c, 0, 0, thumb.width, thumb.height);
     release(c);
     out.push({blob, thumb, empty});
   }

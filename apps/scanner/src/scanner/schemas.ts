@@ -82,7 +82,8 @@ export const Card = z.object({
 export const Batch = z.object({
   id: BatchId, object: z.literal('batch'), name: z.string().max(60), status: BatchStatus, condition: Condition, note: z.string().max(500),
   owner: z.object({ id: UserId, name: z.string() }), counts: Counts,
-  estimated_value_cents: Cents.openapi({ description: 'Batch value from Parts and Orders data, shown to everyone. null when unknown.' }), currency: Currency,
+  estimated_value_cents: Cents.optional().openapi({ description: 'Batch value from Parts and Orders data; null when unknown. Only for the team and admin roles: omitted for sorters, who never see prices.' }),
+  currency: Currency.optional().openapi({ description: 'Sent with estimated_value_cents (team and admin only).' }),
   current_drawer: orNull(DrawerCode), exports: z.number().int(), last_seq: z.number().int(), created_at: Timestamp, updated_at: Timestamp,
   finished_at: orNull(Timestamp), processed_at: orNull(Timestamp),
   drawers: z.array(Drawer).optional().openapi({ description: 'Only with expand[]=drawers' }),
@@ -91,7 +92,9 @@ export const Batch = z.object({
 
 export const FinishSummary = z.object({
   object: z.literal('finish_summary'), batch: Batch, parts: z.number().int(), lots: z.number().int(), drawers: z.number().int(),
-  new_lots: z.number().int(), held_figs: z.number().int(), estimated_value_cents: Cents, currency: Currency,
+  new_lots: z.number().int(), held_figs: z.number().int(),
+  estimated_value_cents: Cents.optional().openapi({ description: 'Only for the team and admin roles: omitted for sorters, who never see prices.' }),
+  currency: Currency.optional().openapi({ description: 'Sent with estimated_value_cents (team and admin only).' }),
 }).openapi('ScannerFinishSummary');
 
 export const EventType = z.enum(['batch.created', 'batch.renamed', 'batch.noted', 'drawer.opened', 'photo.taken', 'card.added', 'card.updated', 'card.edited',

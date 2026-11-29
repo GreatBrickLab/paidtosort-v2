@@ -144,6 +144,54 @@ describe('batch-log', () => {
   });
 });
 
+describe('back online while a send is still in flight (T11 flake, slice 4d)', () => {
+  it('the retry is not lost: it runs as soon as the failing send ends, without waiting for the backoff timer', async () => {
+    const srv = fakeServer(); let online = true; const t = timers();
+    const log = await open(srv, memOutbox(), {isOnline: () => online, ...t});
+    const real = srv.api.appendEvents; let release = null;
+    srv.api.appendEvents = async () => { await new Promise(r => { release = r; }); return {ok: false, status: 0, problem: {code: 'offline'}}; };
+    log.append('drawer.opened', {code: 'c1'}); await tick(); await tick();
+    expect(release).toBeTypeOf('function');
+    srv.api.appendEvents = real;
+    const back = log.setOnline(true);
+    release(); await back; for (let i = 0; i < 6; i++) await tick();
+    expect(log.status().pending).toBe(0);
+    expect(syncText(log.status()).text).toMatch(/^All changes synced/);
+  });
+});
+
+describe("the device can't save a change (A&S, slice 4d)", () => {
+  it('a failed outbox write keeps the change on screen and says it is lost if the page closes, until the server takes it', async () => {
+    const srv = fakeServer(); let online = true; const box = memOutbox();
+    box.put = () => Promise.reject(new DOMException('The quota has been exceeded.', 'QuotaExceededError'));
+    const log = await open(srv, box, {isOnline: () => online});
+    online = false; srv.offline = true;
+    await log.append('drawer.opened', {code: 'c3'}); await tick();
+    expect(log.state().current_drawer).toBe('C3');
+    expect(log.status()).toMatchObject({pending: 1, unsaved: 1});
+    expect(syncText(log.status())).toEqual({tone: 'bad', text: "Couldn't save on this device · 1 change lost if this page closes · offline"});
+    online = true; srv.offline = false; await log.setOnline(true);
+    expect(log.status()).toMatchObject({pending: 0, unsaved: 0});
+    expect(syncText(log.status()).text).toMatch(/^All changes synced/);
+    expect(srv.events.map(e => e.payload.code)).toEqual(['C3']);
+  });
+  it("no IndexedDB at all: the log still opens, works in memory, and every change says it can't be saved", async () => {
+    const srv = fakeServer(); srv.down = 503;
+    const log = await openBatchLog('bat_test', {user: SAM, api: srv.api, ...timers()});
+    await log.append('drawer.opened', {code: 'd4'}); await tick();
+    expect(log.state().current_drawer).toBe('D4');
+    expect(syncText(log.status())).toEqual({tone: 'bad', text: "Couldn't save on this device · 1 change lost if this page closes · not sent: The scanner is busy (503).", retry: true});
+    srv.down = 0; await log.retryNow();
+    expect(syncText(log.status()).text).toMatch(/^All changes synced/);
+  });
+  it('the line names why it is still waiting', () => {
+    const s = {online: true, signedOut: false, error: null, pending: 2, unsaved: 2};
+    expect(syncText(s).text).toBe("Couldn't save on this device · 2 changes lost if this page closes · sending");
+    expect(syncText({...s, signedOut: true})).toEqual({tone: 'bad', text: "Couldn't save on this device · 2 changes lost if this page closes · signed out", signIn: true});
+    expect(syncText({...s, otherUser: 'Pat'}).text).toBe("Couldn't save on this device · 2 changes lost if this page closes · signed in as Pat now");
+  });
+});
+
 describe('syncText never claims synced while anything waits', () => {
   const base = {online: true, signedOut: false, error: null, lastSyncAt: '2026-11-28T12:00:00.000Z'};
   it.each([[1, 'info'], [5, 'info']])('%i waiting', (n, tone) => {

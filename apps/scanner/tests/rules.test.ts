@@ -272,13 +272,21 @@ describe('Cards', () => {
     await h.call('sorterA', 'POST', `/scanner/cards/${b.json.id}/decision`, { body: { state: 'approved' } });
     expect((await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}`)).json.counts).toMatchObject({ lots: 1, parts: 2 });
   });
-  test('LOCK values: batch value in cents for everyone; per-part value only when asked', async () => {
+  test('LOCK values: batch value in cents for team and admin only, never for sorters; per-part value only when asked', async () => {
     const { batch } = await batchWithDrawer(h);
     const c = await addCard(h, batch.id, 'part=15573');
     await h.call('sorterA', 'PATCH', `/scanner/cards/${c.json.id}`, { body: { qty: 2 } });
     await h.call('sorterA', 'POST', `/scanner/cards/${c.json.id}/decision`, { body: { state: 'approved' } });
-    const b = await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}`);
-    expect(b.json).toMatchObject({ estimated_value_cents: 240, currency: 'USD' });
+    for (const who of ['team', 'admin'] as const) {
+      expect(conforms(await h.call(who, 'GET', `/scanner/batches/${batch.id}`), 'GET', '/scanner/batches/{batch_id}').json, who).toMatchObject({ estimated_value_cents: 240, currency: 'USD' });
+      expect((await h.call(who, 'GET', '/scanner/batches?owner=all')).json.data.find((x: { id: string }) => x.id === batch.id), who).toMatchObject({ estimated_value_cents: 240 });
+    }
+    const mine = [conforms(await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}`), 'GET', '/scanner/batches/{batch_id}').json,
+      (await h.call('sorterA', 'GET', '/scanner/batches')).json.data.find((x: { id: string }) => x.id === batch.id)];
+    for (const b of mine) { expect(b).not.toHaveProperty('estimated_value_cents'); expect(b).not.toHaveProperty('currency'); }
+    const fin = await h.call('sorterA', 'POST', `/scanner/batches/${batch.id}/finish`);
+    expect(fin.status).toBe(200);
+    expect(JSON.stringify(fin.json)).not.toMatch(/estimated_value_cents|currency|"USD"/);
     expect((await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}/cards`)).json.data[0]).not.toHaveProperty('value_cents');
     expect((await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}/cards?include[]=values`)).json.data[0]).toMatchObject({ value_cents: 120 });
     expect(c.json.badges).toContain('rare_1');

@@ -19,11 +19,14 @@ export function summaryOf(s: BatchState, cat: Catalog) {
     current_drawer: s.current_drawer, exports: s.exports.length, finds_count: findCounts(finds(s, cat)) };
 }
 
-export function batchView(row: BatchRow) {
+/** Batch money (estimated value and its currency) is for team and admin only: sorters never see prices (Chris; Web Boss, Nov 29). */
+const money = (seesValue: boolean, cents: number | null) => (seesValue ? { estimated_value_cents: cents, currency: CURRENCY } : {});
+
+export function batchView(row: BatchRow, seesValue: boolean) {
   const sum = JSON.parse(row.summary_json || '{}');
   return {
     id: row.id, object: 'batch' as const, name: row.name, status: row.status, condition: row.condition, note: sum.note ?? '',
-    owner: { id: row.owner_user_id, name: sum.owner_name ?? '' }, counts: sum.counts, estimated_value_cents: sum.estimated_value_cents ?? null, currency: CURRENCY,
+    owner: { id: row.owner_user_id, name: sum.owner_name ?? '' }, counts: sum.counts, ...money(seesValue, sum.estimated_value_cents ?? null),
     current_drawer: sum.current_drawer ?? null, exports: sum.exports ?? 0, last_seq: row.last_seq, created_at: row.created_at,
     updated_at: row.updated_at, finished_at: row.finished_at, processed_at: row.processed_at,
   };
@@ -75,9 +78,9 @@ export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: 
   return out;
 }
 
-export function finishSummary(s: BatchState, cat: Catalog, row: BatchRow) {
+export function finishSummary(s: BatchState, cat: Catalog, row: BatchRow, seesValue: boolean) {
   const ls = lots(s, cat);
-  return { object: 'finish_summary' as const, batch: batchView(row), parts: ls.reduce((n, l) => n + l.qty, 0), lots: ls.length,
+  return { object: 'finish_summary' as const, batch: batchView(row, seesValue), parts: ls.reduce((n, l) => n + l.qty, 0), lots: ls.length,
     drawers: s.drawers.length, new_lots: ls.filter((l) => !cat.inStock(l.part_no, l.color_id)).length,
-    held_figs: s.cards.filter((c) => c.held).length, estimated_value_cents: toCents(batchValue(s, cat)), currency: CURRENCY };
+    held_figs: s.cards.filter((c) => c.held).length, ...money(seesValue, toCents(batchValue(s, cat))) };
 }

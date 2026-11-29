@@ -340,13 +340,14 @@
               "integer",
               "null"
             ],
-            "description": "Batch value from Parts and Orders data, shown to everyone. null when unknown."
+            "description": "Batch value from Parts and Orders data; null when unknown. Only for the team and admin roles: omitted for sorters, who never see prices."
           },
           "currency": {
             "type": "string",
             "enum": [
               "USD"
-            ]
+            ],
+            "description": "Sent with estimated_value_cents (team and admin only)."
           },
           "current_drawer": {
             "anyOf": [
@@ -414,8 +415,6 @@
           "note",
           "owner",
           "counts",
-          "estimated_value_cents",
-          "currency",
           "current_drawer",
           "exports",
           "last_seq",
@@ -1005,13 +1004,15 @@
             "type": [
               "integer",
               "null"
-            ]
+            ],
+            "description": "Only for the team and admin roles: omitted for sorters, who never see prices."
           },
           "currency": {
             "type": "string",
             "enum": [
               "USD"
-            ]
+            ],
+            "description": "Sent with estimated_value_cents (team and admin only)."
           }
         },
         "required": [
@@ -1021,9 +1022,7 @@
           "lots",
           "drawers",
           "new_lots",
-          "held_figs",
-          "estimated_value_cents",
-          "currency"
+          "held_figs"
         ]
       },
       "ScannerEventList": {

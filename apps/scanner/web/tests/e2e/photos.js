@@ -32,4 +32,5 @@ export async function photo(page, {width = 800, height = 600, parts = [], mat = 
 }
 export const TWO_PARTS = {parts: [{x: 100, y: 300, w: 120, h: 100}, {x: 500, y: 320, w: 110, h: 110, color: '#2050b0'}]};
 export const TOUCHING = {parts: [{x: 100, y: 100, w: 80, h: 80}, {x: 400, y: 120, w: 80, h: 80, color: '#2050b0'}, {x: 120, y: 380, w: 120, h: 120, color: '#208040'}, {x: 240, y: 380, w: 120, h: 120, color: '#a07010'}]};
+export const CUT_OFF = {parts: [{x: 0, y: 250, w: 90, h: 100}, {x: 400, y: 260, w: 110, h: 110, color: '#2050b0'}]};
 export const DARK = {mat: '#141414', parts: [{x: 200, y: 200, w: 120, h: 120, color: '#2a2a2a'}]};
