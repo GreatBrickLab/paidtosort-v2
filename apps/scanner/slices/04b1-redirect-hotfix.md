@@ -35,6 +35,11 @@ No deploy, no setting changed anywhere, no key, no account, no migration.
 | `structure.test.js › no money, price or value copy in scanner code or pages` (new) | **It fails on the old batch-row.js.** |
 | e2e `L-01 batch list first …` (tightened) | The counts line is exactly "0 cards · 0 drawers · Used · Started <date>", and the list shows no `$`, value or price. |
 
+Also included: the fix for the a11y card-states flake, which failed this PR's first CI run the same way it failed #13. The
+forced test answers are handed out in the order the crops reach the server, with 3 named at once, so box 1 sometimes
+got "no match", and then the next card has no Approve button. I reproduced it by putting "no match" first. The test
+now picks the sure card and the check-by-hand card by what they are. It is test-only, and timeouts are unchanged.
+
 LOCKED L-38 now names the `'manual'` rule, the retry rule and the log fields, plus the three new guards.
 
 ## Results (local, Nov 29)
