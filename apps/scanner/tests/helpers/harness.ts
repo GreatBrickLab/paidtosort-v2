@@ -2,6 +2,7 @@
 // Nothing here touches a network, a real database, or the real recognizer.
 import { readFileSync } from 'node:fs';
 import { Miniflare } from 'miniflare';
+import { jpegHeader } from '../../src/scanner/crop';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { expect } from 'vitest';
@@ -76,10 +77,11 @@ export function conforms(r: { status: number; headers: Headers; json: any; text:
 }
 const wrap = (schema: any) => JSON.parse(JSON.stringify(schema).replace(/"#\/components\//g, '"spec#/components/'));
 
-export const crop = (directive = '', size = 0) => {
+/** A test crop: a tiny JPEG header (w x h) whose comment carries the stub directive; `size` pads it to that many bytes. */
+export const crop = (directive = '', size = 0, px: [number, number] = [320, 240]) => {
   const fd = new FormData();
-  const bytes = size ? new Uint8Array(size).fill(65) : new TextEncoder().encode(directive ? `STUB:${directive}` : 'jpegbytes');
-  if (directive && size) bytes.set(new TextEncoder().encode(`STUB:${directive} `));
+  const head = jpegHeader(px[0], px[1], directive ? `STUB:${directive} ` : 'jpegbytes');
+  const bytes = new Uint8Array(Math.max(size, head.length)).fill(65); bytes.set(head);
   fd.append('crop', new File([bytes], 'crop.jpg', { type: 'image/jpeg' }));
   return fd;
 };

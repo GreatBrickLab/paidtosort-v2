@@ -216,6 +216,19 @@ describe('Naming (server side, stub recognizer)', () => {
     const r = conforms(await h.call('sorterA', 'POST', `/scanner/batches/${batch.id}/cards`, { form: cardForm({}, '', 300 * 1024 + 1) }), 'POST', T);
     expect(r.status).toBe(413); expect(r.json.code).toBe('crop_too_large'); expect(h.recognizer.calls).toBe(0);
   });
+  test('LOCK crop-jpeg-1024px: a crop must be a JPEG no bigger than 1024 px on its long side; namer not called otherwise', async () => {
+    const { batch } = await batchWithDrawer(h);
+    const url = `/scanner/batches/${batch.id}/cards`;
+    const png = new FormData(); png.append('crop', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])], 'c.jpg', { type: 'image/jpeg' })); png.append('meta', '{}');
+    const r1 = conforms(await h.call('sorterA', 'POST', url, { form: png }), 'POST', T);
+    expect(r1.status).toBe(400); expect(r1.json.errors).toEqual([{ field: 'form.crop', message: 'A crop must be a JPEG image' }]);
+    const full = new FormData(); full.append('crop', crop('', 0, [4032, 3024]).get('crop')!); full.append('meta', '{}');
+    const r2 = conforms(await h.call('sorterA', 'POST', url, { form: full }), 'POST', T);
+    expect(r2.status).toBe(413); expect(r2.json.code).toBe('crop_too_large'); expect(r2.json.detail).toContain('4032 x 3024');
+    expect(h.recognizer.calls).toBe(0);
+    const ok = new FormData(); ok.append('crop', crop('', 0, [1024, 700]).get('crop')!); ok.append('meta', '{}');
+    expect((await h.call('sorterA', 'POST', url, { form: ok })).status).toBe(201);
+  });
   test('LOCK photos-never-stored: no event or summary holds image bytes', async () => {
     const { batch } = await batchWithDrawer(h);
     await h.call('sorterA', 'POST', `/scanner/batches/${batch.id}/cards`, { form: cardForm({}, 'part=3001') });
