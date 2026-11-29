@@ -45,7 +45,7 @@ it should run.
 | Check | Result |
 |---|---|
 | `npm run typecheck` | clean |
-| `npx vitest run` | **432 passed, 1 skipped** |
+| `npx vitest run` | **434 passed, 1 skipped** (on top of the slice 4 head) |
 | `npm run spec` / `lint:spec` / platform spec `--check` | no drift, no warnings |
 | `npm run bundle:pages` | regenerated |
 | `npm run gitleaks` | no leaks |
