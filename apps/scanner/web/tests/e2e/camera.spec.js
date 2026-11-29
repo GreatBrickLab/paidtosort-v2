@@ -26,7 +26,7 @@ async function upload(page, picture) {
 async function ready(page, drawer = 'a1') {
   await signIn(page, 'sorterA');
   const id = await startBatch(page, 'U', {stay: true});
-  if (drawer) { await scanLabel(page, drawer); await expect(page.locator('.divider-current')).toBeVisible(); }
+  if (drawer) { await scanLabel(page, drawer); await expect(page.locator('.divider-current')).toBeVisible(); await expect(sync(page)).toHaveText(/^All changes synced/); }
   return id;
 }
 let errs;
@@ -113,6 +113,23 @@ test('box check: delete with Undo, drag on empty photo draws a box, drag moves a
   await expect(page.locator('.photo-row')).toHaveText(/Photo 1 · 3 boxes/);
   await expect(page.locator('.photo-row .mat-label')).toHaveText(['Box 1 · Not a part?', 'Box 2', 'Box 3']);
   await expect(page.locator('.photo-row .mat').first()).toHaveAttribute('data-empty', 'true');
+});
+
+test('crops: 8% padding, at most 1024 px on the long side and 300 KB, even from a noisy 12 MP frame', async ({page}) => {
+  await ready(page, null);
+  const out = await page.evaluate(async () => {
+    const {cropBoxes} = await import('/scanner/js/capture.js');
+    const f = document.createElement('canvas'); f.width = 4000; f.height = 3000;
+    const g = f.getContext('2d'); const img = g.createImageData(4000, 3000);
+    for (let i = 0; i < img.data.length; i++) img.data[i] = (i % 4 === 3) ? 255 : (Math.random() * 256) | 0;
+    g.putImageData(img, 0, 0);
+    const crops = await cropBoxes(f, [{x: 0, y: 0, w: 4000, h: 3000}, {x: 1000, y: 1000, w: 100, h: 50}]);
+    return Promise.all(crops.map(async c => { const b = await createImageBitmap(c.blob); return {bytes: c.blob.size, type: c.blob.type, w: b.width, h: b.height}; }));
+  });
+  expect(out[0].type).toBe('image/jpeg');
+  expect(out[0].bytes).toBeLessThanOrEqual(300 * 1024);
+  expect(Math.max(out[0].w, out[0].h)).toBeLessThanOrEqual(1024);
+  expect(out[1]).toMatchObject({w: 116, h: 58, type: 'image/jpeg'});
 });
 
 test('Retake discards the frame: nothing kept, nothing sent', async ({page}) => {
