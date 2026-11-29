@@ -69,7 +69,7 @@ async function route(req: Request): Promise<Response> {
   return staticFile(url.pathname);
 }
 
-createServer(async (req, res) => {
+const server = createServer(async (req, res) => {
   const chunks: Buffer[] = [];
   for await (const c of req) chunks.push(c as Buffer);
   const headers = new Headers();
@@ -79,4 +79,9 @@ createServer(async (req, res) => {
   const head: Record<string, string> = {}; out.headers.forEach((v, k) => { head[k] = v; });
   res.writeHead(out.status, head);
   res.end(Buffer.from(await out.arrayBuffer()));
-}).listen(port, () => console.log(`local test server on http://localhost:${port}/scanner/`));
+});
+// Node closes idle keep-alive sockets after 5 s, but the browser may reuse one at that moment (e.g. right after a reload) and
+// the request fails as "no connection". Keep idle sockets well past the browser's own reuse window.
+server.keepAliveTimeout = 120_000;
+server.headersTimeout = 125_000;
+server.listen(port, () => console.log(`local test server on http://localhost:${port}/scanner/`));
