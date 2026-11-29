@@ -22,7 +22,7 @@ export const PAYLOAD_KEYS: Record<string, readonly string[]> = {
 };
 
 export interface Identify { status: 'ok' | 'none' | 'error' | 'identifying'; candidates?: Candidate[]; source?: 'recognizer' | 'part_out'; error_code?: string; retry_after_s?: number;
-  /** Slice 6a.3: a fig card made from a minifig component keeps the parts answer here, stored in the event log and not shown. */ parts?: Candidate[] }
+  /** Slice 6a.2: a fig card made from a minifig component keeps the parts answer here, stored in the event log and not shown. */ parts?: Candidate[] }
 export interface StoredEvent { seq: number; type: string; payload: Record<string, any>; user_id: string; key_id?: string | null; device_id: string | null; at: string; client_event_id?: string }
 export interface Card {
   id: string; photo_id: string | null; box: number | null; drawer: string; parent_card_id: string | null; kind: 'part' | 'fig';

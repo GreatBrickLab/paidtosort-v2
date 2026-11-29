@@ -1,4 +1,4 @@
-// Slice 6a.3 (L-52): a drawn box around a whole minifig often comes back from the parts search as a confident minifig PART (torso, legs,
+// Slice 6a.2 (L-52): a drawn box around a whole minifig often comes back from the parts search as a confident minifig PART (torso, legs,
 // head ...). That answer triggers one bounded minifig search on the same crop; the fig card needs the L-10 cutoff or a by-hand beat (L-41).
 import { describe, test, expect } from 'vitest';
 import { setup, batchWithDrawer, addCard, crop } from './helpers/harness';
@@ -118,5 +118,15 @@ describe('minifig component trigger', () => {
     expect(componentFigChoice(P(0.72), F(0.82, 0.8), { w: 200, h: 400 })).toBe('part'); // and shape alone never makes it
     expect(componentFigChoice(P(0.69), F(0.7, 0.68))).toBe('fig'); // part under 0.70 too: by hand
     expect(componentFigChoice({ status: 'ok', candidates: [{ part_no: 'p', name: '', item_type: 'P', score: 0.5 }] }, { status: 'ok', candidates: [{ part_no: 'f', name: '', item_type: 'M', score: 0.55 }] })).toBe('fig');
+  });
+  test('LOCK fig-component-exact-ids: a component part number is the exact base number plus letter-led print and variant suffixes, so 36260, 39010 and 9730 never trigger', () => {
+    for (const id of ['3626', '3626a', '3626b', '3626bpb0123', '3626bp01', '3626cpb0123', '3626bpx12', '3625', '3625a', '3901', '3901a', '973', '973pb0001c01', '973c01', '973p01', '970', '970c00', '970d01', '970x26', '971', '971x1', '3815', '3815c01', '3816c01', '3817', '981', '981c01', '982p01', '983', '983c01', '3626B', '973PB0001C01'])
+      expect(isMinifigComponent({ part_no: id }), id).toBe(true);
+    for (const id of ['36260', '36261', '3626000', '3626-1', '3625000', '36250', '39010', '39011', '3901000', '9730', '97300', '9700', '9701', '97', '9710', '9711', '38150', '3814', '3818', '9810', '9811', '9830', '3627', '3900', '3902', '973.1', '970_a'])
+      expect(isMinifigComponent({ part_no: id }), id).toBe(false);
+  });
+  test('the component trigger starts at exactly 0.30 and not below (below is the weak-result path)', () => {
+    const at = (score: number) => topIsMinifigComponent({ status: 'ok', candidates: [{ part_no: '973pb0001c01', name: 'Torso', item_type: 'P', score } as any] });
+    expect(at(0.3)).toBe(true); expect(at(0.29)).toBe(false);
   });
 });
