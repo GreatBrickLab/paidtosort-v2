@@ -1,6 +1,7 @@
 // Finish, reopen, export and Processed for one batch (slice 5). The server decides every rule (finish needs every card decided
 // and at least one card; only admins export; Processed needs a finished batch); this keeps what the screen shows about them.
-import {finishBatch, reopenBatch, markProcessed, createExport, getBatch, reason} from './api.js';
+import {finishBatch, reopenBatch, markProcessed, createExport, downloadFile, getBatch, reason} from './api.js';
+import {saveBlob} from './save-file.js';
 
 const FORMAT_NAME = {bsx: 'inventory file', csv: 'spreadsheet'};
 const PROBLEM = {
@@ -9,17 +10,12 @@ const PROBLEM = {
   open_batch_exists: () => 'You already have another open batch. Finish it first, then reopen this one.',
   batch_processed: () => 'This batch is Processed, so it can\'t be changed any more.',
   not_finished: () => 'This batch is not finished yet.',
+  download_not_same_origin: () => 'The server refused the download. Reload this page, then download it again.',
 };
 const say = (r, what) => (r.status === 401 ? 'You are signed out. Sign in again, then try again.' : PROBLEM[r.problem?.code]?.(r.problem) ?? `${what} didn't work. ${reason(r)}`);
 
-/** Downloads a server file through a same-origin link: the session cookie goes with it and nothing is kept on the device. */
-export function saveFile(url, name) {
-  const a = document.createElement('a');
-  a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
-}
-
 /** deps: {id, log, onChange, focusCard, save}. state: what the finish row and panels read. */
-export function createFinishFlow({id, log, onChange, focusCard, save = saveFile}) {
+export function createFinishFlow({id, log, onChange, focusCard, save = saveBlob}) {
   const state = {busy: null, message: null, tone: 'info', summary: null, info: null, files: [], seen: null};
   const set = (message, tone = 'info') => { state.message = message; state.tone = tone; };
   const done = () => { state.busy = null; onChange(); };
@@ -63,7 +59,9 @@ export function createFinishFlow({id, log, onChange, focusCard, save = saveFile}
     state.busy = format; set(`Making the ${FORMAT_NAME[format]}…`); onChange();
     const made = await createExport(id, format);
     if (!made.ok) { set(say(made, 'The export'), 'bad'); return done(); }
-    save(made.data.download_url, made.data.file_name);
+    const file = await downloadFile(made.data.download_url);
+    if (!file.ok) { set(say(file, 'The download'), 'bad'); await refresh(); return done(); }
+    save(file.blob, made.data.file_name);
     state.files.push({name: made.data.file_name, lots: made.data.lots, left: made.data.left_out, format});
     set(null); await refresh(); done();
   }
