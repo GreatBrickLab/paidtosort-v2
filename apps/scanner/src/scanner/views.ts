@@ -39,7 +39,7 @@ export function drawerViews(s: BatchState) {
 
 const RARE: [number, 'rare_20' | 'rare_5' | 'rare_1'][] = [[20, 'rare_20'], [5, 'rare_5'], [1, 'rare_1']];
 
-export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: boolean } = {}) {
+export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: boolean; seesValue?: boolean } = {}) {
   const p = chosen(c); const t = itemType(c); const color = cardColorId(c, cat);
   const badges: string[] = [];
   if (p && t === 'P') {
@@ -49,13 +49,14 @@ export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: 
       if (!c.color_edited) badges.push('check_color');
       if (cat.part(p.part_no)?.mold_variants?.length) badges.push('check_mold');
       const v = cat.value(p.part_no, color);
-      const tier = v === null ? undefined : RARE.find(([min]) => v >= min);
+      // A rarity tier is the value in disguise, so it follows the same role gate as every price (fails closed).
+      const tier = v === null || !opts.seesValue ? undefined : RARE.find(([min]) => v >= min);
       if (tier) badges.push(tier[1]);
     }
   }
   const colors = p && t === 'P' ? cat.validColors(p.part_no).slice(0, 3).map((id) => ({ color_id: id, name: cat.colorName(id), score: null })) : [];
   let minifig = null;
-  if (t === 'M' && p) {
+  if (t === 'M' && p && opts.seesValue) {
     const fig = cat.value(p.part_no, 0);
     const pieces = cat.figPieces(p.part_no);
     const vals = pieces.map((x) => cat.value(x.part_no, x.color_id));
@@ -74,7 +75,7 @@ export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: 
     colors, note: c.note, badges, allowed_decisions: allowedDecisions(c, cat), held: c.held, hold_reason: c.hold_reason, help_text: c.help_text,
     merges_into: mergesInto(s, c, cat), minifig, created_at: c.created_at, updated_at: c.updated_at,
   };
-  if (opts.values) { out.value_cents = p ? toCents(cat.value(p.part_no, color)) : null; out.currency = CURRENCY; }
+  if (opts.values && opts.seesValue) { out.value_cents = p ? toCents(cat.value(p.part_no, color)) : null; out.currency = CURRENCY; }
   return out;
 }
 

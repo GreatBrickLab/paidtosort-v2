@@ -119,7 +119,7 @@ a{color:var(--teal-ink);font-weight:700}
 .cards[data-picture="fill"] .card-pic{padding:0;overflow:hidden}
 .cards[data-picture="fill"] .card-pic canvas{object-fit:cover}
 .mat-none{color:var(--ink-2);text-align:center}
-.card-info{display:grid;gap:var(--sp2);align-content:start;min-width:0}
+.card-info{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp2);align-content:start;min-width:0}
 .card-title{font-size:var(--fs-lg);overflow-wrap:anywhere}
 .part-no{font-weight:900}
 .card-where{font-size:var(--fs-sm)}
@@ -140,7 +140,7 @@ a{color:var(--teal-ink);font-weight:700}
 .qty-n{min-width:48px;text-align:center;font-weight:900;font-size:var(--fs-lg)}
 .picks{gap:var(--sp2)}
 .pick{width:100%;justify-content:flex-start;flex-wrap:wrap;gap:var(--sp1) var(--sp2);padding:var(--sp2) var(--sp3);height:auto;border-radius:var(--r-sm);text-align:left}
-.pick-name{font-weight:700}
+.pick-name{font-weight:700;min-width:0;max-width:100%;overflow-wrap:anywhere;text-align:left}
 .card-actions .btn-gold{min-width:120px}
 .icon-link{padding:0;font-size:var(--fs-lg)}
 .card-compact .card-open,.card-thin{display:grid;grid-template-columns:56px minmax(0,1fr) auto;align-items:center;gap:var(--sp3);padding:var(--sp2) var(--sp3)}

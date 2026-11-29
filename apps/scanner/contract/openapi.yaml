@@ -516,16 +516,17 @@ components:
             - part_out_value_cents
             - currency
             - suggestion
-          description: Minifig values are shown to everyone. null for parts.
+          description: Minifig values and the keep / part-out suggestion, for the team and admin roles only. null for parts, and always null for sorters, who never see prices.
         value_cents:
           type:
             - integer
             - "null"
-          description: Per-part value, only with include[]=values (a sorter setting, off by default)
+          description: "Per-part value, only with include[]=values and only for the team and admin roles: never sent to sorters."
         currency:
           type: string
           enum:
             - USD
+          description: Sent with value_cents (team and admin only).
         created_at:
           $ref: "#/components/schemas/Timestamp"
         updated_at:
@@ -656,6 +657,7 @@ components:
         - rare_5
         - rare_20
         - parts_we_need
+      description: "The rare_* tiers show a value, so they are sent to the team and admin roles only: never to sorters."
     ScannerDecision:
       type: string
       enum:
@@ -1489,9 +1491,9 @@ paths:
               type: string
               enum:
                 - values
-            description: Per-part values are opt-in (a sorter setting, off by default). Batch and minifig values always show.
+            description: "Per-part values are opt-in, and only for the team and admin roles: ignored for sorters, who never see prices."
           required: false
-          description: Per-part values are opt-in (a sorter setting, off by default). Batch and minifig values always show.
+          description: "Per-part values are opt-in, and only for the team and admin roles: ignored for sorters, who never see prices."
           name: include[]
           in: query
           style: form
@@ -2332,9 +2334,9 @@ paths:
               type: string
               enum:
                 - values
-            description: Per-part values are opt-in (a sorter setting, off by default). Batch and minifig values always show.
+            description: "Per-part values are opt-in, and only for the team and admin roles: ignored for sorters, who never see prices."
           required: false
-          description: Per-part values are opt-in (a sorter setting, off by default). Batch and minifig values always show.
+          description: "Per-part values are opt-in, and only for the team and admin roles: ignored for sorters, who never see prices."
           name: include[]
           in: query
           style: form
@@ -2504,9 +2506,9 @@ paths:
               type: string
               enum:
                 - values
-            description: Per-part values are opt-in (a sorter setting, off by default). Batch and minifig values always show.
+            description: "Per-part values are opt-in, and only for the team and admin roles: ignored for sorters, who never see prices."
           required: false
-          description: Per-part values are opt-in (a sorter setting, off by default). Batch and minifig values always show.
+          description: "Per-part values are opt-in, and only for the team and admin roles: ignored for sorters, who never see prices."
           name: include[]
           in: query
           style: form

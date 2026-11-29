@@ -126,6 +126,26 @@ test('below the auto-pick cutoff the card still shows the top match, its % and "
   await expect(page.locator('.card-next[data-state="pending"] .card-title')).toHaveText('3022 Plate 2 x 2');
 });
 
+test('a 200-character part name wraps cleanly on every card size at 390 px: no sideways scroll, nothing sticks out or overlaps', async ({page, request}) => {
+  await page.setViewportSize({width: 390, height: 844});
+  await ready(page);
+  await force(request, ['longname', 'longname']);
+  await shoot(page, await photo(page, TWO_PARTS));
+  await expect(page.locator('.card[data-state="check_by_hand"]')).toHaveCount(2);
+  const title = next(page).locator('.card-title');
+  expect((await title.innerText()).replace(/ check$/, '').length).toBeGreaterThanOrEqual(200);
+  const check = async label => {
+    expect(await sidewaysOverflow(page), `${label}: sideways scroll`).toBe(0);
+    expect(await cardLayout(page), label).toEqual([]);
+    expect(await hitTest(page), label).toEqual([]);
+  };
+  await check('big and compact card');
+  await next(page).locator('[data-action="pick"]').nth(1).click();
+  await check('picked');
+  await next(page).locator('[data-action="approve"]').click();
+  await check('approved row');
+});
+
 test('check by hand, no match and Parts We Need: pick a guess to approve; no match can only be dropped or put with unknowns; a wanted part can only be set aside', async ({page, request}) => {
   await ready(page);
   await force(request, ['unsure', 'none']);

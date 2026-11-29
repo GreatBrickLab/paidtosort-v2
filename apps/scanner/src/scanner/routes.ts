@@ -33,7 +33,7 @@ const BatchParams = z.object({ batch_id: S.BatchId.openapi({ param: { name: 'bat
 const CardParams = z.object({ card_id: S.CardId.openapi({ param: { name: 'card_id', in: 'path' } }) });
 const ExportParams = z.object({ export_id: S.ExportId.openapi({ param: { name: 'export_id', in: 'path' } }) });
 const arr = <T extends z.ZodTypeAny>(item: T) => z.preprocess((v) => (v === undefined ? undefined : Array.isArray(v) ? v : [v]), z.array(item).optional());
-const IncludeQuery = arr(z.enum(['values'])).openapi({ param: { name: 'include[]', in: 'query', style: 'form', explode: true }, description: 'Per-part values are opt-in (a sorter setting, off by default). Batch and minifig values always show.' });
+const IncludeQuery = arr(z.enum(['values'])).openapi({ param: { name: 'include[]', in: 'query', style: 'form', explode: true }, description: 'Per-part values are opt-in, and only for the team and admin roles: ignored for sorters, who never see prices.' });
 const W = { headers: IdempotencyHeaders };
 const WRITE_PROBLEMS = [400, 401, 403, 404, 409, 413, 415, 422] as const;
 

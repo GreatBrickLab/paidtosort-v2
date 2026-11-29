@@ -58,11 +58,13 @@ describe('sorter flow', () => {
     expect(r.json).not.toHaveProperty('value_cents'); // per-part values are opt-in
     ids.card = r.json.id;
   });
-  test('get card, with values opt-in', async () => {
+  test('get card: values opt-in, and never for a sorter', async () => {
     const a = conforms(await h.call('sorterA', 'GET', `/scanner/cards/${ids.card}`), 'GET', '/scanner/cards/{card_id}');
     expect(a.json).not.toHaveProperty('value_cents');
     const b = conforms(await h.call('sorterA', 'GET', `/scanner/cards/${ids.card}?include[]=values`), 'GET', '/scanner/cards/{card_id}');
-    expect(b.json).toMatchObject({ value_cents: 4, currency: 'USD' });
+    expect(b.json).not.toHaveProperty('value_cents');
+    const t = conforms(await h.call('team', 'GET', `/scanner/cards/${ids.card}?include[]=values`), 'GET', '/scanner/cards/{card_id}');
+    expect(t.json).toMatchObject({ value_cents: 4, currency: 'USD' });
   });
   test('update card: qty, color from the valid list, note', async () => {
     const r = conforms(await h.call('sorterA', 'PATCH', `/scanner/cards/${ids.card}`, { body: { qty: 3, color_id: 86, note: 'scuffed' } }), 'PATCH', '/scanner/cards/{card_id}');
@@ -101,7 +103,8 @@ describe('sorter flow', () => {
   });
   test('minifig: part out → pieces right under the fig', async () => {
     const fig = await addCard(h, ids.batch, 'fig');
-    expect(fig.json).toMatchObject({ item_type: 'M', minifig: { fig_value_cents: 450, part_out_value_cents: 830, currency: 'USD', suggestion: 'part_out' } });
+    expect(fig.json).toMatchObject({ item_type: 'M', minifig: null });
+    expect((await h.call('admin', 'GET', `/scanner/cards/${fig.json.id}`)).json.minifig).toEqual({ fig_value_cents: 450, part_out_value_cents: 830, currency: 'USD', suggestion: 'part_out' });
     const r = conforms(await h.call('sorterA', 'POST', `/scanner/cards/${fig.json.id}/part-out`, { body: {} }), 'POST', '/scanner/cards/{card_id}/part-out');
     expect(r.status).toBe(201); expect(r.json.fig.state).toBe('parted_out'); expect(r.json.pieces).toHaveLength(3);
     for (const p of r.json.pieces) { expect(p.parent_card_id).toBe(fig.json.id); await h.call('sorterA', 'POST', `/scanner/cards/${p.id}/decision`, { body: { state: 'approved' } }); }

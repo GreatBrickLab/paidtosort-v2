@@ -23,7 +23,7 @@ export const BatchStatus = z.enum(['open', 'finished', 'processed']).openapi('Sc
 export const Condition = z.enum(['U', 'N']).openapi('ScannerCondition', { description: 'U = used, N = new' });
 export const CardState = z.enum(['identifying', 'pending', 'check_by_hand', 'no_match', 'error', 'approved', 'dropped', 'set_aside', 'unknown', 'parted_out']).openapi('ScannerCardState');
 export const Decision = z.enum(['approved', 'dropped', 'set_aside', 'unknown']).openapi('ScannerDecision');
-export const Badge = z.enum(['new_lot', 'check_color', 'check_mold', 'rare_1', 'rare_5', 'rare_20', 'parts_we_need']).openapi('ScannerBadge');
+export const Badge = z.enum(['new_lot', 'check_color', 'check_mold', 'rare_1', 'rare_5', 'rare_20', 'parts_we_need']).openapi('ScannerBadge', { description: 'The rare_* tiers show a value, so they are sent to the team and admin roles only: never to sorters.' });
 export const Scope = z.enum(['scan:write', 'batches:read', 'batches:read_all', 'exports:create', 'batches:process']).openapi('ApiKeyScope');
 
 export const Problem = z.object({
@@ -73,9 +73,9 @@ export const Card = z.object({
   hold_reason: z.enum(['missing_piece', 'other']).nullable(), help_text: z.string().nullable(),
   merges_into: orNull(CardId).openapi({ description: 'The earlier approved card this one adds to ("+2 to existing lot")' }),
   minifig: z.object({ fig_value_cents: Cents, part_out_value_cents: Cents, currency: Currency, suggestion: z.enum(['keep', 'part_out']).nullable() }).nullable()
-    .openapi({ description: 'Minifig values are shown to everyone. null for parts.' }),
-  value_cents: Cents.optional().openapi({ description: 'Per-part value, only with include[]=values (a sorter setting, off by default)' }),
-  currency: Currency.optional(),
+    .openapi({ description: 'Minifig values and the keep / part-out suggestion, for the team and admin roles only. null for parts, and always null for sorters, who never see prices.' }),
+  value_cents: Cents.optional().openapi({ description: 'Per-part value, only with include[]=values and only for the team and admin roles: never sent to sorters.' }),
+  currency: Currency.optional().openapi({ description: 'Sent with value_cents (team and admin only).' }),
   created_at: Timestamp, updated_at: Timestamp,
 }).strict().openapi('ScannerCard');
 

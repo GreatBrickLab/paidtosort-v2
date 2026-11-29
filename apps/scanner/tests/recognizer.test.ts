@@ -20,6 +20,15 @@ test('ok answer → top candidates, sorted, figs as M', async () => {
   const { r } = fakes(Response.json({ items: [{ id: '3023', name: 'Plate 1 x 2', type: 'part', score: 0.5 }, { id: 'cty0001', name: 'Fig', type: 'fig', score: 0.9 }, { id: 'bad id!', score: 0.99 }] }));
   expect(await r.identify(blob, { kind: 'part' })).toEqual({ status: 'ok', candidates: [{ part_no: 'cty0001', name: 'Fig', item_type: 'M', score: 0.9 }, { part_no: '3023', name: 'Plate 1 x 2', item_type: 'P', score: 0.5 }] });
 });
+test('upstream names lose control and bidi characters: no spoofed or reordered text reaches a card', () => {
+  const name = 'Plate\u202E 1 x 2\u0000\u200B\u0007\n\ttop\u2066\u2069 \u061C\ufeff\u2028end\u009f';
+  const out = mapBrickognize({ items: [{ id: '3023', name, type: 'part', score: 0.9 }] });
+  expect(out).toEqual({ status: 'ok', candidates: [{ part_no: '3023', name: 'Plate 1 x 2 top end', item_type: 'P', score: 0.9 }] });
+  expect((out as { candidates: { name: string }[] }).candidates[0].name).not.toMatch(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/);
+  expect(mapBrickognize({ items: [{ id: '3023', name: 'é'.repeat(300), type: 'part', score: 0.9 }] })).toMatchObject({ candidates: [{ name: 'é'.repeat(200) }] });
+  expect(mapBrickognize({ items: [{ id: '3023', name: '😀'.repeat(300), type: 'part', score: 0.9 }] })).toMatchObject({ candidates: [{ name: '😀'.repeat(200) }] });
+  expect(mapBrickognize({ items: [{ id: '3023', name: '\u202E\u0000', type: 'part', score: 0.9 }] })).toMatchObject({ candidates: [{ name: '' }] });
+});
 test('empty list → none', async () => { expect(mapBrickognize({ items: [] })).toEqual({ status: 'none' }); });
 test('429 → busy with Retry-After, never retried here; missing Retry-After → 30 s', async () => {
   const a = fakes(new Response('', { status: 429, headers: { 'Retry-After': '12' } }));

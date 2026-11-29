@@ -21,6 +21,12 @@ export interface Recognizer { identify(crop: Blob, opts: { kind: 'part' | 'fig' 
 const clamp01 = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : null);
 const PART_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/;
 
+// Control characters, and the characters that reorder or hide text (bidi marks and overrides, zero-width marks, line and
+// paragraph separators, the byte order mark): an upstream name can't use them to spoof or break a card.
+const UNSAFE_CHARS = /[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g;
+/** An upstream part name made safe to store and show: no control or bidi characters, one space between words, at most 200 characters. */
+export const cleanName = (v: unknown) => [...String(v ?? '').replace(UNSAFE_CHARS, ' ').replace(/\s+/g, ' ').trim()].slice(0, 200).join('');
+
 /** Maps a Brickognize-style JSON answer ({items:[{id,name,type,score}]}) to our shape. Exported for tests. */
 export function mapBrickognize(json: unknown): RecognizerResult {
   const items = (json as { items?: unknown[] } | null)?.items;
@@ -29,7 +35,7 @@ export function mapBrickognize(json: unknown): RecognizerResult {
   for (const it of items.slice(0, 5) as Record<string, unknown>[]) {
     const id = String(it?.id ?? ''); const score = clamp01(it?.score);
     if (!PART_RE.test(id) || score === null) continue;
-    candidates.push({ part_no: id, name: String(it?.name ?? '').slice(0, 200), item_type: it?.type === 'fig' ? 'M' : 'P', score });
+    candidates.push({ part_no: id, name: cleanName(it?.name), item_type: it?.type === 'fig' ? 'M' : 'P', score });
   }
   candidates.sort((a, b) => b.score - a.score);
   return candidates.length ? { status: 'ok', candidates } : { status: 'none' };
