@@ -14,12 +14,13 @@ describe('sorter flow', () => {
     const r = conforms(await h.call('sorterA', 'GET', '/scanner/me'), 'GET', '/scanner/me');
     expect(r.json).toMatchObject({ object: 'me', user: { id: 'usr_sam_test', role: 'sorter' }, key: { mode: 'test' } });
   });
-  test('create batch: server-made name, bat_ id, cents + currency', async () => {
+  test('create batch: server-made name, bat_ id, no money for a sorter', async () => {
     const r = conforms(await h.call('sorterA', 'POST', '/scanner/batches', { body: { condition: 'U', note: 'Smith lot' } }), 'POST', '/scanner/batches');
     expect(r.status).toBe(201);
     expect(r.json.id).toMatch(/^bat_/);
     expect(r.json.name).toBe('Sam 11-24-26');
-    expect(r.json).toMatchObject({ status: 'open', condition: 'U', note: 'Smith lot', estimated_value_cents: 0, currency: 'USD' });
+    expect(r.json).toMatchObject({ status: 'open', condition: 'U', note: 'Smith lot' });
+    expect(r.json).not.toHaveProperty('estimated_value_cents'); expect(r.json).not.toHaveProperty('currency');
     ids.batch = r.json.id;
   });
   test('second open batch is refused with the open batch id', async () => {
@@ -129,7 +130,8 @@ describe('sorter flow', () => {
     const r = conforms(await h.call('sorterA', 'GET', `/scanner/batches/${ids.batch}?expand[]=drawers&expand[]=cards`), 'GET', '/scanner/batches/{batch_id}');
     expect(r.json.drawers).toHaveLength(2); expect(r.json.cards.length).toBeGreaterThan(5);
     expect(r.json.counts.undecided).toBe(0);
-    expect(r.json.estimated_value_cents).toBeGreaterThan(0);
+    expect(r.json).not.toHaveProperty('estimated_value_cents');
+    expect(conforms(await h.call('admin', 'GET', `/scanner/batches/${ids.batch}`), 'GET', '/scanner/batches/{batch_id}').json.estimated_value_cents).toBeGreaterThan(0);
   });
   test('events: list and offline outbox append', async () => {
     const card = await addCard(h, ids.batch, 'part=3001,score=0.9');
@@ -152,7 +154,7 @@ describe('sorter flow', () => {
   test('finish → summary', async () => {
     const r = conforms(await h.call('sorterA', 'POST', `/scanner/batches/${ids.batch}/finish`), 'POST', '/scanner/batches/{batch_id}/finish');
     expect(r.status).toBe(200);
-    expect(r.json).toMatchObject({ object: 'finish_summary', held_figs: 1, currency: 'USD', batch: { status: 'finished' } });
+    expect(r.json).toMatchObject({ object: 'finish_summary', held_figs: 1, batch: { status: 'finished' } }); expect(r.json).not.toHaveProperty('estimated_value_cents');
   });
   test('reopen own finished batch, then finish again', async () => {
     const r = conforms(await h.call('sorterA', 'POST', `/scanner/batches/${ids.batch}/reopen`), 'POST', '/scanner/batches/{batch_id}/reopen');
