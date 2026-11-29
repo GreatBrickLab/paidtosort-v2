@@ -1,6 +1,6 @@
 // Personal settings (v1 failure #9): every key cites a dated Chris decision; unknown keys fail.
 import {describe, it, expect} from 'vitest';
-import {SETTINGS, validateSettings, defaults} from '../../../../../public/scanner/js/shared/settings-schema.js';
+import {SETTINGS, validateSettings, defaults, settingsFor, forRole} from '../../../../../public/scanner/js/shared/settings-schema.js';
 
 describe('settings schema', () => {
   it('every key cites a dated Chris decision', () => {
@@ -16,5 +16,16 @@ describe('settings schema', () => {
     expect(validateSettings({showPartValues: 'yes'}).ok).toBe(false);
   });
   it('part values are off by default', () => expect(defaults().showPartValues).toBe(false));
+  it('LOCK part-values setting: team and admin only; a sorter (or no role) never gets it, and a stored true reads as off', () => {
+    for (const role of ['sorter', 'pending', undefined, 'Admin']) {
+      expect(settingsFor(role), String(role)).not.toContain('showPartValues');
+      expect(forRole({...defaults(), showPartValues: true}, role).showPartValues, String(role)).toBe(false);
+    }
+    for (const role of ['team', 'admin']) {
+      expect(settingsFor(role), role).toContain('showPartValues');
+      expect(forRole({...defaults(), showPartValues: true}, role).showPartValues, role).toBe(true);
+    }
+    expect(settingsFor('sorter')).toEqual(['theme', 'captureMode']);
+  });
   it('theme follows the device by default', () => expect(defaults().theme).toBe('system'));
 });

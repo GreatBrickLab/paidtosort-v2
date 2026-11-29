@@ -59,7 +59,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
         ui.rows.length ? h('ul', {class: 'plain batch-list'}, ui.rows.map(b => row(b, false))) : h('p', {class: 'muted'}, 'No other batches yet.'),
         ui.cursor ? h('div', {class: 'row-inline'}, h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'more-batches'}, 'Show more')) : null));
     }
-    page.push(settingsPanel());
+    page.push(settingsPanel(ui.me?.user.role));
     put(clear(root), page);
     document.body.dataset.ready = 'true';
     if (ui.focus) { root.querySelector(ui.focus)?.focus(); ui.focus = null; }
@@ -97,7 +97,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
   });
   root.addEventListener('change', e => {
     const a = e.target.dataset.action || '';
-    if (a.startsWith('setting-')) savePref(a.slice(8), e.target.value);
+    if (a.startsWith('setting-')) savePref(a.slice(8), e.target.value, ui.me?.user.role);
   });
 
   if (await signIn()) await load();

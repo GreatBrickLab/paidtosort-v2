@@ -74,3 +74,36 @@ test("the size check reads real WebP files from this browser's encoder (extended
   expect(out[0]).toEqual({kind: 'VP8X', size: {w: 1201, h: 803}, plain: {kind: 'VP8 ', size: {w: 1201, h: 803}, decoded: {w: 1201, h: 803}}});
   expect(out[1]).toMatchObject({kind: 'VP8X', size: {w: 640, h: 481}});
 });
+
+/** An ISO box: 32-bit size, 4-letter type, body. full = with version and flags. */
+const box = (type, ...body) => { const b = Buffer.concat(body); const h = Buffer.alloc(8); h.writeUInt32BE(8 + b.length); h.write(type, 4, 'latin1'); return Buffer.concat([h, b]); };
+const full = (type, ...body) => box(type, Buffer.alloc(4), ...body);
+const ispe = (w, h) => { const b = Buffer.alloc(8); b.writeUInt32BE(w); b.writeUInt32BE(h, 4); return full('ispe', b); };
+/** A HEIC whose meta box comes after a 300 KB mdat, so the first 256 KB don't say its size. */
+function lateMetaHeic(...sizes) {
+  const ftyp = box('ftyp', Buffer.from('heic\0\0\0\0mif1heic', 'latin1'));
+  const meta = full('meta', full('hdlr', Buffer.alloc(20)), box('iprp', box('ipco', ...sizes.map(([w, h]) => ispe(w, h)))));
+  return Buffer.concat([ftyp, box('mdat', Buffer.alloc(300 * 1024, 9)), meta]);
+}
+async function upload(page, file) {
+  await signIn(page, 'sorterA');
+  await startBatch(page, 'U', {stay: true}); await scanLabel(page, 'a1');
+  await page.evaluate(() => { window.decoded = 0; const real = window.createImageBitmap; window.createImageBitmap = (...a) => { window.decoded++; return real(...a); }; });
+  const chooser = page.waitForEvent('filechooser');
+  await page.click('[data-action="upload"]');
+  await (await chooser).setFiles(file);
+}
+
+test('a HEIC whose size is past the first 256 KB is still read before decoding (a bounded walk to its meta box) and refused when too big', async ({page}) => {
+  await upload(page, {name: 'late.heic', mimeType: 'image/heic', buffer: lateMetaHeic([512, 512], [12000, 9000])});
+  await expect(page.locator('[data-slot="dock"]')).toContainText('This photo is too big (108 megapixels).');
+  await expect(page.locator('[data-slot="box-check"]')).toBeHidden();
+  expect(await page.evaluate(() => window.decoded)).toBe(0);
+});
+
+test("a HEIC whose size can't be read is refused before decoding, in plain words", async ({page}) => {
+  await upload(page, {name: 'nosize.heic', mimeType: 'image/heic', buffer: lateMetaHeic()});
+  await expect(page.locator('[data-slot="dock"]')).toContainText("This photo's size can't be read before opening it, so it wasn't opened. Use a JPEG, or take it with the camera here.");
+  await expect(page.locator('[data-slot="box-check"]')).toBeHidden();
+  expect(await page.evaluate(() => window.decoded)).toBe(0);
+});

@@ -29,6 +29,16 @@ test('upstream names lose control and bidi characters: no spoofed or reordered t
   expect(mapBrickognize({ items: [{ id: '3023', name: '😀'.repeat(300), type: 'part', score: 0.9 }] })).toMatchObject({ candidates: [{ name: '😀'.repeat(200) }] });
   expect(mapBrickognize({ items: [{ id: '3023', name: '\u202E\u0000', type: 'part', score: 0.9 }] })).toMatchObject({ candidates: [{ name: '' }] });
 });
+test('upstream names also lose tag characters, variation selectors, soft hyphens, Hangul fillers and object marks; lone surrogates become U+FFFD', () => {
+  const name = (n: string) => (mapBrickognize({ items: [{ id: '3023', name: n, type: 'part', score: 0.9 }] }) as { candidates: { name: string }[] }).candidates[0].name;
+  const odd = ['\u{E0001}', '\u{E0041}', '\u{E007F}', '\uFE00', '\uFE0F', '\u{E0100}', '\u{E01EF}', '\u00AD', '\u115F', '\u1160', '\u3164', '\uFFA0', '\u180E', '\uFFF9', '\uFFFA', '\uFFFB', '\uFFFC'];
+  for (const c of odd) expect(name(`Plate${c}1 x 2`), `U+${c.codePointAt(0)!.toString(16).toUpperCase()}`).toBe('Plate 1 x 2');
+  expect(name(`Tile${odd.join('')}2 x 2`)).toBe('Tile 2 x 2');
+  expect(name('Brick\uD800 1 x 1\uDC00')).toBe('Brick\uFFFD 1 x 1\uFFFD');
+  expect(name('Brick\uD800 1 x 1')).not.toMatch(/[\uD800-\uDFFF]/u);
+  expect(name('\u{E0041}\uFE0F\u3164')).toBe('');
+  expect(name('Minifig, Torso 😀')).toBe('Minifig, Torso 😀');
+});
 test('empty list → none', async () => { expect(mapBrickognize({ items: [] })).toEqual({ status: 'none' }); });
 test('429 → busy with Retry-After, never retried here; missing Retry-After → 30 s', async () => {
   const a = fakes(new Response('', { status: 429, headers: { 'Retry-After': '12' } }));

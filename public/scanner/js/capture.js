@@ -3,7 +3,7 @@
 // Crops must look like the real photo (Chris, Nov 29): they are cut 1:1 from the decoded original, in its own color space
 // (Display P3 stays P3), never from the display or finder copies, and a box at or under CROP.longSide is never resized.
 import {CROP, FINDER, padBox} from './shared/finder.js';
-import {HEAD_BYTES, imageSize, tooBigMessage} from './shared/photo-size.js';
+import {HEAD_BYTES, imageSize, tooBigMessage, isHeif, heifSizeFrom, UNKNOWN_SIZE} from './shared/photo-size.js';
 
 let worker = null; let nextId = 1; const waiting = new Map();
 const WORKER_TIMEOUT_MS = 20000;
@@ -86,7 +86,11 @@ export function grabFrame(video) {
  */
 export async function frameFromFile(file) {
   const head = await headOf(file);
-  const size = imageSize(head);
+  let size = imageSize(head);
+  if (!size && isHeif(head)) {
+    size = await heifSizeFrom(async (a, b) => new Uint8Array(await file.slice(a, b).arrayBuffer()), file.size);
+    if (!size) throw new PhotoError(UNKNOWN_SIZE);
+  }
   if (size && tooBigMessage(size.w, size.h)) throw new PhotoError(tooBigMessage(size.w, size.h));
   const bmp = await createImageBitmap(file, {imageOrientation: 'from-image'});
   let c = null; let kept = false;
