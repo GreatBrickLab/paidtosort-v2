@@ -13,6 +13,12 @@ function picture(width, height, rects = [], mat = [230, 226, 214]) {
   return {data, width, height};
 }
 
+/** Mat grain: a fixed pseudo-random +-6 on every pixel, the same on all three channels. */
+function grainy(img) {
+  let seed = 7; const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  for (let i = 0; i < img.width * img.height; i++) { const n = Math.round((rnd() - 0.5) * 12); for (let c = 0; c < 3; c++) img.data[i * 4 + c] += n; }
+  return img;
+}
 const xywh = boxes => boxes.map(({x, y, w, h}) => ({x, y, w, h}));
 
 const find = (img, o) => findBoxes(img, o);
@@ -27,7 +33,8 @@ function paint(img, f) {
 describe('findBoxes (edge-first detection, Nov 28 review port)', () => {
   it("settings: Chris's 500 px long side and sensitivity 30; the review's edge, shadow and grouping settings", () => {
     expect(FINDER).toEqual({longSide: 500, sensitivity: 30});
-    expect(DETECT).toEqual({sensitivity: 30, edgeFactor: 4, edgeMin: 40, shadowMin: 0.5, shadowTint: 12, gap: 8, solidDiff: 60, solidFraction: 0.5, absorb: 0.25, minArea: 80, minEdgeSupport: 0.25});
+    expect(DETECT).toEqual({sensitivity: 30, edgeFactor: 4, edgeMin: 40, shadowMin: 0.5, shadowTint: 12, gap: 8, solidDiff: 60, solidFraction: 0.5, absorb: 0.25, minArea: 80, minEdgeSupport: 0.25,
+      toneTint: 14, minColorful: 0.15, rimContrast: 2});
   });
   it('finds each loose part on a plain mat, in reading order, with tight boxes', () => {
     const img = picture(320, 240, [{x: 200, y: 20, w: 30, h: 20}, {x: 20, y: 30, w: 40, h: 30}, {x: 40, y: 150, w: 25, h: 25}, {x: 220, y: 160, w: 30, h: 40}]);
@@ -68,6 +75,26 @@ describe('findBoxes (edge-first detection, Nov 28 review port)', () => {
     expect(boxes).toHaveLength(1);
     const [b] = boxes; expect(Math.abs(b.x - 60)).toBeLessThanOrEqual(1); expect(Math.abs(b.y - 60)).toBeLessThanOrEqual(1);
     expect(Math.abs(b.w - 80)).toBeLessThanOrEqual(2); expect(Math.abs(b.h - 80)).toBeLessThanOrEqual(2);
+  });
+  // A washed-out spot: the mat, brighter, same tint. Radius 15 at +60% on +-6 grain gave the old finder a box and a cut-off part.
+  const washed = (cx, cy) => (x, y, px) => { const d = Math.hypot(x - cx, y - cy) / 15; return d >= 1 ? null : [...px].map(v => v * (1 + 0.6 * (1 - d * d))); };
+  it('a washed-out bright patch of grainy mat is not a box (slice 4d.1, preview: false box on an empty bright patch)', () => {
+    const img = grainy(picture(400, 300, [{x: 60, y: 60, w: 40, h: 40, rgb: [40, 170, 210]}], [70, 110, 104]));
+    paint(img, washed(300, 220));
+    const r = find(img);
+    expect(xywh(r.boxes)).toEqual([{x: 60, y: 60, w: 40, h: 40}]); expect(r.clipped).toEqual([]);
+  });
+  it('a washed-out patch at the photo edge is not a cut-off part; the one real cut-off part is counted once', () => {
+    const img = grainy(picture(400, 300, [{x: 0, y: 120, w: 30, h: 50, rgb: [40, 170, 210]}, {x: 200, y: 120, w: 40, h: 40, rgb: [150, 40, 160]}], [70, 110, 104]));
+    paint(img, washed(150, 299)); paint(img, washed(399, 40));
+    const r = find(img);
+    expect(xywh(r.boxes)).toEqual([{x: 200, y: 120, w: 40, h: 40}]);
+    expect(r.clipped.filter(c => c.cutOffPart)).toEqual([expect.objectContaining({x: 0, y: 120, w: 30, h: 50})]);
+  });
+  it('a gray part on a gray mat (only darker, same tint) is still found by its crisp outline', () => {
+    const boxes = find(grainy(picture(320, 240, [{x: 100, y: 80, w: 50, h: 40, rgb: [70, 72, 70]}], [150, 154, 150]))).boxes;
+    expect(boxes).toHaveLength(1);
+    const [b] = boxes; for (const [k, v] of Object.entries({x: 100, y: 80, w: 50, h: 40})) expect(Math.abs(b[k] - v), k).toBeLessThanOrEqual(2);
   });
   it('two solid parts 4 px apart stay two boxes: a group never holds two solid parts', () => {
     expect(xywh(find(picture(320, 240, [{x: 50, y: 50, w: 40, h: 40}, {x: 94, y: 50, w: 40, h: 40, rgb: [20, 60, 160]}])).boxes))
