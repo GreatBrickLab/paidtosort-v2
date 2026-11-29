@@ -164,7 +164,7 @@ describe("the device can't save a change (A&S, slice 4d)", () => {
     const log = await openBatchLog('bat_test', {user: SAM, api: srv.api, ...timers()});
     await log.append('drawer.opened', {code: 'd4'}); await tick();
     expect(log.state().current_drawer).toBe('D4');
-    expect(syncText(log.status())).toEqual({tone: 'bad', text: "Couldn't save on this device · 1 change lost if this page closes · not sent: The scanner is busy", retry: true});
+    expect(syncText(log.status())).toEqual({tone: 'bad', text: "Couldn't save on this device · 1 change lost if this page closes · not sent: The scanner is busy (503).", retry: true});
     srv.down = 0; await log.retryNow();
     expect(syncText(log.status()).text).toMatch(/^All changes synced/);
   });
