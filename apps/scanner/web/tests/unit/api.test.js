@@ -1,6 +1,6 @@
 // The API client: the one place that calls fetch.
 import {describe, it, expect} from 'vitest';
-import {call, createBatch, downloadFile, reason, retryAfterSeconds, AUTO_RETRY_MAX_S} from '../../../../../public/scanner/js/api.js';
+import {call, createBatch, downloadFile, listFinds, reason, retryAfterSeconds, AUTO_RETRY_MAX_S} from '../../../../../public/scanner/js/api.js';
 
 const reply = (status, body, headers = {}) => new Response(body === undefined ? null : JSON.stringify(body), {status, headers: {'content-type': status < 400 ? 'application/json' : 'application/problem+json', ...headers}});
 function fakeFetch(...replies) {
@@ -86,5 +86,13 @@ describe('api client', () => {
     }
     for (const [body, type] of [['Drawer,Type\r\n', 'text/csv; charset=utf-8'], ['{"lots":[]}', 'application/json'], ['<?xml version="1.0"?>', 'text/xml']])
       expect(await downloadFile('/x', {fetchImpl: answer(body, type)}), type).toMatchObject({ok: true});
+  });
+  it('asks the finds list for held figs only, with no amount fields', async () => {
+    const list = () => reply(200, {object: 'list', data: [], has_more: false, next_cursor: null});
+    const {f, calls} = fakeFetch(list(), list());
+    await listFinds('held', {}, {fetchImpl: f});
+    await listFinds('held', {cursor: 'abc', limit: 50}, {fetchImpl: f});
+    expect(calls.map(c => c.url)).toEqual(['/api/v1/scanner/finds?type=held&limit=50', '/api/v1/scanner/finds?type=held&limit=50&cursor=abc']);
+    expect(calls.every(c => c.init.method === 'GET' && !c.init.body)).toBe(true);
   });
 });

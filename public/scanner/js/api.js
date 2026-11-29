@@ -81,6 +81,12 @@ const inCard = (id, tail) => `/cards/${encodeURIComponent(id)}${tail}`;
 export const partOutFig = (cardId, o) => call('POST', inCard(cardId, '/part-out'), {...o, body: {}});
 /** Holds a minifig that is missing a piece (admins see it on Held figs). */
 export const holdFig = (cardId, o) => call('POST', inCard(cardId, '/hold'), {...o, body: {reason: 'missing_piece'}});
+/** Team and admin lists. type is `held` or `parts_we_need`. The answer has no value fields. */
+export function listFinds(type, {cursor, limit = 50} = {}, o) {
+  const q = new URLSearchParams({type, limit: String(limit)});
+  if (cursor) q.set('cursor', cursor);
+  return call('GET', `/finds?${q}`, o);
+}
 export const createBatch = ({condition}, o) => call('POST', '/batches', {...o, body: {condition}});
 export const renameBatch = (id, name, o) => call('PATCH', `/batches/${encodeURIComponent(id)}`, {...o, body: {name}});
 export const getBatch = (id, o) => call('GET', `/batches/${encodeURIComponent(id)}`, o);

@@ -5,7 +5,7 @@ one place it lives and the slice that ships it. `web/tests/unit/structure.test.j
 not in this table, if an action marked for a shipped slice is missing from the code, or if a banned action shows up.
 Card actions repeat once per card; every other action appears at most once per screen (T3).
 
-Carried over from the parked front end (Nov 24) and re-cut into slices. Shipped so far: **slice 5**, and of slice 6 (one PR per feature): **6a**.
+Carried over from the parked front end (Nov 24) and re-cut into slices. Shipped so far: **slice 5**, and of slice 6 (one PR per feature): **6a**, **6b**.
 
 Screens: S1 batch list (`/scanner/`), NB New batch (`/scanner/new`), S2 batch screen (`/scanner/batch?id=…`), P1 phone camera (later), SI preview test sign-in (`/scanner/sign-in`, A&S HANDOFF 0005: preview hosts only, linked from nowhere).
 
@@ -69,6 +69,9 @@ Screens: S1 batch list (`/scanner/`), NB New batch (`/scanner/new`), S2 batch sc
 | `keep-fig` | Minifig card | Keep it as one fig (approve the fig) | 6a |
 | `part-out` | Minifig card | Part it out: its pieces become cards right under it | 6a |
 | `hold-fig` | Minifig card | Hold it: a piece is missing (admins see it on Held figs) | 6a |
+| `held-figs` | S1 (team and admin only) | Opens the Held figs list | 6b |
+| `open-find` | Held figs list, each row | Opens that fig's batch | 6b |
+| `more-finds` | Held figs list, when there are more | Loads the next page | 6b |
 | `use-phone` | S2 camera dock (desktop) | Shows the code that opens P1 on a phone | 6 |
 | `expand-drawer` | S2 timeline, a finished drawer's divider | Shows its cards again | 6 |
 

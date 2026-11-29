@@ -52,9 +52,11 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
         ? h('section', {'aria-label': 'Your open batch'}, h('ul', {class: 'plain'}, row(ui.open, true)),
           h('p', {class: 'muted'}, 'One open batch at a time. Finish it to start a new one.'))
         : startRow());
-      if (scopes().includes('batches:read_all')) page.push(h('div', {class: 'seg', role: 'group', 'aria-label': 'Whose batches'},
-        h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'filter-mine', 'aria-pressed': String(!ui.all)}, 'Mine'),
-        h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'filter-all', 'aria-pressed': String(ui.all)}, 'All sorters')));
+      if (scopes().includes('batches:read_all')) page.push(h('div', {class: 'row-inline'},
+        h('div', {class: 'seg', role: 'group', 'aria-label': 'Whose batches'},
+          h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'filter-mine', 'aria-pressed': String(!ui.all)}, 'Mine'),
+          h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'filter-all', 'aria-pressed': String(ui.all)}, 'All sorters')),
+        h('a', {class: 'btn btn-line', href: '/scanner/finds', 'data-action': 'held-figs'}, 'Held figs')));
       page.push(h('section', {'aria-labelledby': 'list-h'}, h('h2', {id: 'list-h'}, ui.all ? 'All batches' : 'Earlier batches'),
         ui.rows.length ? h('ul', {class: 'plain batch-list'}, ui.rows.map(b => row(b, false))) : h('p', {class: 'muted'}, 'No other batches yet.'),
         ui.cursor ? h('div', {class: 'row-inline'}, h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'more-batches'}, 'Show more')) : null));
