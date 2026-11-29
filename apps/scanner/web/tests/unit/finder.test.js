@@ -38,7 +38,7 @@ describe('findBoxes', () => {
       .map(r => ({...r, rgb: [120, 140, 140]}));
     expect(findBoxes(picture(320, 240, edges, [70, 90, 88]))).toEqual([{x: 60, y: 60, w: 80, h: 80}]);
   });
-  it('a dark corner off the edge of the mat is not a part', () => {
+  it('a blob touching the photo edge (the table past the mat, a cut-off part) is not a box', () => {
     expect(findBoxes(picture(320, 240, [{x: 0, y: 0, w: 40, h: 50, rgb: [15, 15, 15]}, {x: 150, y: 100, w: 30, h: 30}], [70, 90, 88])))
       .toEqual([{x: 150, y: 100, w: 30, h: 30}]);
   });
