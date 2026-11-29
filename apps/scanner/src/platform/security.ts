@@ -123,8 +123,13 @@ export function bodyCap(limitFor: (method: string, path: string) => number): Mid
  */
 export function noImagesExcept(isIdRoute: (method: string, path: string) => boolean): MiddlewareHandler {
   return async (c, next) => {
-    if (!WRITE.has(c.req.method) || isIdRoute(c.req.method, new URL(c.req.url).pathname)) return next();
+    if (!WRITE.has(c.req.method)) return next();
     const ctype = (c.req.header('content-type') ?? '').toLowerCase();
+    if (isIdRoute(c.req.method, new URL(c.req.url).pathname)) {
+      // The form parser throws on any other body, which would surface as a 500.
+      if (!ctype.startsWith('multipart/form-data')) throw problem(415, 'unsupported_media_type', { detail: 'The naming routes take multipart/form-data with one crop.' });
+      return next();
+    }
     if (ctype.startsWith('image/') || ctype.startsWith('multipart/') || ctype.startsWith('application/octet-stream')) throw problem(415, 'unsupported_media_type', { detail: 'Only the naming routes take an image.' });
     const text = await c.req.raw.clone().text();
     if (/data:image\//i.test(text) || /[A-Za-z0-9+/]{2000,}={0,2}/.test(text)) throw problem(415, 'image_data_refused', { detail: 'Only the naming routes take an image.' });

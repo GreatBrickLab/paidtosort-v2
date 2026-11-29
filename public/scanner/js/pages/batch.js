@@ -2,8 +2,8 @@
 // The batch is reduce(server events + this device's outbox) from batch-log.js; cards are the server's card views with this
 // device's waiting card events laid on top (shared/cards.js). Card taps are events in the same outbox, so they work offline.
 import {h, clear, put} from '../ui/dom.js';
-import {getBatch, holdFig, nameAsFig, newKey, partOutFig, reason, stickyAction, SLOW_CONNECTION} from '../api.js';
-import {keepPlan} from '../action-retry.js';
+import {getBatch, holdFig, nameAsFig, partOutFig, reason, stickyAction, SLOW_CONNECTION} from '../api.js';
+import {keepPlan, LANDED} from '../action-retry.js';
 import {openBatchLog} from '../batch-log.js';
 import {normDrawer} from '../shared/reducer.js';
 import {gatePanel, whoAmI} from '../ui/gate.js';
@@ -159,8 +159,9 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     if (!blob) { figNotes[c.id] = 'The picture isn\'t on this device any more, so this box can\'t be named again.'; render(); return; }
     if (!log.status().online) { figNotes[c.id] = 'Naming this as a minifig needs the server. Try again when you are back online.'; render(); return; }
     figBusy = c.id; delete figNotes[c.id]; render();
-    const r = await nameAsFig(c.id, blob, newKey());
+    const r = await stick('as-fig', c.id).run(key => nameAsFig(c.id, blob, key), landed('as-fig', c.id));
     figBusy = null;
+    if (r.ok) sticks.delete(`as-fig:${c.id}`);
     if (!r.ok) {
       figNotes[c.id] = r.problem?.code === 'timeout' ? 'Slow connection, still saving. Try again.'
         : r.status === 0 ? 'Naming this as a minifig needs the server. Try again when you are back online.' : figSay(r);
@@ -177,6 +178,8 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
   };
   let figBusy = null; const figNotes = {}; const sticks = new Map();
   const stick = (name, cardId) => { const id = `${name}:${cardId}`; return sticks.get(id) ?? sticks.set(id, stickyAction()).get(id); };
+  const freshCard = async cid => { await store.refresh(); return store.list().find(x => x.id === cid); };
+  const landed = (name, cid) => async () => LANDED[name](await freshCard(cid));
   const figSay = r => (r.problem?.code === 'timeout' ? reason(r)
     : r.status === 0 ? 'Parting out and holding need the server. Try again when you are back online.'
     : r.status === 401 ? 'You are signed out. Sign in again, then try again.' : FIG_PROBLEM[r.problem?.code] ?? `That didn't work. ${reason(r)}`);
@@ -185,7 +188,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     const act = stick(name, c.id);
     if (!log.status().online) { figNotes[c.id] = figSay({status: 0}); render(); return; }
     figBusy = c.id; delete figNotes[c.id]; render();
-    const r = await act.run(run);
+    const r = await act.run(run, landed(name, c.id));
     figBusy = null;
     if (r.already || r.ok) sticks.delete(`${name}:${c.id}`);
     if (!r.ok) { figNotes[c.id] = figSay(r); render(); return; }
@@ -194,26 +197,27 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     const focus = focusOf?.(r);
     if (focus) { openId = focus; render(); focusCard(focus); }
   }
-  /** Keep reuses one client_event_id. A refusal after a timeout means that keep already landed. */
-  async function keepFig(c) {
-    let act = stick('keep', c.id);
-    if (act.fresh() && log.isSent(act.key())) { sticks.delete(`keep:${c.id}`); act = stick('keep', c.id); }
-    const id = act.key();
+  /** Keep resends its one waiting event only while that is the card's latest. A refusal after a timeout counts only if the fresh card is kept. */
+  async function planKeep(act, c) {
+    const id = act.key(); const {rejected} = log.status();
     if (log.status().error === SLOW_CONNECTION) act.markTimeout();
-    const plan = keepPlan({id, waiting: log.waitingEvents(), rejected: log.status().rejected, timedOut: act.timedOut()});
-    if (plan === 'leave') return;
-    if (plan === 'done') { await log.forget(id); sticks.delete(`keep:${c.id}`); await store.refresh(); return; }
+    const refusedAfterTimeout = act.timedOut() && rejected.some(e => e.client_event_id === id);
+    return keepPlan({id, cardId: c.id, used: act.used(), waiting: log.waitingEvents(), rejected, timedOut: act.timedOut(),
+      landed: refusedAfterTimeout && await landed('keep', c.id)()});
+  }
+  async function keepFig(c) {
+    let plan = await planKeep(stick('keep', c.id), c);
+    if (plan === 'new') { sticks.delete(`keep:${c.id}`); plan = 'send'; }
+    const act = stick('keep', c.id);
     if (plan === 'send') {
       act.markUsed();
       const wasNext = c.id === nextId; openId = null;
-      await log.append('card.decided', {card_id: c.id, state: 'approved'}, id);
+      await log.append('card.decided', {card_id: c.id, state: 'approved'}, act.key());
       if (wasNext && nextId) focusCard(nextId);
       return;
     }
-    await log.retryNow();
-    if (log.status().error === SLOW_CONNECTION) act.markTimeout();
-    if (keepPlan({id, waiting: log.waitingEvents(), rejected: log.status().rejected, timedOut: act.timedOut()}) !== 'done') return;
-    await log.forget(id); sticks.delete(`keep:${c.id}`); await store.refresh();
+    if (plan === 'retry') { await log.retryNow(); plan = await planKeep(act, c); }
+    if (plan === 'done') { await log.forget(act.key()); sticks.delete(`keep:${c.id}`); await store.refresh(); }
   }
 
   const ready = () => log && dock && store && queue;

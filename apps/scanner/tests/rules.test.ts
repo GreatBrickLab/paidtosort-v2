@@ -174,6 +174,25 @@ describe('Naming (server side, stub recognizer)', () => {
     expect(named.status).toBe(200);
     expect(named.json).toMatchObject({ item_type: 'M', state: 'pending', chosen: { part_no: 'cty0001' }, minifig: null });
   });
+  test('LOCK fig-error-keeps-weak-part: a failed minifig search keeps the weak parts answer to check by hand', async () => {
+    const { batch } = await batchWithDrawer(h);
+    const before = h.recognizer.calls;
+    const r = conforms(await addCard(h, batch.id, 'parts-weakfigerr'), 'POST', T);
+    expect(r.status).toBe(201);
+    expect(r.json).toMatchObject({ item_type: 'P', state: 'check_by_hand', chosen: null });
+    expect(r.json.identify.candidates[0]).toMatchObject({ part_no: '3001', score: 0.22 });
+    expect(h.recognizer.kinds.slice(before)).toEqual(['part', 'fig']);
+  });
+  test('LOCK naming-form-only: a JSON body to a naming route is 415, never 500, and spends nothing', async () => {
+    const { batch } = await batchWithDrawer(h);
+    const card = (await addCard(h, batch.id, 'error')).json.card_id;
+    const before = h.recognizer.calls;
+    for (const [path, template] of [[`/scanner/batches/${batch.id}/cards`, T], [`/scanner/cards/${card}/identify`, '/scanner/cards/{card_id}/identify'], [`/scanner/cards/${card}/as-fig`, '/scanner/cards/{card_id}/as-fig']]) {
+      const r = conforms(await h.call('sorterA', 'POST', path, { body: { crop: 'x', meta: '{}' } }), 'POST', template);
+      expect(r.status, path).toBe(415); expect(r.json.code).toBe('unsupported_media_type');
+    }
+    expect(h.recognizer.calls).toBe(before);
+  });
   test('LOCK retry-only-for-errors: 409 retry_not_needed on a named card', async () => {
     const { batch } = await batchWithDrawer(h);
     const c = await addCard(h, batch.id);

@@ -454,7 +454,8 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
       if (kind === 'part' && ident && partsWorthAFigSearch(ident)) {
         try {
           const fig = await named(`${key.slice(0, 124)}:fig`, 'fig');
-          if (fig.status === 'error' || figClearsCutoff(fig)) { ident = fig; kind = 'fig'; }
+          if (fig.status === 'error') { if (ident.status !== 'ok') { ident = fig; kind = 'fig'; } } // a weak part stays (check by hand)
+          else if (figClearsCutoff(fig)) { ident = fig; kind = 'fig'; }
           else ident = { status: 'none' };
         } catch (err) {
           // The cap runs before the outside call. When it is full, the parts answer stands and no second call goes out.

@@ -2,6 +2,7 @@
 // and at least one card; only admins export; Processed needs a finished batch); this keeps what the screen shows about them.
 import {finishBatch, reopenBatch, markProcessed, createExport, downloadFile, getBatch, reason, stickyAction} from './api.js';
 import {saveBlob} from './save-file.js';
+import {LANDED} from './action-retry.js';
 
 const FORMAT_NAME = {bsx: 'inventory file', csv: 'spreadsheet'};
 const PROBLEM = {
@@ -39,7 +40,7 @@ export function createFinishFlow({id, log, onChange, focusCard, save = saveBlob}
     state.busy = 'finish'; set('Finishing…'); onChange();
     await log.retryNow();
     if (log.status().pending) { set(`Still saving ${log.status().pending} changes. Try again in a moment.`, 'bad'); return done(); }
-    const r = await finishing.run(key => finishBatch(id, {key}));
+    const r = await finishing.run(key => finishBatch(id, {key}), async () => { const b = await getBatch(id); return b.ok && LANDED.finish(b.data); });
     if (r.already) { set(null); state.focusDone = true; await log.retryNow(); await refresh(); return done(); }
     if (!r.ok) {
       set(say(r, 'Finishing'), 'bad');

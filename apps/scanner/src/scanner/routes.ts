@@ -12,7 +12,7 @@ const PROBLEM_TEXT: Record<number, string> = {
   404: '`not_found` (also for batches the key may not see, so ids do not leak)',
   409: 'A state rule refused the write (see `code`), including `batch_event_limit` when a batch is full, or `write_conflict` (other changes to this batch landed first; nothing saved; `Retry-After`; retry with the same Idempotency-Key)',
   413: '`crop_too_large` (crop over 300 KB or over 1024 px on its long side) or `body_too_large`',
-  415: '`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data',
+  415: '`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data, and they accept only `multipart/form-data`',
   422: '`idempotency_mismatch` (this key was used with a different request) or `constraint_violation` (a value broke a storage rule; nothing saved)',
   429: '`id_service_busy` (the namer said wait; card saved as `error`, with `card_id`) or `rate_limited` (per-person per-minute or hourly cap, or the shared cap for everyone; `limit` says which; no card made)',
   502: '`id_service_error`: the namer failed. The card is saved with state `error` (see `card_id`); Retry works.',
@@ -96,9 +96,9 @@ export const R = {
     responses: { 200: ok(CardList, 'A page of cards'), ...problems(400, 401, 403, 404) } }),
 
   createCard: createRoute({ method: 'post', path: '/scanner/batches/{batch_id}/cards', operationId: 'scannerCreateCard', tags: ['scanner-cards'], summary: 'Send one crop; the server names it and makes a card',
-    description: 'The crop (max 300 KB) is named by the free recognizer tier on the server, held in memory for that one call and never stored. A parts search that finds nothing, or whose top score is under 0.30, tries the minifig search once on that same crop. The fig answer is kept only when it would be auto-picked (top score at least 0.70, and not within 0.05 of the next) and the top match is a minifig; otherwise the card is `no_match`. Top score below 0.70, or the top two within 0.05, gives `check_by_hand` with no pre-pick. Recognizer trouble is never turned into "no match": the card is saved as `error` (so Retry works) and the answer is a real error (429 / 502 / 504) carrying `card_id`. Our own cap (100 per hour per person) gives 429 `rate_limited` and makes no card.',
+    description: 'The crop (max 300 KB) is named by the free recognizer tier on the server, held in memory for that one call and never stored. A parts search that finds nothing, or whose top score is under 0.30, tries the minifig search once on that same crop. The fig answer is kept only when it would be auto-picked (top score at least 0.70, and not within 0.05 of the next) and the top match is a minifig; otherwise the card is `no_match`. If that minifig search fails, a weak parts answer is kept (`check_by_hand`); with no parts answer the card is saved as `error`. Top score below 0.70, or the top two within 0.05, gives `check_by_hand` with no pre-pick. Recognizer trouble is never turned into "no match": the card is saved as `error` (so Retry works) and the answer is a real error (429 / 502 / 504) carrying `card_id`. Our own cap (100 per hour per person) gives 429 `rate_limited` and makes no card.',
     request: { ...W, params: BatchParams, body: { required: true, content: { 'multipart/form-data': { schema: S.CreateCardForm } } } },
-    responses: { 201: ok(S.Card, 'Card made and named', true), ...problems(400, 401, 403, 404, 409, 413, 422, 429, 502, 503, 504) } }),
+    responses: { 201: ok(S.Card, 'Card made and named', true), ...problems(400, 401, 403, 404, 409, 413, 415, 422, 429, 502, 503, 504) } }),
 
   getCard: createRoute({ method: 'get', path: '/scanner/cards/{card_id}', operationId: 'scannerGetCard', tags: ['scanner-cards'], summary: 'One card', description: 'Readable by whoever can read its batch.',
     request: { params: CardParams, query: z.object({ 'include[]': IncludeQuery }) }, responses: { 200: ok(S.Card, 'The card'), ...problems(400, 401, 403, 404) } }),
@@ -109,12 +109,12 @@ export const R = {
 
   retryIdentify: createRoute({ method: 'post', path: '/scanner/cards/{card_id}/identify', operationId: 'scannerRetryIdentify', tags: ['scanner-cards'], summary: 'Retry naming after a recognizer error', description: 'Send the same crop again. 409 `retry_not_needed` unless the card is in `error`.',
     request: { ...W, params: CardParams, body: { required: true, content: { 'multipart/form-data': { schema: S.RetryIdentifyForm } } } },
-    responses: { 200: ok(S.Card, 'Named', true), ...problems(400, 401, 403, 404, 409, 413, 422, 429, 502, 503, 504) } }),
+    responses: { 200: ok(S.Card, 'Named', true), ...problems(400, 401, 403, 404, 409, 413, 415, 422, 429, 502, 503, 504) } }),
 
   nameAsFig: createRoute({ method: 'post', path: '/scanner/cards/{card_id}/as-fig', operationId: 'scannerNameAsFig', tags: ['scanner-minifigs'], summary: 'Name this box as a minifig',
     description: 'The sorter says this part or no-match box is a minifig. Send the same crop again; it is searched once as a minifig and the card is updated. The crop is not stored. 409 `decision_not_allowed` for a decided card, a piece, or a card that is already a minifig.',
     request: { ...W, params: CardParams, body: { required: true, content: { 'multipart/form-data': { schema: S.RetryIdentifyForm } } } },
-    responses: { 200: ok(S.Card, 'Named as a minifig', true), ...problems(400, 401, 403, 404, 409, 413, 422, 429, 502, 503, 504) } }),
+    responses: { 200: ok(S.Card, 'Named as a minifig', true), ...problems(400, 401, 403, 404, 409, 413, 415, 422, 429, 502, 503, 504) } }),
 
   decideCard: createRoute({ method: 'post', path: '/scanner/cards/{card_id}/decision', operationId: 'scannerDecideCard', tags: ['scanner-cards'], summary: 'Approve, Drop, Set aside, or Unknown',
     description: "Allowed choices are in the card's `allowed_decisions`. Drop needs no confirm and no reason. A Parts We Need find only allows `set_aside`. Anything else is 409 `decision_not_allowed`.",
