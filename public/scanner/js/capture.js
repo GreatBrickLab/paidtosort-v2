@@ -1,5 +1,7 @@
 // Camera, frames and crops. Photos stay in memory only (Chris, Nov 23 5:36 PM: "Photos don't need to be stored"): a frame
 // is a canvas, never a file or URL, and it is released when the box check ends. Nothing here writes to storage or the network.
+// Crops must look like the real photo (Chris, Nov 29): they are cut 1:1 from the decoded original, in its own color space
+// (Display P3 stays P3), never from the display or finder copies, and a box at or under CROP.longSide is never resized.
 import {CROP, FINDER, padBox} from './shared/finder.js';
 
 let worker = null; let nextId = 1; const waiting = new Map();
@@ -46,18 +48,36 @@ export async function focusAt(cam, x, y) {
 }
 
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
-export const release = c => { if (c) { c.width = 0; c.height = 0; } };
+/** frame canvas → {image, colorSpace, scale}: the full-size decoded original a crop is cut from, and original px per frame px. */
+const originals = new WeakMap();
+export const release = c => {
+  if (!c) return;
+  const o = originals.get(c); if (o && o.image !== c) o.image.close?.(); originals.delete(c);
+  c.width = 0; c.height = 0;
+};
+const originalOf = frame => originals.get(frame) ?? {image: frame, colorSpace: 'srgb', scale: 1};
+
+/** 'display-p3' when the file carries a Display P3 ICC profile (most iPhone photos), else 'srgb'. */
+export async function colorSpaceOf(file) {
+  const head = new Uint8Array(await file.slice(0, 262144).arrayBuffer());
+  // ICC profile names may be UTF-16, so zero bytes are ignored.
+  const text = new TextDecoder('latin1').decode(head.filter(v => v !== 0));
+  return text.includes('ICC_PROFILE') && text.includes('Display P3') ? 'display-p3' : 'srgb';
+}
 
 /** One frame from the running camera, as a canvas. */
 export function grabFrame(video) {
   const c = canvas(video.videoWidth || 1280, video.videoHeight || 720);
   c.getContext('2d').drawImage(video, 0, 0, c.width, c.height); return c;
 }
-/** A picked file (desktop upload) as a canvas, at most 4096 px on its long side. */
+/** A picked file as a canvas for the screen and the finder, at most 4096 px on its long side; crops come from the original. */
 export async function frameFromFile(file) {
+  const colorSpace = await colorSpaceOf(file);
   const bmp = await createImageBitmap(file, {imageOrientation: 'from-image'});
   const k = Math.min(1, 4096 / Math.max(bmp.width, bmp.height));
-  const c = canvas(bmp.width * k, bmp.height * k); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close(); return c;
+  const c = canvas(bmp.width * k, bmp.height * k); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  originals.set(c, {image: bmp, colorSpace, scale: bmp.width / c.width});
+  return c;
 }
 function pixels(src, longSide, area = {x: 0, y: 0, w: src.width, h: src.height}) {
   const k = Math.min(1, longSide / Math.max(area.w, area.h));
@@ -76,6 +96,25 @@ export async function findParts(frame) {
   return boxes.map(b => ({x: b.x / k, y: b.y / k, w: b.w / k, h: b.h / k, touching: b.touching}));
 }
 
+/** A box (frame px) as the padded rectangle in original pixels. */
+export function cropArea(frame, b) {
+  const {image, scale} = originalOf(frame);
+  const r = v => Math.round(v * scale);
+  return padBox({x: r(b.x), y: r(b.y), w: r(b.w), h: r(b.h)}, CROP.pad, image.width, image.height);
+}
+/** The crop before encoding: 1:1 from the original when its long side is at most `side`, in the original's color space. */
+export function cropCanvas(frame, area, side = CROP.longSide) {
+  const {image, colorSpace} = originalOf(frame);
+  const k = Math.min(1, side / Math.max(area.w, area.h));
+  const c = canvas(area.w * k, area.h * k);
+  let g = c.getContext('2d', {colorSpace});
+  // A browser without that color space gets an sRGB crop: converted, as close as it allows.
+  if ((g.getContextAttributes?.().colorSpace ?? 'srgb') !== colorSpace) g = c.getContext('2d');
+  if (k === 1) g.imageSmoothingEnabled = false; else g.imageSmoothingQuality = 'high';
+  g.drawImage(image, area.x, area.y, area.w, area.h, 0, 0, c.width, c.height);
+  return c;
+}
+
 async function jpeg(c) {
   for (const q of CROP.qualities) {
     const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', q));
@@ -84,17 +123,18 @@ async function jpeg(c) {
   return null;
 }
 /**
- * One crop per box, 8% padding, at most 1024 px on the long side, JPEG at or under 300 KB. Returns [{blob, thumb, empty}]
- * in box order, held in memory only. The frame itself is not released here; the caller does that when the check ends.
+ * One crop per box, 8% padding, from the original photo: 1:1 up to 1024 px on the long side (larger boxes are scaled down to
+ * 1024), JPEG from quality 0.95 down only as far as the 300 KB cap needs. Only if even the lowest quality is over the cap is
+ * the crop made smaller. Returns [{blob, thumb, empty}] in box order, held in memory only. The frame is not released here;
+ * the caller does that when the check ends.
  */
 export async function cropBoxes(frame, boxes) {
   const out = [];
   for (const b of boxes) {
-    const area = padBox({x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.w), h: Math.round(b.h)}, CROP.pad, frame.width, frame.height);
+    const area = cropArea(frame, b);
     let side = Math.min(CROP.longSide, Math.max(area.w, area.h)); let blob = null; let c = null;
     while (!blob && side >= 64) {
-      const k = side / Math.max(area.w, area.h);
-      release(c); c = canvas(area.w * k, area.h * k); c.getContext('2d').drawImage(frame, area.x, area.y, area.w, area.h, 0, 0, c.width, c.height);
+      release(c); c = cropCanvas(frame, area, side);
       blob = await jpeg(c); side = Math.floor(side * CROP.shrink);
     }
     const empty = await inWorker('empty', pixels(c, 256).img);
