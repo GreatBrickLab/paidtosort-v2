@@ -1,6 +1,6 @@
 {
-  "_note": "Made-up test data for the local WIP only. Not Parts and Orders data. Values are fake.",
-  "colors": { "0": "(Not Applicable)", "1": "White", "3": "Yellow", "5": "Red", "7": "Blue", "11": "Black", "85": "Dark Bluish Gray", "86": "Light Bluish Gray" },
+  "_note": "Stand-in test data for local, CI and preview only. Not Parts and Orders data. Part, color and name ids are public catalog ids; values are fake and the mat parts (3022, 3003, 3063b, 85080, 32566, 60581) have none.",
+  "colors": { "0": "(Not Applicable)", "1": "White", "2": "Tan", "3": "Yellow", "5": "Red", "6": "Green", "7": "Blue", "9": "Light Gray", "11": "Black", "12": "Trans-Clear", "15": "Trans-Light Blue", "85": "Dark Bluish Gray", "86": "Light Bluish Gray", "153": "Dark Azure", "156": "Medium Azure" },
   "parts": {
     "3001": { "name": "Brick 2 x 4", "colors": [5, 11, 1, 7] },
     "3005": { "name": "Brick 1 x 1", "colors": [1, 5, 3] },
@@ -10,6 +10,12 @@
     "973": { "name": "Torso", "colors": [1, 7] },
     "970c00": { "name": "Hips and Legs", "colors": [11, 7] },
     "3626": { "name": "Minifigure, Head", "colors": [3] },
+    "3022": { "name": "Plate 2 x 2", "colors": [11, 1, 86, 85, 5, 2] },
+    "3003": { "name": "Brick 2 x 2", "colors": [5, 1, 11, 3, 7, 86] },
+    "3063b": { "name": "Brick, Round Corner 2 x 2 Macaroni with Stud Notch", "colors": [156, 153, 1, 86, 11] },
+    "85080": { "name": "Brick, Round Corner 2 x 2 Macaroni with Stud Notch and Reinforced Underside", "colors": [156, 153, 1, 86, 11, 5] },
+    "32566": { "name": "Bionicle Mask Pakari", "colors": [11, 7, 6, 5, 1, 9] },
+    "60581": { "name": "Panel 1 x 4 x 3 with Side Supports - Hollow Studs", "colors": [12, 15, 1, 86, 2] },
     "cty0001": { "name": "Town Figure (test)", "colors": [], "pieces": [ { "part_no": "973", "color_id": 1, "qty": 1 }, { "part_no": "970c00", "color_id": 11, "qty": 1 }, { "part_no": "3626", "color_id": 3, "qty": 1 } ] }
   },
   "alternates": { "3794": "15573" },

@@ -3,7 +3,7 @@ import type { Candidate, Recognizer, RecognizerResult } from '../../src/scanner/
 
 /**
  * Answers from the crop's own bytes, so tests and local dev are repeatable and free.
- * A crop whose header comment holds "STUB:" picks the answer: busy[=s] | error | timeout | none | low | close | fig | part=<no>[,score=<n>]
+ * A crop whose header comment holds "STUB:" picks the answer: busy[=s] | error | timeout | none | low | close | fig | formula | part=<no>[,score=<n>]
  * Anything else → Plate 1 x 2 (3023) at 0.91.
  */
 export class StubRecognizer implements Recognizer {
@@ -20,6 +20,7 @@ export class StubRecognizer implements Recognizer {
     if (d === 'low') return ok([{ part_no: '3001', name: 'Brick 2 x 4', item_type: 'P', score: 0.62 }, { part_no: '3005', name: 'Brick 1 x 1', item_type: 'P', score: 0.3 }, { part_no: '3023', name: 'Plate 1 x 2', item_type: 'P', score: 0.2 }]);
     if (d === 'close') return ok([{ part_no: '3001', name: 'Brick 2 x 4', item_type: 'P', score: 0.81 }, { part_no: '3005', name: 'Brick 1 x 1', item_type: 'P', score: 0.79 }]);
     if (d === 'fig') return ok([{ part_no: 'cty0001', name: 'Town Figure (test)', item_type: 'M', score: 0.93 }]);
+    if (d === 'formula') return ok([{ part_no: '3022', name: '=HYPERLINK("http://example.invalid","Plate 2 x 2")', item_type: 'P', score: 0.95 }]);
     if (d.startsWith('part=')) {
       const kv = Object.fromEntries(d.split(',').map((x) => x.split('=')));
       return ok([{ part_no: kv.part, name: '', item_type: 'P', score: Number(kv.score ?? 0.95) }]);

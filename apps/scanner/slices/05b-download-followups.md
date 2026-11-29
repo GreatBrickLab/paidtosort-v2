@@ -46,8 +46,37 @@ caches, IndexedDB, local storage or `/photos`. A new structure test checks:
 
 LOCKED: L-43 is updated.
 
+## 3. Chris's mat parts in the stand-in catalog (Web Boss, Nov 29)
+
+The preview export test came out empty: the stand-in catalog only knew the original test parts, so the mat parts had no
+colors and every card could only be set aside. `fixtures/catalog.json` (used by local, CI and preview only) now has:
+
+| Part | Name | Colors |
+| --- | --- | --- |
+| 3063b | Brick, Round Corner 2 x 2 Macaroni with Stud Notch | Medium Azure, Dark Azure, White, Light Bluish Gray, Black |
+| 85080 | Brick, Round Corner 2 x 2 Macaroni with Stud Notch and Reinforced Underside | Medium Azure, Dark Azure, White, Light Bluish Gray, Black, Red |
+| 32566 | Bionicle Mask Pakari | Black, Blue, Green, Red, White, Light Gray |
+| 60581 | Panel 1 x 4 x 3 with Side Supports - Hollow Studs | Trans-Clear, Trans-Light Blue, White, Light Bluish Gray, Tan |
+| 3022 | Plate 2 x 2 | Black, White, Light Bluish Gray, Dark Bluish Gray, Red, Tan |
+| 3003 | Brick 2 x 2 | Red, White, Black, Yellow, Blue, Light Bluish Gray |
+
+Part numbers, names and color ids are public catalog ids (BrickLink numbering, checked against public catalog pages; no API or
+scraping). New color names are Tan 2, Green 6, Light Gray 9, Trans-Clear 12, Trans-Light Blue 15, Dark Azure 153 and Medium
+Azure 156. **No values** were added for these parts, and no production data, D1 schema or bindings changed.
+
+Test: `bsx.test.ts › stand-in catalog: Chris's mat parts have named public colors and no values, so their cards can be approved and exported`
+checks the names, at least 3 named colors each, the azure colors on 3063b, Trans-Clear on 60581, Black on 32566, no
+values, and that a real 3063b card offers Approve.
+
+## 4. The CSV formula guard through the real export
+
+The stub recognizer has a new `formula` answer: 3022 named `=HYPERLINK("http://example.invalid","Plate 2 x 2")`.
+`bsx.test.ts › LOCK csv-formula-guard-end-to-end: …` names a card with it, adds the note `@SUM(A1)`, approves, finishes,
+exports CSV as admin and downloads the file. The name and the note come out quoted with a leading `'`, and no cell
+starts with `=`, `+`, `-` or `@`. L-43 now names this guard.
+
 ## Results (local, Nov 29)
 
-- spec, lint:spec, typecheck, `npm test` (484 passed, 1 skipped), bundle:pages, gitleaks (no leaks), merge-platform-spec
+- spec, lint:spec, typecheck, `npm test` (486 passed, 1 skipped), bundle:pages, gitleaks (no leaks), merge-platform-spec
   (regenerated, then `--check` up to date).
 - Full e2e: 94 passed.
