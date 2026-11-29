@@ -44,7 +44,7 @@ A&S rules (12:01 PM CT) for `POST /scanner/batches/{batch_id}/cards` and `POST /
 | Rate rows kept | **7 days**, purged in the app (≤ 500 rows on ~1 in 20 namings) | |
 | Platform rate-limit hook (per user + key) | placeholder allows all; A&S plugs in | 429 `rate_limited`, `Retry-After` |
 | No recognizer configured | `RECOGNIZER` unset or unknown, or `sample` anywhere but a preview host with `AUTH_MODE=preview` (`brickognize` = the free public Brickognize API, Chris's pick) → | 503 `recognizer_not_configured` |
-| Namer timeouts and retries (`brickognize`) | 8 s per try; a dropped connection or 502/503 is tried once more after 0.5 s; a 429 is not retried (its Retry-After goes to the card) | 429 / 502 / 504 with `card_id` |
+| Namer timeouts and retries (`brickognize`) | 8 s per try; a dropped connection or 502/503 is tried once more after 0.5 s; a 429 is not retried (its Retry-After, at most 300 s, goes to the card); redirects refused; answer read with a 256 KB cap (over → 502) | 429 / 502 / 504 with `card_id` |
 | Whole request body (bytes actually received, after auth) | **400 KB** | 413 `body_too_large` |
 | One crop file | **300 KB** and **1024 px** on the long side, JPEG only (read from the file header) | 413 `crop_too_large` / 400 |
 | Crops per request | **1** | 400 `too_many_crops` |
