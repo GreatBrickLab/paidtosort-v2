@@ -21,6 +21,9 @@ export function classifyDbError(e: unknown): never {
   throw e;
 }
 
+/** How long a fig search holds its card (ms). A row from a dead isolate stops blocking after this. */
+export const FIG_HOLD_MS = 30_000;
+
 export class Store {
   constructor(private db: D1Database) {}
 
@@ -73,16 +76,29 @@ export class Store {
    * can't all slip under the cap and failed calls still count. Returns true when the slot was taken.
    */
   async reserveIdentify(o: { user: string; at: string; requestId: string; minuteAgo: string; hourAgo: string; perMinute: number; perHour: number; globalPerMinute: number; globalPerHour: number;
-    idempotencyKey: string; cropSha256: string }): Promise<number | null> {
+    idempotencyKey: string; cropSha256: string; figCard?: string }): Promise<number | null> {
+    // A fig slot is stored as fig:<card>:<hash of the client key>. The same statement refuses it while another fig row for that card is in flight
+    // (no answer yet) or answered without error within FIG_HOLD_MS. An error row never blocks, so a 502 can be retried; a row from a dead isolate expires.
+    const figLike = o.figCard ? `fig:${o.figCard}:` : null; const figSince = new Date(Date.parse(o.at) - FIG_HOLD_MS).toISOString();
     const r = await this.db.prepare(`INSERT INTO scan_identify_calls (user_id, at, request_id, idempotency_key, crop_sha256)
       SELECT ?1, ?2, ?3, ?10, ?11
       WHERE (SELECT COUNT(*) FROM scan_identify_calls WHERE user_id = ?1 AND at > ?4) < ?6
         AND (SELECT COUNT(*) FROM scan_identify_calls WHERE user_id = ?1 AND at > ?5) < ?7
         AND (SELECT COUNT(*) FROM scan_identify_calls WHERE at > ?4) < ?8
-        AND (SELECT COUNT(*) FROM scan_identify_calls WHERE at > ?5) < ?9`)
-      .bind(o.user, o.at, o.requestId, o.minuteAgo, o.hourAgo, o.perMinute, o.perHour, o.globalPerMinute, o.globalPerHour, o.idempotencyKey, o.cropSha256).run()
+        AND (SELECT COUNT(*) FROM scan_identify_calls WHERE at > ?5) < ?9
+        AND (?12 IS NULL OR NOT EXISTS (SELECT 1 FROM scan_identify_calls WHERE user_id = ?1 AND at > ?13 AND idempotency_key >= ?12 AND idempotency_key < ?12 || '~'
+          AND (result_json IS NULL OR json_extract(result_json, '$.status') IS NOT 'error')))`)
+      .bind(o.user, o.at, o.requestId, o.minuteAgo, o.hourAgo, o.perMinute, o.perHour, o.globalPerMinute, o.globalPerHour, o.idempotencyKey, o.cropSha256, figLike, figSince).run()
       .catch(classifyDbError);
     return (r.meta.changes ?? 0) === 1 ? Number(r.meta.last_row_id) : null;
+  }
+
+  /** After a refused fig reservation: is a fig search for this card still out (no answer yet), or already answered without error? Null when neither. */
+  async figHeld(user: string, card: string, atIso: string): Promise<'in_flight' | 'answered' | null> {
+    const like = `fig:${card}:`; const since = new Date(Date.parse(atIso) - FIG_HOLD_MS).toISOString();
+    const r = await this.db.prepare(`SELECT COALESCE(MAX(result_json IS NULL), -1) AS open FROM scan_identify_calls WHERE user_id = ? AND at > ? AND idempotency_key >= ? AND idempotency_key < ? || '~'
+      AND (result_json IS NULL OR json_extract(result_json, '$.status') IS NOT 'error')`).bind(user, since, like, like).first<{ open: number }>();
+    return r === null || r.open < 0 ? null : r.open === 1 ? 'in_flight' : 'answered';
   }
 
   /** The naming result already obtained for this caller + Idempotency-Key + crop, so a retry never calls the recognizer twice. */

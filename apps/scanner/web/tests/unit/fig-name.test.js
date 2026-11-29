@@ -27,6 +27,12 @@ describe('This is a minifig key', () => {
     await name('crd_1', crop, {fetchImpl: answers(keys, 200, {id: 'crd_1', item_type: 'P'})});
     expect(keys[1]).not.toBe(keys[0]);
   });
+  it('a retry told the same search is still running keeps its key, so it replays once the search lands', async () => {
+    const keys = []; const name = createFigNamer();
+    await name('crd_1', crop, {fetchImpl: answers(keys, 409, {code: 'fig_in_flight'})});
+    await name('crd_1', crop, {fetchImpl: answers(keys, 200, {id: 'crd_1', item_type: 'P'})});
+    expect(keys[1]).toBe(keys[0]);
+  });
   it('another card is another tap, with its own key', async () => {
     const keys = []; const name = createFigNamer();
     await name('crd_1', crop, {fetchImpl: hangs(keys), timeoutMs: 20});

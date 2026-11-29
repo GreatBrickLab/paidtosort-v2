@@ -9,7 +9,8 @@ export function createFigNamer({landed = async () => false, api = {nameAsFig}} =
   return async function name(cardId, crop, o) {
     const tap = taps.get(cardId) ?? taps.set(cardId, stickyAction()).get(cardId);
     const r = await tap.run(key => api.nameAsFig(cardId, crop, key, o), () => landed(cardId));
-    if (r.ok || r.status > 0) taps.delete(cardId); // a request that never got an answer keeps its key; any answer ends the tap (the server remembers a failed search by key)
+    // A request that never got an answer, or was told the same search is still running, keeps its key. Any other answer ends the tap (the server remembers a failed search by key).
+    if (r.ok || (r.status > 0 && r.problem?.code !== 'fig_in_flight')) taps.delete(cardId);
     return r;
   };
 }

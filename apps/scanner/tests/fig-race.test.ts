@@ -12,10 +12,12 @@ describe('as-fig races', () => {
     const release = h.recognizer.hold();
     const taps = [0, 1, 2, 3, 4].map((i) => h.call('sorterA', 'POST', `/scanner/cards/${card.id}/as-fig`, { form: crop('none'), key: `tap-${i}-${crypto.randomUUID()}` }));
     await until(() => h.recognizer.calls - c0 >= 1);
+    let settled = 0; taps.forEach((t) => t.then(() => { settled++; }));
+    await until(() => settled >= 4); // the other four are refused while the first search is still out
     release();
     const done = await Promise.all(taps);
     expect(done.map((r: any) => r.status).sort()).toEqual([200, 409, 409, 409, 409]);
-    expect(done.filter((r: any) => r.status === 409).every((r: any) => r.json.code === 'decision_not_allowed')).toBe(true);
+    expect(done.filter((r: any) => r.status === 409).every((r: any) => r.json.code === 'fig_in_flight')).toBe(true);
     expect(h.recognizer.calls - c0).toBe(1); expect(await slots(h) - s0).toBe(1);
     expect((await h.call('sorterA', 'GET', `/scanner/cards/${card.id}`)).json).toMatchObject({ item_type: 'P', state: 'pending' });
     const late = await h.call('sorterA', 'POST', `/scanner/cards/${card.id}/as-fig`, { form: crop('fig') });

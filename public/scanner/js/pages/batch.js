@@ -175,6 +175,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
   const FIG_PROBLEM = {
     not_a_minifig: 'This card is not a minifig.',
     decision_not_allowed: 'That choice is not allowed for this card right now.',
+    fig_in_flight: 'Still looking for a minifig. Wait a moment, then tap again.',
     invalid_request: 'This fig has no known pieces, so it cannot be parted out.',
   };
   let figBusy = null; const figNotes = {}; const sticks = new Map();
