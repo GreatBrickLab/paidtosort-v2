@@ -23,7 +23,7 @@ test('ok answer → top candidates, sorted, figs as M', async () => {
 test('empty list → none', async () => { expect(mapBrickognize({ items: [] })).toEqual({ status: 'none' }); });
 test('429 → busy with Retry-After, never retried here; missing Retry-After → 30 s', async () => {
   const a = fakes(new Response('', { status: 429, headers: { 'Retry-After': '12' } }));
-  expect(await a.r.identify(blob, { kind: 'part' })).toEqual({ status: 'error', kind: 'busy', retry_after_s: 12, upstream_status: 429 });
+  expect(await a.r.identify(blob, { kind: 'part' })).toEqual({ status: 'error', kind: 'busy', retry_after_s: 12, upstream_status: 429, error_class: 'busy' });
   expect(a.calls).toHaveLength(1);
   const b = fakes(new Response('', { status: 429 }));
   expect(await b.r.identify(blob, { kind: 'part' })).toMatchObject({ kind: 'busy', retry_after_s: 30 });
@@ -36,14 +36,34 @@ test('500 → error, 504 → timeout, our timeout → timeout, junk → error; n
   }
 });
 test('a dropped connection or 502/503 is tried once more after a short wait, then gives up with the real reason', async () => {
-  const a = fakes(new TypeError('network'), Response.json({ items: [{ id: '3023', name: 'Plate', type: 'part', score: 0.9 }] }));
+  const a = fakes(new TypeError('fetch failed', { cause: new Error('connect ECONNRESET') }), Response.json({ items: [{ id: '3023', name: 'Plate', type: 'part', score: 0.9 }] }));
   expect(await a.r.identify(blob, { kind: 'part' })).toMatchObject({ status: 'ok' });
   expect(a.calls).toHaveLength(2); expect(a.waits).toEqual([500]);
   const b = fakes(new Response('', { status: 503 }), new Response('', { status: 502 }), Response.json({ items: [] }));
-  expect(await b.r.identify(blob, { kind: 'part' })).toEqual({ status: 'error', kind: 'error', upstream_status: 502 });
+  expect(await b.r.identify(blob, { kind: 'part' })).toEqual({ status: 'error', kind: 'error', upstream_status: 502, error_class: 'upstream_status' });
   expect(b.calls).toHaveLength(2);
   const c = fakes(new Response('', { status: 503 }), timeoutErr());
-  expect(await c.r.identify(blob, { kind: 'part' })).toEqual({ status: 'error', kind: 'timeout' });
+  expect(await c.r.identify(blob, { kind: 'part' })).toEqual({ status: 'error', kind: 'timeout', error_class: 'timeout' });
+  const d = fakes(new Error('Network connection lost.'), Response.json({ items: [] }));
+  expect(await d.r.identify(blob, { kind: 'part' })).toEqual({ status: 'none' });
+  expect(d.calls).toHaveLength(2);
+});
+test('a fetch the runtime refuses (a bad option) fails at once: never retried, logged as fetch_refused', async () => {
+  const refused = new TypeError('Invalid redirect value, must be one of "follow" or "manual" ("error" won\'t be implemented since it does not make sense at the edge; use "manual" and check the response status code).');
+  const f = fakes(refused, Response.json({ items: [] }));
+  expect(await f.r.identify(blob, { kind: 'part' })).toEqual({ status: 'error', kind: 'error', error_class: 'fetch_refused' });
+  expect(f.calls).toHaveLength(1); expect(f.waits).toEqual([]);
+});
+test('a redirect is a naming error at once, never followed or retried: a 3xx answer, and an opaque redirect', async () => {
+  for (const status of [301, 302, 307, 308]) {
+    const f = fakes(new Response(null, { status, headers: { Location: 'https://elsewhere.invalid/' } }), Response.json({ items: [] }));
+    expect(await f.r.identify(blob, { kind: 'part' })).toEqual({ status: 'error', kind: 'error', upstream_status: status, error_class: 'redirect' });
+    expect(f.calls).toHaveLength(1);
+  }
+  const opaque = Object.defineProperties(new Response(null, { status: 200 }), { type: { value: 'opaqueredirect' }, status: { value: 0 }, clone: { value() { return this; } } });
+  const o = fakes(opaque);
+  expect(await o.r.identify(blob, { kind: 'part' })).toEqual({ status: 'error', kind: 'error', upstream_status: 0, error_class: 'redirect' });
+  expect(o.calls).toHaveLength(1);
 });
 test('every try has its own timeout signal', async () => {
   const f = fakes(new Response('', { status: 503 }), Response.json({ items: [] }));
@@ -64,7 +84,7 @@ test('figs go to the fig endpoint; the crop is sent as multipart and nothing els
 test('only a JPEG crop of at most 300 KB is ever sent', async () => {
   for (const bad of [new Blob([]), new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])]), new Blob([new Uint8Array([0xff, 0xd8, 0xff]), new Uint8Array(300 * 1024)])]) {
     const f = fakes(Response.json({ items: [] }));
-    expect(await f.r.identify(bad, { kind: 'part' })).toEqual({ status: 'error', kind: 'error' });
+    expect(await f.r.identify(bad, { kind: 'part' })).toEqual({ status: 'error', kind: 'error', error_class: 'bad_crop' });
     expect(f.calls).toHaveLength(0);
   }
 });
@@ -72,11 +92,11 @@ const items = (n: number) => ({ items: Array.from({ length: n }, (_, i) => ({ id
 test('an oversized answer is refused as a generic naming error: by Content-Length, and while streaming when no length is sent', async () => {
   const big = JSON.stringify(items(3000)); expect(big.length).toBeGreaterThan(256 * 1024);
   const declared = fakes(new Response(big, { headers: { 'Content-Length': String(big.length), 'Content-Type': 'application/json' } }));
-  expect(await declared.r.identify(blob, { kind: 'part' })).toEqual({ status: 'error', kind: 'error', upstream_status: 200 });
+  expect(await declared.r.identify(blob, { kind: 'part' })).toEqual({ status: 'error', kind: 'error', upstream_status: 200, error_class: 'oversize' });
   let pulled = 0; const chunk = new TextEncoder().encode(' '.repeat(64 * 1024));
   const endless = new ReadableStream<Uint8Array>({ pull(c) { pulled++; c.enqueue(chunk); } });
   const streamed = fakes(new Response(endless));
-  expect(await streamed.r.identify(blob, { kind: 'part' })).toEqual({ status: 'error', kind: 'error', upstream_status: 200 });
+  expect(await streamed.r.identify(blob, { kind: 'part' })).toEqual({ status: 'error', kind: 'error', upstream_status: 200, error_class: 'oversize' });
   expect(pulled).toBeLessThan(10);
   const lying = new Response(big, { headers: { 'Content-Length': '10' } });
   expect(await readCapped(lying)).toBeNull();
@@ -87,10 +107,10 @@ test('an answer under the cap is read in full', async () => {
   const f = fakes(new Response(ok, { headers: { 'Content-Length': String(ok.length) } }));
   expect(await f.r.identify(blob, { kind: 'part' })).toMatchObject({ status: 'ok' });
 });
-test('redirects are refused; Retry-After is capped at 300 s', async () => {
+test("redirects are not followed ('manual': the Workers runtime refuses 'error'); Retry-After is capped at 300 s", async () => {
   const f = fakes(Response.json({ items: [] }));
   await f.r.identify(blob, { kind: 'part' });
-  expect(f.calls[0].init.redirect).toBe('error');
+  expect(f.calls[0].init.redirect).toBe('manual');
   const g = fakes(new Response('', { status: 429, headers: { 'Retry-After': '3600' } }));
   expect(await g.r.identify(blob, { kind: 'part' })).toMatchObject({ kind: 'busy', retry_after_s: 300 });
 });

@@ -1,8 +1,9 @@
 // Part naming, server side only, behind one interface. The browser never calls a recognizer.
 // - BrickognizeRecognizer: RECOGNIZER=brickognize, the free public API (Chris picked it, G-20, Nov 28). No key, no account,
 //   no paid features. It gets one JPEG crop (never the photo), passed through in memory for this one call and never written
-//   anywhere. Redirects are refused, and the answer is read with a 256 KB cap. Our per-sorter and shared caps run before
-//   it (api.ts rateCap); each try has a timeout, and only a dropped connection or a 502/503 is tried once more here.
+//   anywhere. Redirects are not followed (any 3xx is an error), and the answer is read with a 256 KB cap. Our per-sorter
+//   and shared caps run before it (api.ts rateCap); each try has a timeout, and only a real network failure or a 502/503
+//   is tried once more here (never a fetch the runtime refused, such as a bad option).
 //   A 429 is never retried here: its Retry-After (at most 300 s) goes back to the card.
 // - NotConfiguredRecognizer: used when RECOGNIZER is unset or unknown, or `sample` off a preview host (see pickRecognizer);
 //   every naming call answers 503 `recognizer_not_configured`.
@@ -12,7 +13,9 @@ export interface Candidate { part_no: string; name: string; item_type: 'P' | 'M'
 export type RecognizerResult =
   | { status: 'ok'; candidates: Candidate[] }
   | { status: 'none' }
-  | { status: 'error'; kind: 'busy' | 'error' | 'timeout'; retry_after_s?: number; upstream_status?: number };
+  | { status: 'error'; kind: 'busy' | 'error' | 'timeout'; retry_after_s?: number; upstream_status?: number; error_class?: ErrorClass };
+/** Why naming failed, for the request log only (never shown, never with the body or our headers). */
+export type ErrorClass = 'bad_crop' | 'timeout' | 'network' | 'fetch_refused' | 'redirect' | 'busy' | 'upstream_status' | 'oversize' | 'bad_answer';
 export interface Recognizer { identify(crop: Blob, opts: { kind: 'part' | 'fig' }): Promise<RecognizerResult> }
 
 const clamp01 = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : null);
@@ -21,7 +24,7 @@ const PART_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/;
 /** Maps a Brickognize-style JSON answer ({items:[{id,name,type,score}]}) to our shape. Exported for tests. */
 export function mapBrickognize(json: unknown): RecognizerResult {
   const items = (json as { items?: unknown[] } | null)?.items;
-  if (!Array.isArray(items)) return { status: 'error', kind: 'error' };
+  if (!Array.isArray(items)) return { status: 'error', kind: 'error', error_class: 'bad_answer' };
   const candidates: Candidate[] = [];
   for (const it of items.slice(0, 5) as Record<string, unknown>[]) {
     const id = String(it?.id ?? ''); const score = clamp01(it?.score);
@@ -35,6 +38,10 @@ export function mapBrickognize(json: unknown): RecognizerResult {
 const MAX_CROP_BYTES = 300 * 1024;
 const isJpeg = (b: Uint8Array) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
 const RETRY_STATUS = new Set([502, 503]);
+// What a dropped connection looks like: Node's fetch says "fetch failed" (TypeError), workerd "Network connection lost".
+// Other fetch errors, such as a TypeError for an option the runtime refuses, fail the same way on every try.
+const NETWORK_ERROR = /fetch failed|network|connection|socket|econn|reset|terminated|dns/i;
+export const isNetworkError = (e: unknown) => NETWORK_ERROR.test(String((e as Error)?.message ?? '')) || NETWORK_ERROR.test(String((e as { cause?: Error })?.cause?.message ?? ''));
 const MAX_ANSWER_BYTES = 256 * 1024;
 const MAX_RETRY_AFTER_S = 300;
 
@@ -68,8 +75,8 @@ export class BrickognizeRecognizer implements Recognizer {
     this.sleep = o.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   }
   async identify(crop: Blob, opts: { kind: 'part' | 'fig' }): Promise<RecognizerResult> {
-    if (crop.size === 0 || crop.size > MAX_CROP_BYTES || !isJpeg(new Uint8Array(await crop.slice(0, 3).arrayBuffer()))) return { status: 'error', kind: 'error' };
-    let last: RecognizerResult = { status: 'error', kind: 'error' };
+    if (crop.size === 0 || crop.size > MAX_CROP_BYTES || !isJpeg(new Uint8Array(await crop.slice(0, 3).arrayBuffer()))) return { status: 'error', kind: 'error', error_class: 'bad_crop' };
+    let last: RecognizerResult = { status: 'error', kind: 'error', error_class: 'network' };
     for (let t = 1; t <= this.tries; t++) {
       if (t > 1) await this.sleep(this.retryDelayMs);
       const r = await this.once(crop, opts.kind);
@@ -83,29 +90,37 @@ export class BrickognizeRecognizer implements Recognizer {
     form.append('query_image', new Blob([crop], { type: 'image/jpeg' }), 'crop.jpg');
     let res: Response;
     try {
-      res = await this.fetchFn(`${this.base}/predict/${kind === 'fig' ? 'figs' : 'parts'}/`, { method: 'POST', body: form, redirect: 'error', signal: AbortSignal.timeout(this.timeoutMs) });
+      // The Workers runtime refuses redirect: 'error', so redirects come back as responses and are refused below.
+      res = await this.fetchFn(`${this.base}/predict/${kind === 'fig' ? 'figs' : 'parts'}/`, { method: 'POST', body: form, redirect: 'manual', signal: AbortSignal.timeout(this.timeoutMs) });
     } catch (e) {
       const name = (e as Error)?.name;
-      if (name === 'TimeoutError' || name === 'AbortError') return { result: { status: 'error', kind: 'timeout' }, retry: false };
-      return { result: { status: 'error', kind: 'error' }, retry: true };
+      if (name === 'TimeoutError' || name === 'AbortError') return { result: { status: 'error', kind: 'timeout', error_class: 'timeout' }, retry: false };
+      const network = isNetworkError(e);
+      return { result: { status: 'error', kind: 'error', error_class: network ? 'network' : 'fetch_refused' }, retry: network };
     }
-    if (RETRY_STATUS.has(res.status)) { void res.body?.cancel().catch(() => {}); return { result: { status: 'error', kind: 'error', upstream_status: res.status }, retry: true }; }
+    if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) {
+      void res.body?.cancel().catch(() => {});
+      return { result: { status: 'error', kind: 'error', upstream_status: res.status, error_class: 'redirect' }, retry: false };
+    }
+    if (RETRY_STATUS.has(res.status)) { void res.body?.cancel().catch(() => {}); return { result: { status: 'error', kind: 'error', upstream_status: res.status, error_class: 'upstream_status' }, retry: true }; }
     return { result: await this.read(res), retry: false };
   }
   private async read(res: Response): Promise<RecognizerResult> {
     if (!res.ok) void res.body?.cancel().catch(() => {});
     if (res.status === 429) {
       const h = res.headers.get('Retry-After'); const ra = h === null || h.trim() === '' ? NaN : Number(h);
-      return { status: 'error', kind: 'busy', retry_after_s: Number.isFinite(ra) && ra >= 0 ? Math.min(MAX_RETRY_AFTER_S, Math.round(ra)) : 30, upstream_status: 429 };
+      return { status: 'error', kind: 'busy', retry_after_s: Number.isFinite(ra) && ra >= 0 ? Math.min(MAX_RETRY_AFTER_S, Math.round(ra)) : 30, upstream_status: 429, error_class: 'busy' };
     }
-    if (res.status === 504) return { status: 'error', kind: 'timeout', upstream_status: 504 };
-    if (!res.ok) return { status: 'error', kind: 'error', upstream_status: res.status };
+    if (res.status === 504) return { status: 'error', kind: 'timeout', upstream_status: 504, error_class: 'upstream_status' };
+    if (!res.ok) return { status: 'error', kind: 'error', upstream_status: res.status, error_class: 'upstream_status' };
     try {
       const text = await readCapped(res);
-      return text === null ? { status: 'error', kind: 'error', upstream_status: res.status } : mapBrickognize(JSON.parse(text));
+      if (text === null) return { status: 'error', kind: 'error', upstream_status: res.status, error_class: 'oversize' };
+      const out = mapBrickognize(JSON.parse(text));
+      return out.status === 'error' ? { ...out, upstream_status: res.status } : out;
     } catch (e) {
-      const name = (e as Error)?.name;
-      return { status: 'error', kind: name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'error', upstream_status: res.status };
+      const name = (e as Error)?.name; const late = name === 'TimeoutError' || name === 'AbortError';
+      return { status: 'error', kind: late ? 'timeout' : 'error', upstream_status: res.status, error_class: late ? 'timeout' : 'bad_answer' };
     }
   }
 }

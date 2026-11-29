@@ -4,11 +4,9 @@ import {h} from './dom.js';
 const STATUS = {open: 'Open', finished: 'Finished', processed: 'Processed'};
 const day = t => new Date(t).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago'});
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-export const money = cents => `$${(cents / 100).toFixed(2)}`;
 
 export function countsText(b) {
   const parts = [plural(b.counts.cards, 'card'), plural(b.counts.drawers, 'drawer'), b.condition === 'N' ? 'New' : 'Used'];
-  if (Number.isInteger(b.estimated_value_cents)) parts.push(`Est. value ${money(b.estimated_value_cents)}`);
   parts.push(`Started ${day(b.created_at)}`);
   return parts.join(' · ');
 }

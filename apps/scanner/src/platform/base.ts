@@ -7,7 +7,9 @@ import { ApiError, problem, problemResponse } from './problem';
 import { newId } from './ids';
 import { applyStandardHeaders } from './security';
 
-export type AppVars = { Variables: { request_id: string; route: string; principal: unknown } };
+/** naming: set by a naming call that failed, so its request log line says why (status and class only, never a body or headers). */
+export type NamingLog = { upstream_status?: number; error_class?: string };
+export type AppVars = { Variables: { request_id: string; route: string; principal: unknown; naming?: NamingLog } };
 
 /** zod validation failures → 400 invalid_request with errors[] (missing Idempotency-Key gets its own code). */
 export const validationHook: Hook<any, any, any, any> = (result, c) => {
@@ -20,6 +22,8 @@ export const validationHook: Hook<any, any, any, any> = (result, c) => {
     errors: issues.slice(0, 20).map((i: any) => ({ field: [(result as any).target, ...(i.path ?? [])].join('.'), message: String(i.message) })),
   });
 };
+
+const namingFields = (n?: NamingLog) => n ? { naming_error: String(n.error_class ?? 'unknown').slice(0, 40), ...(typeof n.upstream_status === 'number' ? { upstream_status: n.upstream_status } : {}) } : {};
 
 export function newSectionRouter() { return new OpenAPIHono<AppVars>({ defaultHook: validationHook }); }
 
@@ -35,7 +39,7 @@ export function createPlatformApp(opts: { log?: (line: Record<string, unknown>) 
       applyStandardHeaders(c.res.headers);
       // never logs keys, bodies or crops
       log({ level: c.res.status >= 500 ? 'error' : 'info', service: 'pts-scanner', request_id: rid, method: c.req.method, path: new URL(c.req.url).pathname,
-        route: c.req.routePath ?? 'unmatched', status: c.res.status, ms: Date.now() - t0 });
+        route: c.req.routePath ?? 'unmatched', status: c.res.status, ms: Date.now() - t0, ...namingFields(c.get('naming')) });
     }
   });
   app.onError((err, c) => toProblem(err, c));
