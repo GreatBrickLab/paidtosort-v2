@@ -79,6 +79,10 @@ export async function openBatchLog(batchId, {user, onChange = () => {}, outbox, 
   let refused = rows.filter(r => r.rejected);
   let counter = rows.length ? rows[rows.length - 1].n + 1 : 0;
   const server = []; const seqs = new Set();
+  // Events the server took (with their seq) but the next pull hasn't brought back yet; without them the screen would
+  // briefly lose a change it already showed.
+  let taken = [];
+  const known = () => taken.length ? [...server, ...taken].sort((a, b) => a.seq - b.seq) : server;
   const st = {loaded: false, gone: false, signedOut: false, otherUser: null, online: isOnline(), sending: false, error: null, lastSyncAt: null, held};
   let lastSeq = 0; let retryTimer = null; let pollTimer = null; let attempt = 0; let busy = false; let cached = null; let closed = false;
   const changed = () => { cached = null; onChange(); };
@@ -86,6 +90,7 @@ export async function openBatchLog(batchId, {user, onChange = () => {}, outbox, 
   function addServer(events) {
     for (const e of events) if (!seqs.has(e.seq)) { seqs.add(e.seq); server.push(e); if (e.seq > lastSeq) lastSeq = e.seq; }
     server.sort((a, b) => a.seq - b.seq);
+    taken = taken.filter(e => !seqs.has(e.seq));
   }
   function failed(r) {
     st.sending = false;
@@ -127,6 +132,8 @@ export async function openBatchLog(batchId, {user, onChange = () => {}, outbox, 
       const r = await api.appendEvents(batchId, chunk.map(({client_event_id, type, payload, device_id}) => ({client_event_id, type, payload, device_id})));
       if (!r.ok) { failed(r); return false; }
       const acked = new Set(r.data.acks.map(a => a.client_event_id));
+      const seqOf = new Map(r.data.acks.map(a => [a.client_event_id, a.seq]));
+      for (const ev of chunk) if (seqOf.has(ev.client_event_id) && !seqs.has(seqOf.get(ev.client_event_id))) taken.push({...ev, seq: seqOf.get(ev.client_event_id)});
       const no = new Map(r.data.rejected.map(x => [x.client_event_id, x.reason]));
       const at = now().toISOString();
       for (const ev of chunk) if (no.has(ev.client_event_id)) { const row = {...ev, rejected: {reason: no.get(ev.client_event_id), at}}; refused.push(row); await box.put(row); }
@@ -153,7 +160,7 @@ export async function openBatchLog(batchId, {user, onChange = () => {}, outbox, 
 
   const log = {
     batchId, deviceId: device,
-    state() { if (!cached) cached = reduce([...server, ...waiting]); return cached; },
+    state() { if (!cached) cached = reduce([...known(), ...waiting]); return cached; },
     status: () => ({...st, pending: waiting.length, rejected: refused.map(r => ({client_event_id: r.client_event_id, reason: r.rejected.reason, event: r}))}),
     /** This device's events not yet taken by the server, oldest first (card screens lay them over the server's cards). */
     waitingEvents: () => waiting.slice(),
@@ -161,11 +168,11 @@ export async function openBatchLog(batchId, {user, onChange = () => {}, outbox, 
     isSent: id => !waiting.some(e => e.client_event_id === id) && !refused.some(e => e.client_event_id === id),
     lastSeq: () => lastSeq,
     /** Server events after seq (cards fetched at seq don't show them yet). */
-    eventsAfter: seq => server.filter(e => e.seq > seq),
+    eventsAfter: seq => known().filter(e => e.seq > seq),
     /** Records one event on this device at once (it survives a reload), then sends it. */
     async append(type, payload) {
       const ev = {client_event_id: `ce-${crypto.randomUUID()}`, batch_id: batchId, user_id: user.id, device_id: device, type, payload, at: now().toISOString(), n: counter++};
-      waiting.push(ev); await box.put(ev); changed();
+      waiting.push(ev); changed(); await box.put(ev);
       sync();
       return ev;
     },

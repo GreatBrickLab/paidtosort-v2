@@ -56,6 +56,27 @@ describe('batch-log', () => {
     expect(syncText(log.status()).text).toMatch(/^All changes synced/);
     expect(srv.events).toHaveLength(1);
   });
+  it('a change the server took stays on screen until the next pull brings it back (no flicker back to the old drawer)', async () => {
+    const srv = fakeServer(); const log = await open(srv, memOutbox());
+    const pull = srv.api.listEvents; let gate = null; let views = [];
+    srv.api.listEvents = async (...a) => { views.push(log.state().current_drawer); await new Promise(r => { gate = r; }); return pull(...a); };
+    log.append('drawer.opened', {code: '3d'}); await tick(); await tick();
+    expect(log.status().pending).toBe(0);
+    expect(log.state().current_drawer).toBe('3D'); expect(views).toEqual(['3D']);
+    gate(); await tick(); await tick();
+    expect(log.state().drawers.map(d => d.code)).toEqual(['3D']); expect(log.eventsAfter(0)).toHaveLength(1);
+  });
+  it('a new change shows at once, even while the device is still saving it (a fast second scan sees it; the line never says synced)', async () => {
+    const srv = fakeServer(); const box = memOutbox(); const put = box.put; let release = null;
+    const log = await open(srv, box);
+    expect(log.state().current_drawer).toBe(null);
+    box.put = e => new Promise(r => { release = () => r(put(e)); });
+    const pending = log.append('drawer.opened', {code: 'a-14'});
+    expect(log.state().current_drawer).toBe('A-14');
+    expect(syncText(log.status()).text).toBe('1 change waiting · sending');
+    release(); await pending; await tick();
+    expect(log.state().current_drawer).toBe('A-14');
+  });
   it('while the server is down the change waits on the device, survives a reload, then syncs once', async () => {
     const srv = fakeServer(); srv.down = 503; const box = memOutbox();
     const log = await open(srv, box);
