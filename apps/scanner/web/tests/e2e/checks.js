@@ -20,13 +20,42 @@ export const renderedActions = page => page.evaluate(() => [...new Set([...docum
 /** T3: page-level actions are unique; row actions are unique inside each row. */
 export const duplicateActions = page => page.evaluate(() => {
   const out = [];
-  const outside = [...document.querySelectorAll('[data-action]')].filter(e => !e.closest('[data-batch-id]'));
-  const seen = new Map(); for (const e of outside) seen.set(e.dataset.action, (seen.get(e.dataset.action) || 0) + 1);
+  // A choice group (color chips, part picks) is one action with one button per choice, told apart by its value.
+  const key = e => [e.dataset.action, e.dataset.color ?? e.dataset.index].filter(x => x !== undefined).join('=');
+  const scoped = '[data-batch-id],[data-card],[data-job]';
+  const outside = [...document.querySelectorAll('[data-action]')].filter(e => !e.closest(scoped));
+  const seen = new Map(); for (const e of outside) seen.set(key(e), (seen.get(key(e)) || 0) + 1);
   for (const [a, n] of seen) if (n > 1) out.push(`${a} ×${n}`);
-  for (const scope of document.querySelectorAll('[data-batch-id]')) {
-    const m = new Map(); for (const e of scope.querySelectorAll('[data-action]')) m.set(e.dataset.action, (m.get(e.dataset.action) || 0) + 1);
-    for (const [a, n] of m) if (n > 1) out.push(`${scope.dataset.batchId}:${a} ×${n}`);
+  for (const scope of document.querySelectorAll(scoped)) {
+    const name = scope.dataset.batchId ?? scope.dataset.card ?? scope.dataset.job;
+    const m = new Map(); for (const e of scope.querySelectorAll('[data-action]')) m.set(key(e), (m.get(key(e)) || 0) + 1);
+    for (const [a, n] of m) if (n > 1) out.push(`${name}:${a} ×${n}`);
   }
   return out;
 });
 export const sidewaysOverflow = page => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+/**
+ * The card template (DESIGN-ROUND2 #16): for every card, the picture is as tall as the info (within 2 px), no badge or chip
+ * overlaps another, no gap over 14 px between the picture and the info or between rows of the info, nothing sticks out.
+ */
+export const cardLayout = page => page.evaluate(() => {
+  const out = [];
+  const r = el => el.getBoundingClientRect();
+  const hit = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+  for (const card of document.querySelectorAll('.card')) {
+    const id = card.dataset.card ?? card.dataset.job; const box = r(card);
+    const kids = [...card.children].filter(k => r(k).height > 0);
+    for (const k of card.querySelectorAll('*')) { const b = r(k); if (b.width && (b.right > box.right + 1 || b.left < box.left - 1)) out.push(`${id}: ${k.className || k.tagName} sticks out`); }
+    if (card.classList.contains('card-next')) {
+      const pic = card.querySelector('.card-pic'); const info = card.querySelector('.card-info');
+      if (Math.abs(r(pic).height - r(info).height) > 2) out.push(`${id}: picture ${Math.round(r(pic).height)} px vs info ${Math.round(r(info).height)} px`);
+      if (r(info).left - r(pic).right > 14) out.push(`${id}: ${Math.round(r(info).left - r(pic).right)} px between picture and info`);
+      const rows = [...info.children].filter(k => r(k).height > 0);
+      for (let i = 1; i < rows.length; i++) { const g = r(rows[i]).top - r(rows[i - 1]).bottom; if (g > 14) out.push(`${id}: ${Math.round(g)} px gap above ${rows[i].className || rows[i].tagName}`); }
+    }
+    for (let i = 0; i < kids.length; i++) for (let j = i + 1; j < kids.length; j++) if (hit(r(kids[i]), r(kids[j]))) out.push(`${id}: ${kids[i].className} overlaps ${kids[j].className}`);
+    const small = [...card.querySelectorAll('.badge, .chip, .card-actions > *, .qty > *')];
+    for (let i = 0; i < small.length; i++) for (let j = i + 1; j < small.length; j++) if (hit(r(small[i]), r(small[j]))) out.push(`${id}: ${small[i].textContent} overlaps ${small[j].textContent}`);
+  }
+  return out;
+});

@@ -34,7 +34,7 @@ let errs;
 test.beforeEach(async ({page, request}) => { await reset(request); errs = trackErrors(page); });
 test.afterEach(() => { expect(errs, 'console or page errors').toEqual([]); });
 
-test('camera: take a photo, see numbered boxes and a count, Looks good records the photo with counts only and no image bytes', async ({page, browser}) => {
+test('camera: take a photo, see numbered boxes and a count, Looks good records the photo with counts only; crops go only to the card route', async ({page, browser}) => {
   const id = await ready(page);
   const workers = []; page.on('worker', w => workers.push(new URL(w.url()).pathname));
   await page.click('[data-action="start-camera"]');
@@ -49,21 +49,25 @@ test('camera: take a photo, see numbered boxes and a count, Looks good records t
   await expect(count(page)).toHaveText('3 boxes. Fix any box, then tap Looks good.');
   await expect(page.locator('[data-action="retake"]')).toBeVisible();
   await page.click('[data-action="looks-good"]');
-  await expect(page.locator('[data-slot="dock"] [role="status"]').filter({hasText: 'Photo 1 in drawer A1'})).toHaveText(/3 boxes kept\. Naming the parts comes in the next update\.$/);
+  await expect(page.locator('[data-slot="dock"] [role="status"]').filter({hasText: 'Photo 1 in drawer A1'})).toHaveText(/3 boxes kept\. Each part's card shows up in the list as it is named\.$/);
   await expect(page.locator('.photo-row')).toHaveText(/Photo 1 · 3 boxes/);
-  await expect(page.locator('.photo-row .mat')).toHaveCount(3);
+  await expect(page.locator('.photo-row .card')).toHaveCount(3);
+  await expect(page.locator('.photo-row .card canvas')).toHaveCount(3);
   await expect(page.locator('.viewer-live')).toBeVisible();
   await expect(sync(page)).toHaveText(/^All changes synced/);
+  const cardRoute = `/api/v1/scanner/batches/${id}/cards`;
   const posts = sent.filter(r => r.method !== 'GET');
-  expect(posts.map(r => new URL(r.url).pathname)).toEqual([`/api/v1/scanner/batches/${id}/events`]);
+  expect(posts.map(r => new URL(r.url).pathname)).toEqual([`/api/v1/scanner/batches/${id}/events`, cardRoute, cardRoute, cardRoute]);
+  for (const r of posts.slice(1)) { expect(r.type).toMatch(/^multipart\/form-data/); expect(r.bytes).toBeLessThan(300 * 1024 + 2048); }
   const [ev] = JSON.parse(posts[0].body).events;
   expect(ev).toMatchObject({type: 'photo.taken', payload: {boxes: 3, drawer_code: 'A1'}});
   expect(Object.keys(ev.payload).sort()).toEqual(['boxes', 'drawer_code', 'photo_id']);
   expect(ev.payload.photo_id).toMatch(/^pho_[A-Za-z0-9]{16}$/);
-  for (const r of sent) { expect(r.type, r.url).not.toMatch(/image|multipart|octet/); expect(r.bytes, r.url).toBeLessThan(2048); expect(r.body, r.url).not.toMatch(/data:|base64|\/9j\//); }
+  for (const r of sent.filter(x => new URL(x.url).pathname !== cardRoute || x.method === 'GET')) { expect(r.type, r.url).not.toMatch(/image|multipart|octet/); expect(r.bytes, r.url).toBeLessThan(2048); expect(r.body, r.url).not.toMatch(/data:|base64|\/9j\//); }
   await page.reload(); await page.waitForSelector('body[data-ready="true"]');
   await expect(page.locator('.photo-row')).toHaveText(/Photo 1 · 3 boxes/);
-  await expect(page.locator('.photo-row .mat')).toHaveCount(0);
+  await expect(page.locator('.photo-row .card')).toHaveCount(3);
+  await expect(page.locator('.photo-row canvas')).toHaveCount(0);
   const ctx = await browser.newContext({baseURL: test.info().project.use.baseURL});
   const two = await ctx.newPage(); await signIn(two, 'sorterA');
   await two.goto(`/scanner/batch?id=${id}`); await two.waitForSelector('body[data-ready="true"]');
@@ -112,8 +116,10 @@ test('box check: delete with Undo, drag on empty photo draws a box, drag moves a
   await expect(boxes(page)).toHaveCount(3);
   await page.click('[data-action="looks-good"]');
   await expect(page.locator('.photo-row')).toHaveText(/Photo 1 · 3 boxes/);
-  await expect(page.locator('.photo-row .mat-label')).toHaveText(['Box 1 · Not a part?', 'Box 2', 'Box 3']);
-  await expect(page.locator('.photo-row .mat').first()).toHaveAttribute('data-empty', 'true');
+  await expect(page.locator('.photo-row .mats .mat-label')).toHaveText(['Box 1 · Not a part?']);
+  await expect(page.locator('.photo-row .mats .mat')).toHaveAttribute('data-empty', 'true');
+  await expect(page.locator('.photo-row .card')).toHaveCount(2);
+  await expect.poll(async () => (await (await page.request.get('/__test/recognizer')).json()).seen.length).toBe(2);
 });
 
 test('crops: 8% padding, at most 1024 px on the long side and 300 KB, even from a noisy 12 MP frame', async ({page}) => {

@@ -95,9 +95,9 @@ export function bigCard(c, {thumb, job, ro} = {}) {
 /** An undecided card that isn't next: tap to open it in place. */
 export function compactCard(c, {thumb} = {}) {
   return h('div', {class: 'card card-compact', 'data-card': c.id, 'data-state': c.state},
-    h('button', {type: 'button', class: 'card-open', 'data-action': 'expand', 'data-card': c.id, 'aria-label': `Open ${c.chosen ? c.chosen.part_no : 'card'}, ${where(c)}, ${STATE[c.state]}`},
+    h('button', {type: 'button', class: 'card-open', 'data-action': 'expand', 'data-card': c.id},
       picture(thumb, 'card-pic-sm'),
-      h('span', {class: 'card-line'}, h('span', {class: 'card-title-sm'}, title(c)), h('span', {class: 'muted'}, `${where(c)} · ${STATE[c.state]}`))));
+      h('span', {class: 'card-line'}, h('span', {class: 'card-title-sm'}, h('span', {class: 'sr-only'}, 'Open: '), title(c)), h('span', {class: 'muted'}, `${where(c)} · ${STATE[c.state]}`))));
 }
 
 /** A decided card: picture, qty, swatch, part, and its way back. */
