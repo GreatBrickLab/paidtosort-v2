@@ -26,7 +26,7 @@ export function jpegSize(b: Uint8Array): { w: number; h: number } | null {
 }
 
 /** A minimal JPEG header (no image data) of the given size, with optional comment text. Test and local-dev crops use it. */
-export function jpegHeader(w: number, h: number, comment = ''): Uint8Array {
+export function jpegHeader(w: number, h: number, comment = ''): Uint8Array<ArrayBuffer> {
   const text = new TextEncoder().encode(comment);
   const com = comment ? [0xff, 0xfe, (text.length + 2) >> 8, (text.length + 2) & 255, ...text] : [];
   return Uint8Array.from([0xff, 0xd8, ...com, 0xff, 0xc0, 0, 11, 8, h >> 8, h & 255, w >> 8, w & 255, 1, 1, 0x11, 0, 0xff, 0xd9]);

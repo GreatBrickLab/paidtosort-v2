@@ -1,0 +1,26 @@
+// TEST ONLY. The local server's recognizer: the sample stand-in, unless a test queued forced answers first.
+// Also records the size of every crop it was handed (never the bytes), so tests can check what reached the server.
+import type { Recognizer, RecognizerResult } from '../../src/scanner/adapters/recognizer';
+import { SampleRecognizer } from '../../src/scanner/adapters/sample-recognizer';
+import { jpegSize } from '../../src/scanner/crop';
+
+export type Forced = 'busy' | 'error' | 'timeout' | 'none' | 'hang';
+const ANSWER: Record<Exclude<Forced, 'hang'>, RecognizerResult> = {
+  busy: { status: 'error', kind: 'busy', retry_after_s: 2, upstream_status: 429 },
+  error: { status: 'error', kind: 'error', upstream_status: 502 },
+  timeout: { status: 'error', kind: 'timeout', upstream_status: 504 },
+  none: { status: 'none' },
+};
+
+export class SwitchRecognizer implements Recognizer {
+  queue: Forced[] = []; seen: { bytes: number; w: number; h: number }[] = [];
+  private sample = new SampleRecognizer();
+  reset() { this.queue = []; this.seen = []; }
+  async identify(crop: Blob): Promise<RecognizerResult> {
+    const size = jpegSize(new Uint8Array(await crop.arrayBuffer()));
+    this.seen.push({ bytes: crop.size, w: size?.w ?? 0, h: size?.h ?? 0 });
+    const next = this.queue.shift();
+    if (next === 'hang') { await new Promise((r) => setTimeout(r, 1500)); return ANSWER.timeout; }
+    return next ? ANSWER[next] : this.sample.identify(crop);
+  }
+}

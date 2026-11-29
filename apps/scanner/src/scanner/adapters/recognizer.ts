@@ -2,7 +2,9 @@
 // - BrickognizeRecognizer: the free public tier only (Chris, Nov 24 7:34 AM: free options only). No paid features.
 //   The crop is passed through in memory for this one call and never written anywhere.
 // - NotConfiguredRecognizer: the shipped default when RECOGNIZER is not set; every naming call answers 503
-//   `recognizer_not_configured`. The deterministic test stub lives in tests/helpers and is injected by tests only.
+//   `recognizer_not_configured`.
+// - SampleRecognizer (sample-recognizer.ts): free offline stand-in, only with RECOGNIZER=sample (local runs, preview).
+// The test stub that answers by directive lives in tests/helpers and is injected by tests only.
 export interface Candidate { part_no: string; name: string; item_type: 'P' | 'M'; score: number }
 export type RecognizerResult =
   | { status: 'ok'; candidates: Candidate[] }
@@ -50,7 +52,7 @@ export class BrickognizeRecognizer implements Recognizer {
 }
 
 
-/** Shipped default: refuses to name anything (503 `recognizer_not_configured`) until A&S sets RECOGNIZER=brickognize. */
+/** Shipped default: refuses to name anything (503 `recognizer_not_configured`) until RECOGNIZER is set. */
 export class NotConfiguredRecognizer implements Recognizer {
   readonly notConfigured = true;
   async identify(): Promise<RecognizerResult> { throw new Error('recognizer not configured'); }

@@ -7,7 +7,8 @@ import { ID_LIMITS, MAX_JSON_BODY_BYTES, cropCountGuard } from './scanner/limits
 import { createPlatformApp, newSectionRouter } from './platform/base';
 import { createScannerRouter, type ScannerDeps } from './scanner/api';
 import { FixtureCatalog } from './scanner/adapters/catalog';
-import { BrickognizeRecognizer, NotConfiguredRecognizer } from './scanner/adapters/recognizer';
+import { BrickognizeRecognizer, NotConfiguredRecognizer, type Recognizer } from './scanner/adapters/recognizer';
+import { SampleRecognizer } from './scanner/adapters/sample-recognizer';
 import { R } from './scanner/routes';
 import spec from '../contract/openapi.json';
 
@@ -80,7 +81,7 @@ export function createApp(over: AppOverrides = {}) {
     const env = c.env as Env;
     return {
       db: env.DB, catalog: new FixtureCatalog(),
-      recognizer: env.RECOGNIZER === 'brickognize' ? new BrickognizeRecognizer() : new NotConfiguredRecognizer(), // never a stub in shipped code (G6)
+      recognizer: pickRecognizer(env.RECOGNIZER),
       identifyHourlyLimit: env.IDENTIFY_HOURLY_LIMIT ? Number(env.IDENTIFY_HOURLY_LIMIT) : ID_LIMITS.perHour,
       identifyPerMinuteLimit: env.IDENTIFY_PER_MINUTE_LIMIT ? Number(env.IDENTIFY_PER_MINUTE_LIMIT) : ID_LIMITS.perMinute,
       spec, ...over.deps,
@@ -93,3 +94,14 @@ export function createApp(over: AppOverrides = {}) {
 }
 
 export { newSectionRouter };
+
+/**
+ * RECOGNIZER picks part naming. Unset (the default everywhere) refuses with 503. `sample` is the free offline stand-in
+ * for local runs and the preview (names end in "(sample name)"); `brickognize` is the free public tier, off until Chris
+ * and A&S say so. Exported for tests.
+ */
+export function pickRecognizer(value: string | undefined): Recognizer {
+  if (value === 'brickognize') return new BrickognizeRecognizer();
+  if (value === 'sample') return new SampleRecognizer();
+  return new NotConfiguredRecognizer();
+}

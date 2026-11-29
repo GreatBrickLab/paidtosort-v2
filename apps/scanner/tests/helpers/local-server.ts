@@ -1,9 +1,11 @@
 // TEST ONLY. Local stand-in for "Pages preview" used by the Playwright tests: serves the repo's public/ folder and
 // mounts the real scanner app (createApp) on an in-memory local D1 loaded with proposed-schema/, with the fake
-// verifier injected. Never shipped, never selected by an env var, never talks to Cloudflare or the recognizer.
+// verifier injected. Never shipped, never selected by an env var, never talks to Cloudflare or a real recognizer.
 // Session tokens live in memory for the life of the process only.
 //   npx tsx tests/helpers/local-server.ts --port 4791
-// Test-only routes: GET /__test/sign-in?as=<who>&next=/scanner/ , GET /__test/sign-out , POST /__test/reset
+// Test-only routes: GET /__test/sign-in?as=<who>&next=/scanner/ , GET /__test/sign-out , POST /__test/reset ,
+//   POST /__test/recognizer {next:[busy|error|timeout|none|hang]} (forced answers, in order), GET /__test/recognizer (crop sizes seen)
+// Part naming is the sample stand-in (SampleRecognizer) unless a test forces answers.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
@@ -15,6 +17,7 @@ import { SESSION_COOKIE } from '../../src/platform/security';
 import { FakeLocalVerifier } from './fake-auth';
 import { PEOPLE, SCHEMA_TABLES, type Who, loadSchema } from './people';
 import { headersFor, loadHeaders } from './pages-headers';
+import { type Forced, SwitchRecognizer } from './switch-recognizer';
 
 const port = Number(process.argv[process.argv.indexOf('--port') + 1]) || 4791;
 const PUBLIC = new URL('../../../../public/', import.meta.url).pathname;
@@ -30,7 +33,8 @@ await resetDb();
 
 const tokens: Record<string, Principal> = {}; const tokenOf = {} as Record<Who, string>;
 for (const [k, v] of Object.entries(PEOPLE)) { const t = `pts_test_${rand(32).replace(/[^A-Za-z0-9]/g, 'x')}`; tokens[t] = v; tokenOf[k as Who] = t; }
-const app = createApp({ verifier: new FakeLocalVerifier(tokens), log: () => {} });
+const recognizer = new SwitchRecognizer();
+const app = createApp({ verifier: new FakeLocalVerifier(tokens), log: () => {}, deps: { recognizer } });
 
 const HEADERS = loadHeaders(join(PUBLIC, '_headers'));
 async function staticFile(path: string): Promise<Response> {
@@ -50,7 +54,11 @@ async function staticFile(path: string): Promise<Response> {
 async function route(req: Request): Promise<Response> {
   const url = new URL(req.url);
   if (url.pathname.startsWith('/api/')) return app.fetch(req, { DB: db });
-  if (url.pathname === '/__test/reset' && req.method === 'POST') { await resetDb(); return new Response(null, { status: 204 }); }
+  if (url.pathname === '/__test/reset' && req.method === 'POST') { await resetDb(); recognizer.reset(); return new Response(null, { status: 204 }); }
+  if (url.pathname === '/__test/recognizer') {
+    if (req.method === 'POST') { recognizer.queue.push(...((await req.json()) as { next: Forced[] }).next); return new Response(null, { status: 204 }); }
+    return Response.json({ queued: recognizer.queue.length, seen: recognizer.seen });
+  }
   if (url.pathname === '/__test/sign-in') {
     const who = url.searchParams.get('as') as Who;
     if (!tokenOf[who]) return new Response('unknown test user', { status: 400 });

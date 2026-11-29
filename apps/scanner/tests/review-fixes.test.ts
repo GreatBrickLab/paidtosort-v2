@@ -1,4 +1,9 @@
 // Locks the fixes from the A&S review (M1, M1b, G1–G8, Nov 24 12:17 PM CT) and the Web Boss review (12:19 PM CT).
+import { pickRecognizer } from '../src/app';
+import { BrickognizeRecognizer } from '../src/scanner/adapters/recognizer';
+import { SampleRecognizer, sampleAnswer } from '../src/scanner/adapters/sample-recognizer';
+import { jpegHeader } from '../src/scanner/crop';
+import fixtureCatalog from '../fixtures/catalog.json';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -155,6 +160,21 @@ describe('G6 + Web Boss #2: shipped defaults are fail-closed, fakes only via tes
     }
     expect((await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}/cards`)).json.data).toHaveLength(0);
     expect((await h.db.prepare('SELECT COUNT(*) AS n FROM scan_identify_calls').first<{ n: number }>())!.n).toBe(0);
+  });
+  test('RECOGNIZER picks naming: unset or unknown refuses; "sample" is the free offline stand-in, same crop same answer, names marked', async () => {
+    for (const v of [undefined, '', 'Sample', 'stub', 'paid']) expect((pickRecognizer(v) as { notConfigured?: boolean }).notConfigured, String(v)).toBe(true);
+    expect(pickRecognizer('brickognize')).toBeInstanceOf(BrickognizeRecognizer);
+    const s = pickRecognizer('sample'); expect(s).toBeInstanceOf(SampleRecognizer);
+    const crop = new Blob([jpegHeader(320, 240, 'one crop')]);
+    const first = await s.identify(crop, { kind: 'part' });
+    expect(await s.identify(new Blob([jpegHeader(320, 240, 'one crop')]), { kind: 'part' })).toEqual(first);
+    const kinds = new Set<string>();
+    for (let a = 0; a < 20; a++) {
+      const r = sampleAnswer(Uint8Array.from([a, 7]));
+      kinds.add(r.status === 'ok' ? (r.candidates[0].score >= 0.8 ? 'sure' : 'hand') : r.status);
+      if (r.status === 'ok') for (const c of r.candidates) { expect(c.name).toMatch(/\(sample name\)$/); expect(Object.keys(fixtureCatalog.parts)).toContain(c.part_no); }
+    }
+    expect([...kinds].sort()).toEqual(['hand', 'none', 'sure']);
   });
   test('no local-test switch or test fakes in shipped source or in the Pages bundle', () => {
     const files: string[] = [];
