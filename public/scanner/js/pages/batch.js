@@ -2,7 +2,7 @@
 // The batch is reduce(server events + this device's outbox) from batch-log.js; cards are the server's card views with this
 // device's waiting card events laid on top (shared/cards.js). Card taps are events in the same outbox, so they work offline.
 import {h, clear, put} from '../ui/dom.js';
-import {getBatch, reason} from '../api.js';
+import {getBatch, holdFig, partOutFig, reason} from '../api.js';
 import {openBatchLog} from '../batch-log.js';
 import {normDrawer} from '../shared/reducer.js';
 import {gatePanel, whoAmI} from '../ui/gate.js';
@@ -76,8 +76,8 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     nextId = open.some(c => c.id === openId) ? openId : open[0]?.id ?? null;
     const jobs = queue.jobs();
     const keep = focusKey();
-    const changed = swap('list', JSON.stringify([st.drawers, st.current_drawer, st.photo_list, inMemory, cards, jobs, nextId, ro]), slots.list,
-      () => [h('h2', {id: 'drawers-h'}, 'Drawers'), timeline(st, dock.cropsFor, {cards, jobs, nextId, ro: Boolean(ro)})]);
+    const changed = swap('list', JSON.stringify([st.drawers, st.current_drawer, st.photo_list, inMemory, cards, jobs, nextId, ro, figBusy, figNotes]), slots.list,
+      () => [h('h2', {id: 'drawers-h'}, 'Drawers'), timeline(st, dock.cropsFor, {cards, jobs, nextId, ro: Boolean(ro), figBusy, figs: figNotes})]);
     if (changed) refocus(keep);
     swap('next', `${ro}|${st.current_drawer}`, slots.next, () => h('p', {'data-slot': 'next'}, nextText(st, ro)));
     flow.sawStatus(st.status);
@@ -137,7 +137,9 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
   async function cardAction(a, c, el) {
     const decide = async state => { const wasNext = c.id === nextId; openId = null; await log.append('card.decided', {card_id: c.id, state}); if (wasNext && nextId) focusCard(nextId); };
     const edit = (field, to) => log.append('card.edited', {card_id: c.id, field, to});
-    if (a === 'approve') decide('approved');
+    if (a === 'approve' || a === 'keep-fig') decide('approved');
+    if (a === 'part-out') figRoute(c, () => partOutFig(c.id), r => r.data?.pieces?.[0]?.id);
+    if (a === 'hold-fig') figRoute(c, () => holdFig(c.id));
     if (a === 'drop') decide('dropped');
     if (a === 'unknown') decide('unknown');
     if (a === 'set-aside') decide('set_aside');
@@ -147,6 +149,28 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     if (a === 'color') edit('color_id', Number(el.dataset.color));
     if (a === 'pick') edit('pick', Number(el.dataset.index));
     if (a === 'expand') { openId = c.id; render(); focusCard(c.id); }
+  }
+
+  // Part out and Hold are their own routes: the event log refuses a decision that carries held, or that makes new cards (route_only).
+  const FIG_PROBLEM = {
+    not_a_minifig: 'This card is not a minifig.',
+    decision_not_allowed: 'That choice is not allowed for this card right now.',
+    invalid_request: 'This fig has no known pieces, so it cannot be parted out.',
+  };
+  let figBusy = null; const figNotes = {};
+  const figSay = r => (r.status === 0 ? 'Parting out and holding need the server. Try again when you are back online.'
+    : r.status === 401 ? 'You are signed out. Sign in again, then try again.' : FIG_PROBLEM[r.problem?.code] ?? `That didn't work. ${reason(r)}`);
+  async function figRoute(c, run, focusOf) {
+    if (figBusy) return;
+    if (!log.status().online) { figNotes[c.id] = figSay({status: 0}); render(); return; }
+    figBusy = c.id; delete figNotes[c.id]; render();
+    const r = await run();
+    figBusy = null;
+    if (!r.ok) { figNotes[c.id] = figSay(r); render(); return; }
+    await store.refresh();
+    log.sync();
+    const focus = focusOf?.(r);
+    if (focus) { openId = focus; render(); focusCard(focus); }
   }
 
   const ready = () => log && dock && store && queue;

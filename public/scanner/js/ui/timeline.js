@@ -20,11 +20,14 @@ function boxes(p, crops, ctx) {
   for (let box = 1; box <= p.boxes; box++) {
     const thumb = crops?.[box - 1]?.thumb ?? null;
     const job = jobs.find(j => j.box === box);
-    const card = cards.find(c => c.box === box);
-    if (card) {
+    const here = cards.filter(c => c.box === box);
+    // A parted-out fig's pieces share its box and come right after it; they have no picture of their own.
+    for (const card of here) {
       const view = card.id === ctx.nextId ? bigCard : isDecided(card) ? thinCard : compactCard;
-      items.push(h('li', {}, guarded(view, card, {thumb, job, ro: ctx.ro})));
-    } else if (job) items.push(h('li', {}, jobRow(job, {thumb})));
+      const fig = ctx.figs?.[card.id];
+      items.push(h('li', {}, guarded(view, card, {thumb: card.parent_card_id ? null : thumb, piece: Boolean(card.parent_card_id), job, ro: ctx.ro, busy: ctx.figBusy === card.id, figNote: fig})));
+    }
+    if (!here.length && job) items.push(h('li', {}, jobRow(job, {thumb})));
   }
   const loose = crops ? crops.map((c, i) => [c, i]).filter(([, i]) => !cards.some(c => c.box === i + 1) && !jobs.some(j => j.box === i + 1)) : [];
   return [items.length ? h('ol', {class: 'plain cards', 'data-picture': 'mat', 'aria-label': `Parts in photo ${p.number}`}, items) : null,

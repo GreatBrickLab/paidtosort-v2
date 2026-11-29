@@ -4,7 +4,7 @@ import type { Recognizer, RecognizerResult } from '../../src/scanner/adapters/re
 import { SampleRecognizer } from '../../src/scanner/adapters/sample-recognizer';
 import { jpegSize } from '../../src/scanner/crop';
 
-export type Forced = 'busy' | 'error' | 'timeout' | 'none' | 'hang' | 'sure' | 'unsure' | 'low' | 'longname' | 'wanted';
+export type Forced = 'busy' | 'error' | 'timeout' | 'none' | 'hang' | 'sure' | 'unsure' | 'low' | 'longname' | 'wanted' | 'fig';
 // A 200-character name with an unbroken 60-character run: the longest name the namer can send, and the worst case for wrapping.
 const LONG = `Very long part name with many words ${'W'.repeat(60)} and then more words to fill the line`.padEnd(200, '.').slice(0, 200);
 const ANSWER: Record<Exclude<Forced, 'hang'>, RecognizerResult> = {
@@ -17,6 +17,7 @@ const ANSWER: Record<Exclude<Forced, 'hang'>, RecognizerResult> = {
   longname: { status: 'ok', candidates: [{ part_no: '3022', name: LONG, item_type: 'P', score: 0.74 }, { part_no: '3023', name: LONG.replace('Very', 'Extra'), item_type: 'P', score: 0.72 }] },
   low: { status: 'ok', candidates: [{ part_no: '3022', name: 'Plate 2 x 2', item_type: 'P', score: 0.67 }] },
   wanted: { status: 'ok', candidates: [{ part_no: '3005', name: 'Brick 1 x 1', item_type: 'P', score: 0.91 }] },
+  fig: { status: 'ok', candidates: [{ part_no: 'cty0001', name: 'Town Figure (test)', item_type: 'M', score: 0.93 }] },
 };
 
 export class SwitchRecognizer implements Recognizer {
