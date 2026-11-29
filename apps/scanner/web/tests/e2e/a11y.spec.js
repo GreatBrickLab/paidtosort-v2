@@ -1,9 +1,10 @@
-// L-24: zero axe findings and 44 px taps at 390x844 and 1280x800, light and dark, in every batch-list state.
+// L-24: zero axe findings and 44 px taps at 390x844 and 1280x800, light and dark, in every batch list, batch screen and camera state.
 // Saves full-page screenshots to SHOTS_DIR when set (for the slice checklist); never committed.
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {reset, signIn, startBatch, scanLabel, trackErrors} from './helpers.js';
 import {tapSizes} from './checks.js';
+import {photo, TWO_PARTS, DARK} from './photos.js';
 
 const SIZES = {390: {width: 390, height: 844}, 1280: {width: 1280, height: 800}};
 const SHOTS = process.env.SHOTS_DIR;
@@ -69,6 +70,39 @@ async function batchStates(page, request, browser, context, size, theme) {
   await signIn(page, 'sorterB'); await page.goto(`/scanner/batch?id=${id}`); await page.waitForSelector('body[data-ready="true"]'); await audit(page, tag('batch not found'));
   expect(errs, 'console or page errors').toEqual([]);
 }
+
+async function upload(page, picture) {
+  const chooser = page.waitForEvent('filechooser');
+  await page.click('[data-action="upload"]');
+  await (await chooser).setFiles(await photo(page, picture));
+}
+async function cameraStates(page, request, size, theme) {
+  await reset(request);
+  const errs = trackErrors(page);
+  await page.setViewportSize(SIZES[size]);
+  const tag = s => `${size} ${theme} ${s}`;
+  await signIn(page, 'sorterA'); await setTheme(page, theme);
+  await startBatch(page, 'U', {stay: true}); await scanLabel(page, 'a1');
+  await expect(page.locator('.live-edge [data-slot="sync"]')).toHaveText(/^All changes synced/); await audit(page, tag('photo ready'));
+  await page.click('[data-action="start-camera"]');
+  await expect.poll(() => page.locator('.viewer-video').evaluate(v => v.videoWidth)).toBe(640); await audit(page, tag('camera on'));
+  await page.click('[data-action="shutter"]');
+  await expect(page.locator('.viewer-box')).toHaveCount(3);
+  await page.locator('.viewer-box[data-box="2"]').click(); await audit(page, tag('box check'));
+  await page.click('[data-action="delete-box"]'); await expect(page.locator('[data-action="undo-box"]')).toBeVisible(); await audit(page, tag('box deleted'));
+  await page.click('[data-action="looks-good"]');
+  await expect(page.locator('.photo-row .mat')).toHaveCount(2); await audit(page, tag('photo kept'));
+  await page.click('[data-action="stop-camera"]');
+  await upload(page, DARK); await expect(page.locator('[data-action="use-anyway"]')).toBeVisible(); await audit(page, tag('dark photo'));
+  await page.click('[data-action="retake"]');
+  await upload(page, TWO_PARTS); await expect(page.locator('.viewer-box')).toHaveCount(2);
+  expect(errs, 'console or page errors').toEqual([]);
+}
+
+test('axe 390 light: camera and box check states', async ({page, request}) => { await cameraStates(page, request, 390, 'light'); });
+test('axe 390 dark: camera and box check states', async ({page, request}) => { await cameraStates(page, request, 390, 'dark'); });
+test('axe 1280 light: camera and box check states', async ({page, request}) => { await cameraStates(page, request, 1280, 'light'); });
+test('axe 1280 dark: camera and box check states', async ({page, request}) => { await cameraStates(page, request, 1280, 'dark'); });
 
 test('axe 390 light: batch screen states', async ({page, request, browser, context}) => { await batchStates(page, request, browser, context, 390, 'light'); });
 test('axe 390 dark: batch screen states', async ({page, request, browser, context}) => { await batchStates(page, request, browser, context, 390, 'dark'); });

@@ -1,5 +1,5 @@
 /* Part Scanner. Tokens only (no raw colors; web/tests/unit/structure checks). Nothing floats over controls:
-   `position` may be used ONLY inside .viewer (the camera picture, later slices). No toast, no FAB, no dialog. */
+   `position` may be used ONLY inside .viewer (the camera view and the photo being checked). No toast, no FAB, no dialog. */
 *,*::before,*::after{box-sizing:border-box}
 html{background:var(--paper);color:var(--ink);font-family:var(--font);font-size:var(--fs);line-height:1.45}
 body{margin:0}
@@ -33,6 +33,8 @@ a{color:var(--teal-ink);font-weight:700}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--sp2);min-height:var(--tap);min-width:var(--tap);padding:0 var(--sp4);border-radius:var(--r-pill);border:2px solid transparent;font:inherit;font-weight:800;text-decoration:none;cursor:pointer;background:transparent;color:var(--navy)}
 .btn:disabled{opacity:.55;cursor:not-allowed}
 .btn-gold{background:var(--gold);color:var(--on-gold)}
+.btn-navy{background:var(--navy);color:var(--white)}
+.btn-quiet{color:var(--navy);text-decoration:underline}
 .btn-line{border-color:var(--ink-2);color:var(--navy);background:var(--white)}
 .btn[aria-pressed="true"]{background:var(--navy-50);border-color:var(--navy)}
 .row-inline{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2)}
@@ -73,9 +75,17 @@ a{color:var(--teal-ink);font-weight:700}
 .stack-sm{display:grid;gap:var(--sp2)}
 .mono{font-family:var(--mono);letter-spacing:.02em}
 .timeline{margin-top:var(--sp3)}
-.divider{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2) var(--sp3);padding:var(--sp3) var(--sp4);border-left:4px solid var(--line);background:var(--white);border-radius:var(--r-sm)}
+.divider{display:grid;gap:var(--sp3);padding:var(--sp3) var(--sp4);border-left:4px solid var(--line);background:var(--white);border-radius:var(--r-sm)}
 .divider-current{border-left-color:var(--teal)}
+.divider-head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2) var(--sp3)}
 .divider-name{font-size:var(--fs-lg)}
+.photos{gap:var(--sp2)}
+.photo-row{display:grid;gap:var(--sp2);padding-top:var(--sp2);border-top:1px solid var(--line)}
+.mats{display:flex;flex-wrap:wrap;gap:var(--sp2)}
+.mat{display:grid;justify-items:center;gap:var(--sp1);width:104px;padding:var(--sp2);background:var(--wash);border:1px solid var(--line);border-radius:var(--r-xs)}
+.mat canvas{display:block;width:88px;height:88px;object-fit:contain}
+.mat-label{font-size:var(--fs-xs);font-weight:700;text-align:center}
+.mat[data-empty="true"]{border-style:dashed}
 .live-edge{border:2px solid var(--navy-600)}
 .drawer-form .input{text-transform:uppercase;font-size:var(--fs-lg)}
 .sync-line{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2) var(--sp3);padding:var(--sp2) var(--sp3);border-radius:var(--r-sm);font-weight:700}
@@ -83,4 +93,19 @@ a{color:var(--teal-ink);font-weight:700}
 .tone-info{background:var(--wash);color:var(--ink)}
 .tone-warn{background:var(--warn-bg);color:var(--warn)}
 .sync-top{font-size:var(--fs-sm);font-weight:700;color:var(--ink-2)}
+
+/* Camera dock: the camera view and the photo under check are the only positioned things on the page (T6/T7) */
+.dock{border-top:1px solid var(--line);padding-top:var(--sp3)}
+.viewer{display:block}
+.viewer-live{position:relative;max-width:640px;background:var(--video-bg);border-radius:var(--r-sm);overflow:hidden}
+.viewer-video{display:block;width:100%;max-height:60vh;object-fit:contain}
+.viewer-guide{position:absolute;inset:10%;border:2px dashed var(--guide);border-radius:var(--r-sm);pointer-events:none}
+.viewer-photo{position:relative;max-width:720px;touch-action:none;user-select:none;-webkit-user-select:none;border-radius:var(--r-xs);overflow:hidden;cursor:crosshair}
+.viewer-frame{display:block;width:100%;height:auto}
+.viewer-boxes{position:absolute;inset:0}
+.viewer-box{position:absolute;border:3px solid var(--gold);box-shadow:0 0 0 1px var(--navy-800);cursor:move}
+.viewer-box.is-selected{border-color:var(--teal);border-style:dashed}
+.viewer-num{position:absolute;left:-3px;top:-3px;min-width:24px;padding:0 var(--sp1);background:var(--gold);color:var(--on-gold);font-weight:900;font-size:var(--fs-sm);text-align:center;border-radius:0 0 var(--r-xs) 0}
+.viewer-box.is-selected .viewer-num{background:var(--teal);color:var(--on-gold)}
+.viewer-handle{position:absolute;right:-12px;bottom:-12px;width:24px;height:24px;border-radius:var(--r-pill);background:var(--teal);border:2px solid var(--white);cursor:nwse-resize}
 [hidden]{display:none !important}

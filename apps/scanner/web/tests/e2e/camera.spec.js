@@ -1,0 +1,185 @@
+// Slice 3: photo to box check, browser only. Chromium's fake camera plays tests/e2e/photos.js CLIP (three parts on a mat);
+// uploads are pictures drawn in the test. Titles are guards in LOCKED.md.
+import {test, expect} from '@playwright/test';
+import {reset, signIn, startBatch, scanLabel, trackErrors} from './helpers.js';
+import {photo, TWO_PARTS, TOUCHING, DARK} from './photos.js';
+import {hitTest, duplicateActions, renderedActions, sidewaysOverflow} from './checks.js';
+import {readFileSync} from 'node:fs';
+
+const LISTED = [...readFileSync(new URL('../../ACTIONS.md', import.meta.url), 'utf8').matchAll(/^\| `([\w-]+)` \|/gm)].map(m => m[1]);
+
+const sync = page => page.locator('.live-edge [data-slot="sync"]');
+const boxes = page => page.locator('[data-slot="box-check"] .viewer-box');
+const count = page => page.locator('[data-slot="box-count"]');
+const boxStyle = (page, n) => page.locator(`.viewer-box[data-box="${n}"]`).evaluate(el => ({left: parseFloat(el.style.left), top: parseFloat(el.style.top), width: parseFloat(el.style.width), height: parseFloat(el.style.height)}));
+/** Every request the page makes from now on: method, url, content type and body size. */
+function network(page) {
+  const seen = [];
+  page.on('request', r => seen.push({method: r.method(), url: r.url(), type: r.headers()['content-type'] ?? '', body: r.postData() ?? '', bytes: r.postDataBuffer()?.length ?? 0}));
+  return seen;
+}
+async function upload(page, picture) {
+  const chooser = page.waitForEvent('filechooser');
+  await page.click('[data-action="upload"]');
+  await (await chooser).setFiles(await photo(page, picture));
+}
+async function ready(page, drawer = 'a1') {
+  await signIn(page, 'sorterA');
+  const id = await startBatch(page, 'U', {stay: true});
+  if (drawer) { await scanLabel(page, drawer); await expect(page.locator('.divider-current')).toBeVisible(); }
+  return id;
+}
+let errs;
+test.beforeEach(async ({page, request}) => { await reset(request); errs = trackErrors(page); });
+test.afterEach(() => { expect(errs, 'console or page errors').toEqual([]); });
+
+test('camera: take a photo, see numbered boxes and a count, Looks good records the photo with counts only and no image bytes', async ({page, browser}) => {
+  const id = await ready(page);
+  const workers = []; page.on('worker', w => workers.push(new URL(w.url()).pathname));
+  await page.click('[data-action="start-camera"]');
+  await expect(page.locator('.viewer-live')).toBeVisible();
+  await expect.poll(() => page.locator('.viewer-video').evaluate(v => v.readyState >= 2 && v.videoWidth)).toBe(640);
+  await expect(page.locator('.viewer-guide')).toBeVisible();
+  const sent = network(page);
+  await page.click('[data-action="shutter"]');
+  await expect(boxes(page)).toHaveCount(3);
+  expect(workers).toEqual(['/scanner/js/finder-worker.js']);
+  await expect(boxes(page).locator('.viewer-num')).toHaveText(['1', '2', '3']);
+  await expect(count(page)).toHaveText('3 boxes. Fix any box, then tap Looks good.');
+  await expect(page.locator('[data-action="retake"]')).toBeVisible();
+  await page.click('[data-action="looks-good"]');
+  await expect(page.locator('[data-slot="dock"] [role="status"]').filter({hasText: 'Photo 1 in drawer A1'})).toHaveText(/3 boxes kept\. Naming the parts comes in the next update\.$/);
+  await expect(page.locator('.photo-row')).toHaveText(/Photo 1 · 3 boxes/);
+  await expect(page.locator('.photo-row .mat')).toHaveCount(3);
+  await expect(page.locator('.viewer-live')).toBeVisible();
+  await expect(sync(page)).toHaveText(/^All changes synced/);
+  const posts = sent.filter(r => r.method !== 'GET');
+  expect(posts.map(r => new URL(r.url).pathname)).toEqual([`/api/v1/scanner/batches/${id}/events`]);
+  const [ev] = JSON.parse(posts[0].body).events;
+  expect(ev).toMatchObject({type: 'photo.taken', payload: {boxes: 3, drawer_code: 'A1'}});
+  expect(Object.keys(ev.payload).sort()).toEqual(['boxes', 'drawer_code', 'photo_id']);
+  expect(ev.payload.photo_id).toMatch(/^pho_[A-Za-z0-9]{16}$/);
+  for (const r of sent) { expect(r.type, r.url).not.toMatch(/image|multipart|octet/); expect(r.bytes, r.url).toBeLessThan(2048); expect(r.body, r.url).not.toMatch(/data:|base64|\/9j\//); }
+  await page.reload(); await page.waitForSelector('body[data-ready="true"]');
+  await expect(page.locator('.photo-row')).toHaveText(/Photo 1 · 3 boxes/);
+  await expect(page.locator('.photo-row .mat')).toHaveCount(0);
+  const ctx = await browser.newContext({baseURL: test.info().project.use.baseURL});
+  const two = await ctx.newPage(); await signIn(two, 'sorterA');
+  await two.goto(`/scanner/batch?id=${id}`); await two.waitForSelector('body[data-ready="true"]');
+  await expect(two.locator('.divider[data-drawer="A1"] .photo-row')).toHaveText(/Photo 1 · 3 boxes/);
+  await ctx.close();
+  await page.click('[data-action="start-camera"]'); await page.click('[data-action="stop-camera"]');
+  await expect(page.locator('.viewer-live')).toBeHidden();
+  await expect(page.locator('[data-action="start-camera"]')).toBeVisible();
+});
+
+test('box check: delete with Undo, drag on empty photo draws a box, drag moves and resizes, keys N, arrows and Delete; renumbered in reading order', async ({page}) => {
+  await ready(page);
+  await upload(page, TWO_PARTS);
+  await expect(boxes(page)).toHaveCount(2);
+  await boxes(page).nth(0).click();
+  await expect(boxes(page).nth(0)).toHaveAttribute('aria-pressed', 'true');
+  await page.click('[data-action="delete-box"]');
+  await expect(count(page)).toHaveText('1 box. Fix any box, then tap Looks good.');
+  await expect(page.locator('[data-slot="dock"]')).toContainText('Box 1 deleted.');
+  await page.click('[data-action="undo-box"]');
+  await expect(boxes(page)).toHaveCount(2);
+  const r = await page.locator('[data-slot="box-photo"]').boundingBox();
+  const to = (fx, fy) => [r.x + fx * r.width, r.y + fy * r.height];
+  await page.mouse.move(...to(0.05, 0.05)); await page.mouse.down(); await page.mouse.move(...to(0.15, 0.12), {steps: 4}); await page.mouse.up();
+  await expect(boxes(page)).toHaveCount(3);
+  const drawn = await boxStyle(page, 3);
+  expect(drawn.left).toBeCloseTo(5, 0); expect(drawn.width).toBeCloseTo(10, 0);
+  const before = await boxStyle(page, 2);
+  const b2 = await page.locator('.viewer-box[data-box="2"]').boundingBox();
+  await page.mouse.move(b2.x + b2.width / 2, b2.y + b2.height / 2); await page.mouse.down();
+  await page.mouse.move(b2.x + b2.width / 2 - 0.1 * r.width, b2.y + b2.height / 2, {steps: 4}); await page.mouse.up();
+  expect((await boxStyle(page, 2)).left).toBeCloseTo(before.left - 10, 0);
+  const handle = await page.locator('.viewer-box[data-box="2"] .viewer-handle').boundingBox();
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2); await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2 + 0.05 * r.width, handle.y + handle.height / 2, {steps: 4}); await page.mouse.up();
+  expect((await boxStyle(page, 2)).width).toBeCloseTo(before.width + 5, 0);
+  await page.locator('[data-slot="box-photo"]').focus();
+  await page.keyboard.press('n');
+  await expect(boxes(page)).toHaveCount(4);
+  await expect(page.locator('.viewer-box[data-box="4"]')).toBeFocused();
+  const added = await boxStyle(page, 4);
+  await page.keyboard.press('ArrowRight'); await page.keyboard.press('Shift+ArrowDown');
+  const moved = await boxStyle(page, 4);
+  expect(moved.left).toBeCloseTo(added.left + 1, 1); expect(moved.height).toBeCloseTo(added.height + 1, 1);
+  await page.keyboard.press('Delete');
+  await expect(boxes(page)).toHaveCount(3);
+  await page.click('[data-action="looks-good"]');
+  await expect(page.locator('.photo-row')).toHaveText(/Photo 1 · 3 boxes/);
+  await expect(page.locator('.photo-row .mat-label')).toHaveText(['Box 1 · Not a part?', 'Box 2', 'Box 3']);
+  await expect(page.locator('.photo-row .mat').first()).toHaveAttribute('data-empty', 'true');
+});
+
+test('Retake discards the frame: nothing kept, nothing sent', async ({page}) => {
+  await ready(page);
+  const sent = network(page);
+  await upload(page, TWO_PARTS);
+  await expect(boxes(page)).toHaveCount(2);
+  await page.click('[data-action="retake"]');
+  await expect(page.locator('[data-slot="box-check"]')).toBeHidden();
+  await expect(page.locator('[data-slot="box-check"] canvas')).toHaveCount(0);
+  await expect(page.locator('[data-slot="dock"]')).toContainText('Photo thrown away. Nothing was kept.');
+  await expect(page.locator('.photo-row')).toHaveCount(0);
+  expect(sent.filter(r => r.method !== 'GET')).toEqual([]);
+});
+
+test('a dark or blurry photo gets a warning with tips; Retake or Use anyway', async ({page}) => {
+  await ready(page);
+  await upload(page, DARK);
+  await expect(page.locator('[data-slot="dock"]')).toContainText('This photo looks dark or blurry. Add light, hold still, and use a plain light mat.');
+  await expect(boxes(page)).toHaveCount(0);
+  await page.click('[data-action="use-anyway"]');
+  await expect(page.locator('[data-slot="box-check"]')).toBeVisible();
+  await page.click('[data-action="retake"]');
+  await upload(page, DARK);
+  await page.click('[data-action="retake"]');
+  await expect(page.locator('[data-slot="box-check"]')).toBeHidden();
+});
+
+test('"Two parts in one box?" when one box is far bigger than the rest', async ({page}) => {
+  await ready(page);
+  await upload(page, TOUCHING);
+  await expect(boxes(page)).toHaveCount(3);
+  await expect(page.locator('[data-slot="dock"]')).toContainText('Two parts in one box? Spread them out and retake. (Box 3)');
+});
+
+test('photos wait for a drawer label, and pause while offline', async ({page, context}) => {
+  await ready(page, null);
+  await expect(page.locator('[data-action="upload"]')).toBeDisabled();
+  await expect(page.locator('[data-slot="dock"]')).toContainText('Scan the drawer label first. Every photo goes into that drawer.');
+  await scanLabel(page, 'b1');
+  await expect(page.locator('[data-action="upload"]')).toBeEnabled();
+  await page.click('[data-action="start-camera"]');
+  await expect(page.locator('[data-action="shutter"]')).toBeEnabled();
+  await context.setOffline(true);
+  await expect(page.locator('[data-action="shutter"]')).toBeDisabled();
+  await expect(page.locator('[data-slot="dock"]')).toContainText('Offline: taking photos is paused.');
+  await context.setOffline(false);
+  await expect(page.locator('[data-action="shutter"]')).toBeEnabled();
+});
+
+for (const [w, h] of [[390, 844], [1280, 800]]) {
+  test(`T6/T7/T8 camera dock and box check: nothing covers a control, no sideways scroll, every action unique and listed @${w}`, async ({page}) => {
+    await page.setViewportSize({width: w, height: h});
+    await ready(page);
+    const check = async label => {
+      expect(await hitTest(page), label).toEqual([]);
+      expect(await sidewaysOverflow(page), label).toBeLessThanOrEqual(0);
+      expect(await duplicateActions(page), label).toEqual([]);
+      expect((await renderedActions(page)).filter(a => !LISTED.includes(a)), label).toEqual([]);
+    };
+    await check('ready');
+    await page.click('[data-action="start-camera"]'); await expect(page.locator('.viewer-live')).toBeVisible(); await check('camera on');
+    await page.click('[data-action="shutter"]'); await expect(boxes(page)).toHaveCount(3);
+    await boxes(page).nth(1).click(); await check('box check');
+    await page.click('[data-action="delete-box"]'); await check('box deleted');
+    await page.click('[data-action="looks-good"]'); await expect(page.locator('.photo-row')).toHaveCount(1); await check('photo kept');
+    await page.click('[data-action="stop-camera"]');
+    await upload(page, DARK); await check('dark photo');
+  });
+}
