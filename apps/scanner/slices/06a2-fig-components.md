@@ -1,6 +1,6 @@
-# Slice 6a.3: a confident minifig part triggers the minifig search
+# Slice 6a.2: a confident minifig part triggers the minifig search
 
-Builder: Part Scanner v2. Written Nov 29 2026, on `main` `b867d4a`. No migration, no schema change, no deploy, no new cost.
+Builder: Part Scanner v2. Called 6a.2 / L-52 everywhere (the earlier A&S naming-locks slice is `06a2-naming-locks.md`, which also carries the 6a.2 name; this one is `06a2-fig-components.md`). Written Nov 29 2026, on `main` `b867d4a`. No migration, no schema change, no deploy, no new cost.
 
 ## The problem
 
@@ -13,7 +13,7 @@ After the parts search, ONE minifig search runs on the same crop, with the same 
 1. the parts answer is none, or its top score is under 0.30 (6a.1, unchanged); or
 2. (new) the top part scores 0.30 or more and is a minifig component. A component is either:
    - the namer's own `category` starts with "Minifigure" and the part after the comma is head, hair, headgear, torso, legs, hips, arm, hand, neckwear or body wear. Utensils, weapons, capes and other accessories are not triggers (they are sorted loose); or
-   - the part number is on a short vetted list of body-part molds: torso 973 (973pb0001c01, 973c01), legs 970 (970c00, 970d01, 970x), hips 971, hips and legs 3815/3816/3817, head 3626, arms 981/982, hands 983, hair 3625/3901.
+   - the part number is on a short vetted list of body-part molds, matched exactly: the base number alone, or the base number followed by a letter-led print or variant suffix (a digit right after the base is a different part, so 36260, 39010 and 9730 never match). Torso 973 (973pb0001c01, 973c01), legs 970 (970c00, 970d01, 970x), hips 971 (971x), hips and legs 3815/3816/3817 (3815c01), head 3626 (3626b, 3626bpb0123, 3626cpb0123), arms 981/982, hands 983, hair 3625/3901.
 
 The rule is `isMinifigComponent` in `fig-search.ts`. The category is read from the namer answer (`mapBrickognize` keeps up to 64 clean characters of it) and is never stored on a card; the id list covers a namer that sends no category.
 
@@ -46,3 +46,9 @@ Each fig try spends one naming slot (same per-sorter 100/hr and global 600/hr ca
 ## Not changed
 
 Crops are the same original pixels. No new service. No schema change: `identify.parts` lives inside the existing event payload (size checked, well under the 8000 limit).
+
+## Follow-ups after #39 (A&S)
+
+- `fig-component-edges.test.ts` (A&S, verbatim, no import change) is in L-52 with its 5 titles. It passes against the code as merged, so it exposed no code gap.
+- The id match is exact (see above). 3626, 3625 and 3901 used to match any number starting with them.
+- The slice was first called 6a.3; it is 6a.2 / L-52 in the file name, the notes, the code comments and LOCKED.md.
