@@ -21,7 +21,7 @@ import {
 import { Conflict, type NewEvent, Store } from './store';
 import { CROP_MAX_PX, jpegSize } from './crop';
 import { type BatchRow, batchView, cardView, drawerViews, finishSummary, summaryOf } from './views';
-import { figClearsCutoff, partsWorthAFigSearch } from './fig-search';
+import { componentFigChoice, figClearsCutoff, partsWorthAFigSearch, topIsMinifigComponent } from './fig-search';
 import { R } from './routes';
 
 registerProblemTitles({
@@ -349,7 +349,7 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
   });
 
   function identifyFrom(res: RecognizerResult, cat: Catalog): Identify {
-    if (res.status === 'ok') return { status: 'ok', source: 'recognizer', candidates: res.candidates.map((x) => { const no = cat.mainNumber(x.part_no); return { ...x, part_no: no, name: x.name || cat.part(no)?.name || '' }; }) };
+    if (res.status === 'ok') return { status: 'ok', source: 'recognizer', candidates: res.candidates.map(({ category: _category, ...x }) => { const no = cat.mainNumber(x.part_no); return { ...x, part_no: no, name: x.name || cat.part(no)?.name || '' }; }) };
     if (res.status === 'none') return { status: 'none' };
     const code = res.kind === 'busy' ? 'id_service_busy' : res.kind === 'timeout' ? 'id_service_timeout' : 'id_service_error';
     return { status: 'error', error_code: code, ...(res.retry_after_s !== undefined ? { retry_after_s: res.retry_after_s } : {}) };
@@ -458,13 +458,23 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
     let kind: 'part' | 'fig' = m.data.kind === 'fig' ? 'fig' : 'part';
     if (!already) {
       drawerOf(pre); roomFor(c, pre, 1); recognizerReady(c);
-      const named = (idKey: string, ask: 'part' | 'fig') => nameOnce(c, p, idKey, body.crop_sha256, () => e.recognizer.identify(crop, { kind: ask })).then((r) => identifyFrom(r, e.catalog));
-      ident = await named(key, kind);
-      // Parts found nothing useful: one minifig search on this same crop, then stop. Never a third call, never parts again.
-      if (kind === 'part' && ident && partsWorthAFigSearch(ident)) {
+      const named = async (idKey: string, ask: 'part' | 'fig') => {
+        const raw = await nameOnce(c, p, idKey, body.crop_sha256, () => e.recognizer.identify(crop, { kind: ask }));
+        return { raw, id: identifyFrom(raw, e.catalog) };
+      };
+      const first = await named(key, kind); ident = first.id;
+      // One minifig search on this same crop, then stop. Never a third call, never parts again, never after a parts error.
+      //  - L-49: parts found nothing useful (none, or top under 0.30).
+      //  - L-52: the top part is a minifig component (torso, legs, head ...), which a drawn box around a whole figure often returns.
+      const weak = kind === 'part' && partsWorthAFigSearch(ident);
+      const component = kind === 'part' && !weak && topIsMinifigComponent(first.raw);
+      if (weak || component) {
         try {
-          const fig = await named(`${key.slice(0, 124)}:fig`, 'fig');
-          if (fig.status === 'error') { if (ident.status !== 'ok') { ident = fig; kind = 'fig'; } } // a weak part stays (check by hand)
+          const fig = (await named(`${key.slice(0, 124)}:fig`, 'fig')).id;
+          if (component) {
+            // Loose pieces stay parts (L-52): the fig must clear the cutoff and beat the part (or the crop must fit a whole fig). The parts answer rides along, hidden.
+            if (componentFigChoice(ident, fig, jpegSize(new Uint8Array(await crop.slice(0, 64 * 1024).arrayBuffer()))) === 'fig') { ident = { ...fig, parts: ident.candidates!.slice(0, 3) }; kind = 'fig'; }
+          } else if (fig.status === 'error') { if (ident.status !== 'ok') { ident = fig; kind = 'fig'; } } // a weak part stays (check by hand)
           else if (figClearsCutoff(fig)) { ident = fig; kind = 'fig'; }
           else ident = { status: 'none' };
         } catch (err) {

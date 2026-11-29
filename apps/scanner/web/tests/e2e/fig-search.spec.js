@@ -146,3 +146,31 @@ test('no fig found keeps the part candidates', async ({page, request}) => {
   await expect(again.locator('[data-action="pick"]')).toHaveCount(2);
   expect(await seen(request)).toHaveLength(3);
 });
+
+test('a confident minifig torso triggers one fig search: a fig above the cutoff becomes the card, a low fig leaves the part, a plain part makes no second call', async ({page, request}) => {
+  await ready(page);
+  const file = await photo(page, ONE);
+  await force(request, ['torso', 'fig']);
+  await shoot(page, file);
+  const fig = page.locator('.card-next');
+  await expect(fig.locator('.card-title')).toHaveText('cty0001 Town Figure (test)');
+  await expect(fig.locator('[data-action="keep-fig"]')).toBeVisible();
+  await expect(fig).not.toContainText('Torso with print');
+  expect((await seen(request)).map(c => c.kind)).toEqual(['part', 'fig']);
+  await force(request, ['torso', 'figlow']);
+  await shoot(page, file);
+  const part = page.locator('.card', {hasText: 'Torso with print'});
+  await expect(part).toHaveCount(1);
+  await expect(part).toContainText('973pb0001c01');
+  await expect(part).toHaveAttribute('data-state', 'pending');
+  await expect(page.locator('.card', {hasText: 'Town Figure'})).toHaveCount(1);
+  expect((await seen(request)).map(c => c.kind)).toEqual(['part', 'fig', 'part', 'fig']);
+  await force(request, ['sure', 'fig']);
+  await shoot(page, file);
+  await expect(page.locator('.card', {hasText: '3001 Brick 2 x 4'})).toHaveCount(1);
+  await expect(page.locator('.card', {hasText: 'Town Figure'})).toHaveCount(1);
+  expect(await seen(request)).toHaveLength(5);
+  await expect(page.locator('body')).not.toContainText('$');
+  await expect(sync(page)).toHaveText(/^All changes synced/);
+});
+

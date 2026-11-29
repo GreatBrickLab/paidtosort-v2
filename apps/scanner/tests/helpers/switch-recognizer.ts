@@ -4,7 +4,7 @@ import type { Recognizer, RecognizerResult } from '../../src/scanner/adapters/re
 import { SampleRecognizer } from '../../src/scanner/adapters/sample-recognizer';
 import { jpegSize } from '../../src/scanner/crop';
 
-export type Forced = 'busy' | 'error' | 'timeout' | 'none' | 'hang' | 'sure' | 'unsure' | 'low' | 'longname' | 'wanted' | 'fig' | 'weak' | 'figlow' | 'figclose';
+export type Forced = 'busy' | 'error' | 'timeout' | 'none' | 'hang' | 'sure' | 'unsure' | 'low' | 'longname' | 'wanted' | 'fig' | 'weak' | 'figlow' | 'figclose' | 'torso' | 'torsoweak';
 // A 200-character name with an unbroken 60-character run: the longest name the namer can send, and the worst case for wrapping.
 const LONG = `Very long part name with many words ${'W'.repeat(60)} and then more words to fill the line`.padEnd(200, '.').slice(0, 200);
 const ANSWER: Record<Exclude<Forced, 'hang'>, RecognizerResult> = {
@@ -20,6 +20,8 @@ const ANSWER: Record<Exclude<Forced, 'hang'>, RecognizerResult> = {
   fig: { status: 'ok', candidates: [{ part_no: 'cty0001', name: 'Town Figure (test)', item_type: 'M', score: 0.93 }] },
   weak: { status: 'ok', candidates: [{ part_no: '3001', name: 'Brick 2 x 4', item_type: 'P', score: 0.22 }] },
   figlow: { status: 'ok', candidates: [{ part_no: 'cty0001', name: 'Town Figure (test)', item_type: 'M', score: 0.4 }] },
+  torso: { status: 'ok', candidates: [{ part_no: '973pb0001c01', name: 'Torso with print', item_type: 'P', score: 0.91, category: 'Minifigure, Torso' }] },
+  torsoweak: { status: 'ok', candidates: [{ part_no: '973pb0001c01', name: 'Torso with print', item_type: 'P', score: 0.45, category: 'Minifigure, Torso' }] },
   figclose: { status: 'ok', candidates: [{ part_no: 'cty0001', name: 'Town Figure (test)', item_type: 'M', score: 0.82 }, { part_no: 'cty0002', name: 'Other figure', item_type: 'M', score: 0.8 }] },
 };
 

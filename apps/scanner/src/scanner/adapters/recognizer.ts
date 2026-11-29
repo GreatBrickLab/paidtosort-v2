@@ -9,7 +9,8 @@
 //   every naming call answers 503 `recognizer_not_configured`.
 // - SampleRecognizer (sample-recognizer.ts): free offline stand-in, only with RECOGNIZER=sample, AUTH_MODE=preview and a preview host.
 // The test stub that answers by directive lives in tests/helpers and is injected by tests only.
-export interface Candidate { part_no: string; name: string; item_type: 'P' | 'M'; score: number }
+/** `category` is the namer's own category text (for example "Minifigure, Torso"). It is read for the minifig-component rule and never stored on a card. */
+export interface Candidate { part_no: string; name: string; item_type: 'P' | 'M'; score: number; category?: string }
 export type RecognizerResult =
   | { status: 'ok'; candidates: Candidate[] }
   | { status: 'none' }
@@ -40,7 +41,8 @@ export function mapBrickognize(json: unknown): RecognizerResult {
   for (const it of items.slice(0, 5) as Record<string, unknown>[]) {
     const id = String(it?.id ?? ''); const score = clamp01(it?.score);
     if (!PART_RE.test(id) || score === null) continue;
-    candidates.push({ part_no: id, name: cleanName(it?.name), item_type: it?.type === 'fig' ? 'M' : 'P', score });
+    const category = typeof it?.category === 'string' ? cleanName(it.category).slice(0, 64) : '';
+    candidates.push({ part_no: id, name: cleanName(it?.name), item_type: it?.type === 'fig' ? 'M' : 'P', score, ...(category ? { category } : {}) });
   }
   candidates.sort((a, b) => b.score - a.score);
   return candidates.length ? { status: 'ok', candidates } : { status: 'none' };
