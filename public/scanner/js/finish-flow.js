@@ -13,7 +13,7 @@ const PROBLEM = {
   not_an_export: () => 'The download was not the inventory file (a sign-in or network page may have answered). Check your connection, then download it again.',
   download_not_same_origin: () => 'The server refused the download. Reload this page, then download it again.',
 };
-const say = (r, what) => (r.status === 401 ? 'You are signed out. Sign in again, then try again.' : PROBLEM[r.problem?.code]?.(r.problem) ?? `${what} didn't work. ${reason(r)}`);
+const say = (r, what) => (r.problem?.code === 'timeout' ? 'Still saving, try again.' : r.status === 401 ? 'You are signed out. Sign in again, then try again.' : PROBLEM[r.problem?.code]?.(r.problem) ?? `${what} didn't work. ${reason(r)}`);
 
 /** deps: {id, log, onChange, focusCard, save}. state: what the finish row and panels read. */
 export function createFinishFlow({id, log, onChange, focusCard, save = saveBlob}) {

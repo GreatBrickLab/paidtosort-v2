@@ -10,6 +10,43 @@ function fakeFetch(...replies) {
 }
 const noSleep = () => Promise.resolve();
 
+const hangs = () => ({calls: [], f(url, init) { this.calls.push(init); return new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(init.signal.reason ?? new Error('aborted')))); }});
+
+describe('api timeout', () => {
+  it('a request that never answers ends as "Still saving, try again", not as no connection', async () => {
+    const h = hangs();
+    const r = await call('POST', '/batches/bat_1/finish', {fetchImpl: (u, i) => h.f(u, i), timeoutMs: 20});
+    expect(r).toMatchObject({ok: false, status: 0, problem: {code: 'timeout'}});
+    expect(reason(r)).toBe('Still saving, try again.');
+    expect(h.calls[0].signal).toBeInstanceOf(AbortSignal);
+  });
+  it('uses AbortSignal.timeout at 25 s for a normal call and 60 s for a photo upload', async () => {
+    const seen = [];
+    const real = AbortSignal.timeout;
+    AbortSignal.timeout = ms => { seen.push(ms); return new AbortController().signal; };
+    try {
+      const {f} = fakeFetch(reply(200, {}), reply(200, {}));
+      await call('GET', '/me', {fetchImpl: f});
+      await call('POST', '/cards', {fetchImpl: f, form: new FormData()});
+    } finally { AbortSignal.timeout = real; }
+    expect(seen).toEqual([25000, 60000]);
+  });
+  it('without AbortSignal.timeout a timer and AbortController still end the request', async () => {
+    const real = AbortSignal.timeout;
+    AbortSignal.timeout = undefined;
+    try {
+      const h = hangs();
+      const r = await call('GET', '/me', {fetchImpl: (u, i) => h.f(u, i), timeoutMs: 20});
+      expect(r).toMatchObject({ok: false, status: 0, problem: {code: 'timeout'}});
+    } finally { AbortSignal.timeout = real; }
+  });
+  it('a real network failure is still "No connection"', async () => {
+    const {f} = fakeFetch(new TypeError('Failed to fetch'));
+    const r = await call('GET', '/me', {fetchImpl: f});
+    expect(r).toMatchObject({status: 0, problem: {code: 'offline'}});
+  });
+});
+
 describe('api client', () => {
   it('writes carry an Idempotency-Key of 8 to 128 chars; reads do not', async () => {
     const {f, calls} = fakeFetch(reply(201, {id: 'bat_x'}), reply(200, {object: 'me'}));

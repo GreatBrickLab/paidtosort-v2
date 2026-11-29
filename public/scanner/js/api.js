@@ -7,6 +7,17 @@ export const AUTO_RETRY_MAX_S = 5;
 
 export const newKey = () => `web-${crypto.randomUUID()}`;
 
+/** A hung request must end, or Finish stays on "Finishing…" with its buttons off. Photo uploads get longer on a slow phone link. */
+export const CALL_TIMEOUT_MS = 25000;
+export const UPLOAD_TIMEOUT_MS = 60000;
+const TIMED_OUT = () => ({ok: false, status: 0, problem: {code: 'timeout', title: 'Still saving, try again', detail: 'The server did not answer in time.'}, retryAfterS: null});
+/** AbortSignal.timeout where the browser has it (Safari before 16 does not), else an AbortController and a timer. */
+function deadline(ms) {
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') return {signal: AbortSignal.timeout(ms), done() {}};
+  const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
+  return {signal: c.signal, done() { clearTimeout(t); }};
+}
+
 export function retryAfterSeconds(value) {
   if (value === null || value === undefined || value === '') return null;
   const n = Number(value);
@@ -19,21 +30,25 @@ export function retryAfterSeconds(value) {
  * Returns {ok: true, status, data} or {ok: false, status, problem, retryAfterS}. status 0 = no connection.
  * One automatic retry (same key) when the server asks for a short wait (429, 503, 409 write_conflict).
  */
-export async function call(method, path, {body, form, key, fetchImpl = globalThis.fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), tries = 2} = {}) {
+export async function call(method, path, {body, form, key, fetchImpl = globalThis.fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), tries = 2, timeoutMs = form ? UPLOAD_TIMEOUT_MS : CALL_TIMEOUT_MS} = {}) {
   const headers = {accept: 'application/json, application/problem+json'};
   if (WRITES.has(method)) headers['idempotency-key'] = key ?? newKey();
   if (body !== undefined) headers['content-type'] = 'application/json';
   const payload = form ?? (body === undefined ? undefined : JSON.stringify(body));
   for (let attempt = 1; ; attempt++) {
     let res;
+    const limit = deadline(timeoutMs);
     try {
-      res = await fetchImpl(API + path, {method, headers, credentials: 'same-origin', body: payload});
+      res = await fetchImpl(API + path, {method, headers, credentials: 'same-origin', body: payload, signal: limit.signal});
     } catch {
-      return {ok: false, status: 0, problem: {code: 'offline', detail: 'No connection to the server.'}, retryAfterS: null};
+      limit.done();
+      return limit.signal.aborted ? TIMED_OUT() : {ok: false, status: 0, problem: {code: 'offline', detail: 'No connection to the server.'}, retryAfterS: null};
     }
     const retryAfterS = retryAfterSeconds(res.headers.get('retry-after'));
     let data = null;
     try { data = await res.json(); } catch { /* empty or not JSON */ }
+    limit.done();
+    if (limit.signal.aborted && data === null) return TIMED_OUT();
     if (res.ok) return {ok: true, status: res.status, data};
     const waitable = res.status === 429 || res.status === 503 || (res.status === 409 && data?.code === 'write_conflict');
     if (waitable && retryAfterS !== null && retryAfterS <= AUTO_RETRY_MAX_S && attempt < tries) { await sleep(retryAfterS * 1000); continue; }
@@ -44,6 +59,7 @@ export async function call(method, path, {body, form, key, fetchImpl = globalThi
 
 /** Plain words for a failed call, naming the real cause. */
 export function reason(r) {
+  if (r.problem?.code === 'timeout') return 'Still saving, try again.';
   if (r.status === 0) return 'No connection to the server.';
   const what = r.problem?.title || 'Server error';
   return `${what} (${r.status}).`;
