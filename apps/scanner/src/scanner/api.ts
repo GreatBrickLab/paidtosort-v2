@@ -376,7 +376,10 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
    */
   async function nameOnce(c: Ctx, p: Principal, key: string, cropSha256: string, call: () => Promise<RecognizerResult>, figCard?: string): Promise<RecognizerResult> {
     const e = env(c);
-    if (figCard) key = `fig:${figCard}:${(await sha256Hex(new TextEncoder().encode(key) as Uint8Array<ArrayBuffer>)).slice(0, 32)}`;
+    // Stored slot keys have two disjoint namespaces: fig:<card>:<hash> (As-fig, the card guard reads these) and nm:<hash> (everything else).
+    // A client key may contain ':' and be 128 long, so it is never stored as sent: it can't look like a fig row, and the prefix can't overflow the column.
+    const hash = (await sha256Hex(new TextEncoder().encode(key) as Uint8Array<ArrayBuffer>)).slice(0, 32);
+    key = figCard ? `fig:${figCard}:${hash}` : `nm:${hash}`;
     const cached = await e.store.cachedIdentify(p.user_id, key, cropSha256);
     if (cached) return JSON.parse(cached) as RecognizerResult;
     const slot = await rateCap(c, p, key, cropSha256, figCard);

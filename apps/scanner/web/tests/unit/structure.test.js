@@ -129,7 +129,7 @@ describe('LOCKED.md points at real tests', () => {
     const names = [...read(join(WEB, 'LOCKED.md')).matchAll(/`(\w[\w.-]*\.(?:test|spec)\.[jt]s) › ([^`]+)`/g)].map(m => [m[1], m[2]]);
     expect(names.length).toBeGreaterThan(20);
     const files = [...walk(join(WEB, 'tests')), ...walk(join(REPO, 'apps/scanner/tests'))];
-    const missing = names.filter(([file, title]) => { const f = files.find(p => p.endsWith(`/${file}`)); return !f || !read(f).includes(title); });
+    const missing = names.filter(([file, title]) => { const f = files.find(p => p.endsWith(`/${file}`)); return !f || !read(f).replace(/\\(['"])/g, '$1').includes(title); });
     expect(missing).toEqual([]);
   });
 });
