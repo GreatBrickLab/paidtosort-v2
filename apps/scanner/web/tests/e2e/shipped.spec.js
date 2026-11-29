@@ -16,17 +16,19 @@ test('shipped: the scanner page shows Sign in again, with no console errors', as
   expect(errs).toEqual([]);
 });
 
+const SCANNER_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; media-src 'self'; worker-src 'self'; font-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'";
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'";
-test('shipped: _headers gives static pages the standard headers; camera only on /scanner/, which is never indexed', async ({request}) => {
+test('shipped: _headers gives static pages the standard headers and COOP; camera, media and worker only on /scanner/, which is never indexed', async ({request}) => {
   for (const path of ['/', '/scanner/', '/scanner/new', '/scanner/batch', '/scanner/js/main.js']) {
     const h = (await request.get(path)).headers();
-    expect(h['content-security-policy'], path).toBe(CSP);
+    const scanner = path.startsWith('/scanner/');
+    expect(h['content-security-policy'], path).toBe(scanner ? SCANNER_CSP : CSP);
+    expect(h['cross-origin-opener-policy'], path).toBe('same-origin');
     expect(h['x-frame-options'], path).toBe('DENY');
     expect(h['x-content-type-options'], path).toBe('nosniff');
     expect(h['strict-transport-security'], path).toBe('max-age=31536000; includeSubDomains');
     expect(h['referrer-policy'], path).toBe('strict-origin-when-cross-origin');
     expect(h['cross-origin-resource-policy'], path).toBe('same-origin');
-    const scanner = path.startsWith('/scanner/');
     expect(h['permissions-policy'], path).toBe(`camera=(${scanner ? 'self' : ''}), microphone=(), geolocation=()`);
     expect(h['x-robots-tag'], path).toBe(scanner ? 'noindex' : undefined);
   }

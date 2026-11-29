@@ -80,7 +80,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     if (el.dataset.action === 'reload-list') location.reload();
   });
 
-  log = await openBatchLog(id, {onChange: () => log && render()});
+  log = await openBatchLog(id, {user: w.me.user, onChange: () => log && render()});
   addEventListener('online', () => log.setOnline(true));
   addEventListener('offline', () => log.setOnline(false));
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') log.sync(); });
