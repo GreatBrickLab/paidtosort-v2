@@ -16,3 +16,6 @@ Builder: Part Scanner v2. Written Nov 29 2026, on `main` after #27 (`6a034ffd`).
 `web/tests/e2e/finds.spec.js` (L-48): sorter closed, team and admin see the held fig and can open its batch, no money on the list, axe and 44 px taps at 390 and 1280 for the list and for the sorter's closed page.
 
 ## Results
+Unit and spec checks, gitleaks and the bundle are clean. The full browser suite passed (99 tests, 4.5 minutes), including `finds.spec.js` and the finish axe tests. No schema change was needed.
+
+Also in this PR (A&S follow-up on #28): `api.js` `call()` now ends a request that never answers, using `AbortSignal.timeout` at 25 s (60 s for a photo upload on a slow link) and a timer fallback where the browser lacks it. The result reads "Still saving, try again." (status 0, code `timeout`), so Finish clears "Finishing…" and the buttons come back. Unit tests: `api.test.js` (timeout, 25 s and 60 s limits, fallback, real offline unchanged) and `finish-flow.test.js` (a hung finish call).
