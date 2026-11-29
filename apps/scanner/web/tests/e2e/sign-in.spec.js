@@ -44,6 +44,7 @@ test('preview sign-in: the key is a password field, sent once as {key} (never as
   const field = page.getByRole('textbox', {name: 'Test key'});
   await expect(field).toHaveAttribute('type', 'password');
   await expect(field).toHaveAttribute('autocomplete', 'off');
+  await expect(page.locator('form:has(#test-key)')).toHaveAttribute('method', 'post');
   await field.fill(KEY);
   await page.click('[data-action="preview-sign-in"]');
   await page.waitForURL(/\/scanner\/$/);

@@ -25,7 +25,7 @@ export async function main(root = document.querySelector('[data-slot="page"]'), 
           h('a', {class: 'btn btn-gold', href: '/scanner/', 'data-action': 'back-to-batches'}, 'Your batches'),
           h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'sign-out', disabled: ui.busy}, ui.busy ? 'Signing out…' : 'Sign out'))));
     } else {
-      page.push(h('form', {class: 'panel', 'aria-labelledby': 'key-h', novalidate: true},
+      page.push(h('form', {class: 'panel', method: 'post', 'aria-labelledby': 'key-h', novalidate: true},
         h('h2', {id: 'key-h'}, 'Sign in with a test key'),
         h('div', {class: 'field'}, h('label', {class: 'label', for: 'test-key'}, 'Test key'),
           h('input', {id: 'test-key', class: 'input', type: 'password', name: 'key', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false',
