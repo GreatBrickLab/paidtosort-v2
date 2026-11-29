@@ -56,6 +56,25 @@ describe('batch-log', () => {
     expect(syncText(log.status()).text).toMatch(/^All changes synced/);
     expect(srv.events).toHaveLength(1);
   });
+  it('retryNow waits out a sync already running, then the follow-up that sends a change made during it', async () => {
+    const srv = fakeServer(); const log = await open(srv, memOutbox());
+    const pull = srv.api.listEvents; let gate = null; let block = true;
+    srv.api.listEvents = async (...a) => { if (block) { block = false; await new Promise(r => { gate = r; }); } return pull(...a); };
+    const first = log.append('drawer.opened', {code: 'a1'});
+    await tick(); await tick();
+    expect(log.status().pending).toBe(0);
+    const second = log.append('drawer.opened', {code: 'b2'});
+    const waited = log.retryNow();
+    let settled = false; waited.then(() => { settled = true; });
+    await tick();
+    expect(settled).toBe(false);
+    expect(srv.events.map(e => e.payload.code)).toEqual(['A1']);
+    gate();
+    await waited; await first; await second; await tick();
+    expect(settled).toBe(true);
+    expect(log.status().pending).toBe(0);
+    expect(srv.events.map(e => e.payload.code)).toEqual(['A1', 'B2']);
+  });
   it('a change the server took stays on screen until the next pull brings it back (no flicker back to the old drawer)', async () => {
     const srv = fakeServer(); const log = await open(srv, memOutbox());
     const pull = srv.api.listEvents; let gate = null; let views = [];
