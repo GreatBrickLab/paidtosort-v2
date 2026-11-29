@@ -1,30 +1,79 @@
-// The Brickognize adapter with a FAKE fetch. No test ever calls the real service.
+// The Brickognize adapter with a FAKE fetch. No test ever calls the real service (tests/helpers/no-network.ts blocks it).
+import { existsSync, readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { BrickognizeRecognizer, mapBrickognize } from '../src/scanner/adapters/recognizer';
 
-const blob = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/jpeg' });
-const fake = (res: Response | Error) => (async () => { if (res instanceof Error) throw res; return res; }) as unknown as typeof fetch;
-const R = (f: typeof fetch) => new BrickognizeRecognizer('https://example.invalid', 50, f);
+const blob = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])], { type: 'image/jpeg' });
+type Answer = Response | Error;
+function fakes(...answers: Answer[]) {
+  const calls: { url: string; init: RequestInit }[] = []; const waits: number[] = [];
+  const fetchFn = (async (url: string, init: RequestInit) => {
+    calls.push({ url, init }); const a = answers[Math.min(calls.length - 1, answers.length - 1)];
+    if (a instanceof Error) throw a; return a.clone();
+  }) as unknown as typeof fetch;
+  const r = new BrickognizeRecognizer({ base: 'https://example.invalid', timeoutMs: 50, fetchFn, sleep: async (ms) => { waits.push(ms); } });
+  return { r, calls, waits };
+}
+const timeoutErr = () => Object.assign(new Error('t'), { name: 'TimeoutError' });
 
 test('ok answer → top candidates, sorted, figs as M', async () => {
-  const r = await R(fake(Response.json({ items: [{ id: '3023', name: 'Plate 1 x 2', type: 'part', score: 0.5 }, { id: 'cty0001', name: 'Fig', type: 'fig', score: 0.9 }, { id: 'bad id!', score: 0.99 }] }))).identify(blob, { kind: 'part' });
-  expect(r).toEqual({ status: 'ok', candidates: [{ part_no: 'cty0001', name: 'Fig', item_type: 'M', score: 0.9 }, { part_no: '3023', name: 'Plate 1 x 2', item_type: 'P', score: 0.5 }] });
+  const { r } = fakes(Response.json({ items: [{ id: '3023', name: 'Plate 1 x 2', type: 'part', score: 0.5 }, { id: 'cty0001', name: 'Fig', type: 'fig', score: 0.9 }, { id: 'bad id!', score: 0.99 }] }));
+  expect(await r.identify(blob, { kind: 'part' })).toEqual({ status: 'ok', candidates: [{ part_no: 'cty0001', name: 'Fig', item_type: 'M', score: 0.9 }, { part_no: '3023', name: 'Plate 1 x 2', item_type: 'P', score: 0.5 }] });
 });
 test('empty list → none', async () => { expect(mapBrickognize({ items: [] })).toEqual({ status: 'none' }); });
-test('429 → busy with Retry-After', async () => {
-  expect(await R(fake(new Response('', { status: 429, headers: { 'Retry-After': '12' } }))).identify(blob, { kind: 'part' })).toEqual({ status: 'error', kind: 'busy', retry_after_s: 12, upstream_status: 429 });
+test('429 → busy with Retry-After, never retried here; missing Retry-After → 30 s', async () => {
+  const a = fakes(new Response('', { status: 429, headers: { 'Retry-After': '12' } }));
+  expect(await a.r.identify(blob, { kind: 'part' })).toEqual({ status: 'error', kind: 'busy', retry_after_s: 12, upstream_status: 429 });
+  expect(a.calls).toHaveLength(1);
+  const b = fakes(new Response('', { status: 429 }));
+  expect(await b.r.identify(blob, { kind: 'part' })).toMatchObject({ kind: 'busy', retry_after_s: 30 });
 });
-test('5xx → error, 504 → timeout, network timeout → timeout, junk → error', async () => {
-  expect((await R(fake(new Response('', { status: 500 }))).identify(blob, { kind: 'part' }))).toMatchObject({ status: 'error', kind: 'error', upstream_status: 500 });
-  expect((await R(fake(new Response('', { status: 504 }))).identify(blob, { kind: 'part' }))).toMatchObject({ status: 'error', kind: 'timeout' });
-  const t = Object.assign(new Error('t'), { name: 'TimeoutError' });
-  expect((await R(fake(t)).identify(blob, { kind: 'part' }))).toMatchObject({ status: 'error', kind: 'timeout' });
-  expect((await R(fake(new Response('not json', { status: 200 }))).identify(blob, { kind: 'part' }))).toMatchObject({ status: 'error', kind: 'error' });
+test('500 → error, 504 → timeout, our timeout → timeout, junk → error; none of these are retried', async () => {
+  for (const [ans, kind] of [[new Response('', { status: 500 }), 'error'], [new Response('', { status: 504 }), 'timeout'], [timeoutErr(), 'timeout'], [new Response('not json', { status: 200 }), 'error']] as [Answer, string][]) {
+    const f = fakes(ans);
+    expect(await f.r.identify(blob, { kind: 'part' })).toMatchObject({ status: 'error', kind });
+    expect(f.calls).toHaveLength(1);
+  }
+});
+test('a dropped connection or 502/503 is tried once more after a short wait, then gives up with the real reason', async () => {
+  const a = fakes(new TypeError('network'), Response.json({ items: [{ id: '3023', name: 'Plate', type: 'part', score: 0.9 }] }));
+  expect(await a.r.identify(blob, { kind: 'part' })).toMatchObject({ status: 'ok' });
+  expect(a.calls).toHaveLength(2); expect(a.waits).toEqual([500]);
+  const b = fakes(new Response('', { status: 503 }), new Response('', { status: 502 }), Response.json({ items: [] }));
+  expect(await b.r.identify(blob, { kind: 'part' })).toEqual({ status: 'error', kind: 'error', upstream_status: 502 });
+  expect(b.calls).toHaveLength(2);
+  const c = fakes(new Response('', { status: 503 }), timeoutErr());
+  expect(await c.r.identify(blob, { kind: 'part' })).toEqual({ status: 'error', kind: 'timeout' });
+});
+test('every try has its own timeout signal', async () => {
+  const f = fakes(new Response('', { status: 503 }), Response.json({ items: [] }));
+  await f.r.identify(blob, { kind: 'part' });
+  expect(f.calls.map((x) => x.init.signal)).toEqual([expect.any(AbortSignal), expect.any(AbortSignal)]);
+  expect(f.calls[0].init.signal).not.toBe(f.calls[1].init.signal);
 });
 test('figs go to the fig endpoint; the crop is sent as multipart and nothing else', async () => {
-  let url = ''; let body: unknown;
-  const f = (async (u: string, init: RequestInit) => { url = u; body = init.body; return Response.json({ items: [] }); }) as unknown as typeof fetch;
-  await R(f).identify(blob, { kind: 'fig' });
-  expect(url).toBe('https://example.invalid/predict/figs/');
-  expect(body).toBeInstanceOf(FormData); expect([...(body as FormData).keys()]).toEqual(['query_image']);
+  const f = fakes(Response.json({ items: [] }));
+  await f.r.identify(blob, { kind: 'fig' });
+  expect(f.calls[0].url).toBe('https://example.invalid/predict/figs/');
+  const body = f.calls[0].init.body as FormData;
+  expect(body).toBeInstanceOf(FormData); expect([...body.keys()]).toEqual(['query_image']);
+  const sent = body.get('query_image') as File;
+  expect(sent.name).toBe('crop.jpg'); expect(sent.type).toBe('image/jpeg');
+  expect(new Uint8Array(await sent.arrayBuffer())).toEqual(new Uint8Array(await blob.arrayBuffer()));
+});
+test('only a JPEG crop of at most 300 KB is ever sent', async () => {
+  for (const bad of [new Blob([]), new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])]), new Blob([new Uint8Array([0xff, 0xd8, 0xff]), new Uint8Array(300 * 1024)])]) {
+    const f = fakes(Response.json({ items: [] }));
+    expect(await f.r.identify(bad, { kind: 'part' })).toEqual({ status: 'error', kind: 'error' });
+    expect(f.calls).toHaveLength(0);
+  }
+});
+test('the test network guard blocks the real namer', async () => {
+  await expect(fetch('https://api.brickognize.com/predict/parts/', { method: 'POST' })).rejects.toThrow(/blocked outside network call/);
+});
+test('CI and the e2e servers never switch on the real namer', () => {
+  const files = ['../../.github/workflows/ci.yml', 'web/playwright.config.js', 'tests/helpers/local-server.ts', 'wrangler.toml', '../../public/.dev.vars', '.dev.vars'];
+  const settings = (f: string) => readFileSync(f, 'utf8').split('\n').filter((l) => !/^\s*(#|\/\/)/.test(l)).join('\n');
+  for (const f of files) if (existsSync(f)) expect(settings(f), f).not.toMatch(/RECOGNIZER["']?\s*[:=]\s*["']?brickognize/i);
+  expect(readFileSync('tests/helpers/local-server.ts', 'utf8')).not.toMatch(/pickRecognizer|BrickognizeRecognizer/);
 });

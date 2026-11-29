@@ -7,7 +7,7 @@ import { ID_LIMITS, MAX_JSON_BODY_BYTES, cropCountGuard } from './scanner/limits
 import { createPlatformApp, newSectionRouter } from './platform/base';
 import { createScannerRouter, type ScannerDeps } from './scanner/api';
 import { FixtureCatalog } from './scanner/adapters/catalog';
-import { NotConfiguredRecognizer, type Recognizer } from './scanner/adapters/recognizer';
+import { BrickognizeRecognizer, NotConfiguredRecognizer, type Recognizer } from './scanner/adapters/recognizer';
 import { SampleRecognizer } from './scanner/adapters/sample-recognizer';
 import { R } from './scanner/routes';
 import spec from '../contract/openapi.json';
@@ -96,13 +96,14 @@ export function createApp(over: AppOverrides = {}) {
 export { newSectionRouter };
 
 /**
- * RECOGNIZER picks part naming, per request. Everything but one case refuses with 503 `recognizer_not_configured`:
+ * RECOGNIZER picks part naming, per request. Anything else refuses with 503 `recognizer_not_configured`:
+ * - `brickognize`: the free public Brickognize API, server side, crops only (Chris's pick, G-20, Nov 28).
  * - `sample` (the free offline stand-in, names end in "(sample name)") only when AUTH_MODE=preview AND the request host is
  *   a preview deployment host (PREVIEW_HOST_RE, the same rule as A&S's preview sign-in). Anywhere else it is off.
- * - `brickognize` is off too (A&S, Nov 29): no crop may reach an outside service until Chris picks a namer.
  * Exported for tests.
  */
 export function pickRecognizer(env: Pick<Env, 'RECOGNIZER' | 'AUTH_MODE'> | undefined, requestUrl: string): Recognizer {
+  if (env?.RECOGNIZER === 'brickognize') return new BrickognizeRecognizer();
   if (env?.RECOGNIZER === 'sample' && env.AUTH_MODE === 'preview' && isPreviewHost(requestUrl)) return new SampleRecognizer();
   return new NotConfiguredRecognizer();
 }
