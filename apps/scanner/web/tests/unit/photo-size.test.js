@@ -1,5 +1,5 @@
 import {describe, it, expect} from 'vitest';
-import {imageSize, tooBigMessage, MAX_PIXELS} from '../../../../../public/scanner/js/shared/photo-size.js';
+import {imageSize, tooBigMessage, MAX_PIXELS, HEAD_BYTES, HEIF_SCAN, heifSizeFrom, isHeif} from '../../../../../public/scanner/js/shared/photo-size.js';
 
 const be16 = n => [n >> 8, n & 255];
 const segment = (marker, body) => [0xff, marker, ...be16(body.length + 2), ...body];
@@ -45,6 +45,32 @@ describe('photo size from the header', () => {
     expect(imageSize(heic([4032, 3024]))).toEqual({w: 4032, h: 3024});
     expect(imageSize(heic())).toBeNull();
     expect(imageSize(heic([4032, 3024]).slice(0, 40))).toBeNull();
+  });
+  it('finds a HEIC size past the first 256 KB by walking box headers to meta, reading only box headers and the meta box', async () => {
+    const ftyp = box('ftyp', ascii('heic'), [0, 0, 0, 0], ascii('mif1heic'));
+    const meta = full('meta', full('hdlr', Array(20).fill(0)), box('iprp', box('ipco', ispe(512, 512), ispe(12000, 9000))));
+    const big = HEAD_BYTES + 4096; const mdat = [...be32(8 + big), ...ascii('mdat')];
+    const file = new Uint8Array(ftyp.length + mdat.length + big + meta.length);
+    file.set(ftyp); file.set(mdat, ftyp.length); file.set(meta, ftyp.length + mdat.length + big);
+    expect(isHeif(file.slice(0, HEAD_BYTES))).toBe(true);
+    expect(imageSize(file.slice(0, HEAD_BYTES))).toBeNull();
+    let bytesRead = 0;
+    const read = async (a, b) => { bytesRead += b - a; return file.slice(a, b); };
+    expect(await heifSizeFrom(read, file.length)).toEqual({w: 12000, h: 9000});
+    expect(bytesRead).toBeLessThanOrEqual(16 * 3 + meta.length);
+  });
+  it('gives up (null) on a HEIC with no readable size: no meta, too many boxes, a meta box over the cap, or a box past the end', async () => {
+    const reader = f => async (a, b) => f.slice(a, b);
+    const ftyp = box('ftyp', ascii('heic'), [0, 0, 0, 0], ascii('mif1heic'));
+    const noMeta = Uint8Array.from([...ftyp, ...box('mdat', Array(64).fill(9))]);
+    expect(await heifSizeFrom(reader(noMeta), noMeta.length)).toBeNull();
+    const many = Uint8Array.from([...ftyp, ...Array.from({length: HEIF_SCAN.maxBoxes}, () => box('free')).flat(), ...full('meta', box('iprp', box('ipco', ispe(10, 10))))]);
+    expect(await heifSizeFrom(reader(many), many.length)).toBeNull();
+    const huge = Uint8Array.from([...ftyp, ...be32(HEIF_SCAN.maxMeta + 9), ...ascii('meta')]);
+    expect(await heifSizeFrom(reader(huge), HEIF_SCAN.maxMeta * 2)).toBeNull();
+    const cut = Uint8Array.from([...ftyp, ...be32(4096), ...ascii('mdat')]);
+    expect(await heifSizeFrom(reader(cut), cut.length)).toBeNull();
+    expect(await heifSizeFrom(reader(heic()), heic().length)).toBeNull();
   });
   it("says null when the header doesn't say (other formats, broken or cut-short JPEGs)", () => {
     expect(imageSize(new TextEncoder().encode('RIFF....WEBPVP8 '))).toBeNull();

@@ -21,11 +21,14 @@ export interface Recognizer { identify(crop: Blob, opts: { kind: 'part' | 'fig' 
 const clamp01 = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : null);
 const PART_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/;
 
-// Control characters, and the characters that reorder or hide text (bidi marks and overrides, zero-width marks, line and
-// paragraph separators, the byte order mark): an upstream name can't use them to spoof or break a card.
-const UNSAFE_CHARS = /[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g;
-/** An upstream part name made safe to store and show: no control or bidi characters, one space between words, at most 200 characters. */
-export const cleanName = (v: unknown) => [...String(v ?? '').replace(UNSAFE_CHARS, ' ').replace(/\s+/g, ' ').trim()].slice(0, 200).join('');
+// Control characters, and the characters that reorder, hide or fake text: bidi marks and overrides, zero-width marks and
+// joiners, line and paragraph separators, the byte order mark, the soft hyphen, Hangul fillers, the Mongolian vowel
+// separator, interlinear annotation and object replacement marks, variation selectors and Unicode tag characters. An
+// upstream name can't use them to spoof or break a card. Lone surrogates become U+FFFD first (toWellFormed).
+const UNSAFE_CHARS = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u115f\u1160\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff9-\ufffc\u{e0000}-\u{e007f}\u{e0100}-\u{e01ef}]/gu;
+const wellFormed = (s: string) => (s as string & { toWellFormed(): string }).toWellFormed();
+/** An upstream part name made safe to store and show: well-formed, none of the characters above, one space between words, at most 200 characters. */
+export const cleanName = (v: unknown) => [...wellFormed(String(v ?? '')).replace(UNSAFE_CHARS, ' ').replace(/\s+/g, ' ').trim()].slice(0, 200).join('');
 
 /** Maps a Brickognize-style JSON answer ({items:[{id,name,type,score}]}) to our shape. Exported for tests. */
 export function mapBrickognize(json: unknown): RecognizerResult {

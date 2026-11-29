@@ -43,6 +43,28 @@ function heifSize(b) {
   return best;
 }
 
+/** Limits on the HEIC/AVIF walk past HEAD_BYTES: box headers read (16 bytes each), and the largest 'meta' box read whole. */
+export const HEIF_SCAN = Object.freeze({maxBoxes: 64, maxMeta: 1048576});
+export const isHeif = b => b.length >= 12 && tag(b, 4) === 'ftyp';
+/**
+ * The size of a HEIC/AVIF whose 'meta' box is not in the first HEAD_BYTES: walks the top-level box headers (skipping 'mdat'
+ * without reading it) to 'meta' and reads only that box. read(start, end) → Promise<Uint8Array>. null past the limits.
+ */
+export async function heifSizeFrom(read, total) {
+  for (let i = 0, n = 0; i + 8 <= total && n < HEIF_SCAN.maxBoxes; n++) {
+    const b = await read(i, Math.min(total, i + 16));
+    let size = be32(b, 0); let head = 8;
+    if (size === 1) { if (b.length < 16 || be32(b, 8) !== 0) return null; size = be32(b, 12); head = 16; }
+    if (size === 0) size = total - i;
+    if (size < head || i + size > total) return null;
+    if (tag(b, 4) === 'meta') return size > HEIF_SCAN.maxMeta ? null : heifSize(await read(i, i + size));
+    i += size;
+  }
+  return null;
+}
+/** HEIC/AVIF whose size can't be read is refused before decoding: decoding it could need more memory than the phone has. */
+export const UNKNOWN_SIZE = "This photo's size can't be read before opening it, so it wasn't opened. Use a JPEG, or take it with the camera here.";
+
 /** {w, h} from a JPEG, PNG, WebP or HEIC/AVIF header, or null when the header doesn't say (other formats, or past HEAD_BYTES). */
 export function imageSize(b) {
   const u16 = i => (b[i] << 8) | b[i + 1];
