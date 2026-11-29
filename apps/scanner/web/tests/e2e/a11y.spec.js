@@ -142,6 +142,39 @@ async function cardStates(page, request, size, theme) {
   expect(errs, 'console or page errors').toEqual([]);
 }
 
+async function finishStates(page, request, size, theme) {
+  await reset(request);
+  const errs = trackErrors(page);
+  await page.setViewportSize(SIZES[size]);
+  const tag = s => `${size} ${theme} ${s}`;
+  await signIn(page, 'sorterA'); await setTheme(page, theme);
+  const id = await startBatch(page, 'U', {stay: true}); await scanLabel(page, 'a1');
+  await expect(page.locator('.live-edge [data-slot="sync"]')).toHaveText(/^All changes synced/);
+  await request.post('/__test/recognizer', {data: {next: ['sure', 'low']}});
+  await upload(page, TWO_PARTS); await page.click('[data-action="looks-good"]');
+  await expect(page.locator('[data-action="next-hand"]')).toBeVisible(); await audit(page, tag('cards left, next card'));
+  for (let i = 0; i < 2; i++) {
+    const next = page.locator('.card-next'); await expect(next).toHaveCount(1);
+    await next.locator(await next.locator('[data-action="approve"]').count() ? '[data-action="approve"]' : '[data-action="drop"]').click();
+    await expect(page.locator('.card-thin')).toHaveCount(i + 1);
+  }
+  await expect(page.locator('[data-action="finish"]')).toBeVisible(); await audit(page, tag('all decided, finish'));
+  await page.click('[data-action="finish"]');
+  await expect(page.locator('#finished-h')).toHaveText('Batch finished'); await audit(page, tag('finished, sorter'));
+  await signIn(page, 'admin'); await page.goto(`/scanner/batch?id=${id}`); await page.waitForSelector('body[data-ready="true"]');
+  await expect(page.locator('[data-slot="team-value"]')).toBeVisible(); await audit(page, tag('finished, admin'));
+  const dl = page.waitForEvent('download'); await page.click('[data-action="export-bsx"]'); await dl;
+  await expect(page.locator('[data-slot="processed-ask"]')).toBeVisible(); await audit(page, tag('exported, processed ask'));
+  await page.click('[data-action="mark-processed"]');
+  await expect(page.locator('#finished-h')).toHaveText('Processed'); await audit(page, tag('processed'));
+  expect(errs, 'console or page errors').toEqual([]);
+}
+
+test('axe 390 light: finish, export and Processed states', async ({page, request}) => { await finishStates(page, request, 390, 'light'); });
+test('axe 390 dark: finish, export and Processed states', async ({page, request}) => { await finishStates(page, request, 390, 'dark'); });
+test('axe 1280 light: finish, export and Processed states', async ({page, request}) => { await finishStates(page, request, 1280, 'light'); });
+test('axe 1280 dark: finish, export and Processed states', async ({page, request}) => { await finishStates(page, request, 1280, 'dark'); });
+
 test('axe 390 light: card states', async ({page, request}) => { await cardStates(page, request, 390, 'light'); });
 test('axe 390 dark: card states', async ({page, request}) => { await cardStates(page, request, 390, 'dark'); });
 test('axe 1280 light: card states', async ({page, request}) => { await cardStates(page, request, 1280, 'light'); });

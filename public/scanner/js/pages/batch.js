@@ -14,6 +14,8 @@ import {nextText, syncLine, refusedRows, drawerForm} from '../ui/live-edge.js';
 import {createDock} from '../ui/capture-dock.js';
 import {syncText} from '../batch-log.js';
 import {applyTheme, loadPrefs} from '../prefs.js';
+import {createFinishFlow} from '../finish-flow.js';
+import {finishRow, finishedPanel} from '../ui/finish.js';
 
 const STATUS = {open: 'Open', finished: 'Finished', processed: 'Processed'};
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -32,12 +34,12 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
   const owner = b.data.owner;
   const mine = owner.id === w.me.user.id;
 
-  const slots = {head: h('div', {class: 'stack-sm'}), list: h('section', {'aria-labelledby': 'drawers-h'}), next: h('div'), sync: h('div'), refused: h('div')};
+  const slots = {head: h('div', {class: 'stack-sm'}), finished: h('div'), finish: h('div'), list: h('section', {'aria-labelledby': 'drawers-h'}), next: h('div'), sync: h('div'), refused: h('div')};
   const status = h('p', {class: 'status-line', role: 'status', 'data-slot': 'status'});
   const form = drawerForm();
   const dockSlot = h('div');
-  const edge = h('section', {class: 'panel live-edge', 'aria-labelledby': 'next-h'}, h('h2', {id: 'next-h'}, 'Next'), slots.next, form, status, dockSlot, slots.refused, slots.sync);
-  put(clear(root), slots.head, slots.list, edge);
+  const edge = h('section', {class: 'panel live-edge', 'aria-labelledby': 'next-h'}, h('h2', {id: 'next-h'}, 'Next'), slots.next, slots.finish, form, status, dockSlot, slots.refused, slots.sync);
+  put(clear(root), slots.head, slots.finished, slots.list, edge);
   const input = form.querySelector('#drawer-code'); const err = form.querySelector('#drawer-err');
   const top = document.querySelector('[data-slot="sync-top"]');
   const seen = new Map();
@@ -53,6 +55,11 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
   function focusCard(id) { requestAnimationFrame(() => { const el = document.getElementById(`card-h-${id}`); el?.scrollIntoView({block: 'nearest'}); el?.focus({preventScroll: true}); }); }
 
   let log = null; let dock = null; let store = null; let queue = null; let openId = null; let cards = []; let nextId = null;
+  const scopes = w.me.key?.scopes ?? [];
+  const who = {mine, canExport: scopes.includes('exports:create'), canProcess: scopes.includes('batches:process')};
+  const showCard = cid => { if (!cid) return; openId = cid; render(); focusCard(cid); };
+  const flow = createFinishFlow({id, log: {retryNow: () => log.retryNow(), status: () => log.status()}, onChange: () => ready() && render(), focusCard: showCard});
+  flow.state.info = b.data; flow.state.seen = b.data.status;
   function render() {
     const st = log.state(); const s = log.status();
     if (s.gone) { log.close(); return stop(gatePanel('missing')); }
@@ -73,6 +80,18 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
       () => [h('h2', {id: 'drawers-h'}, 'Drawers'), timeline(st, dock.cropsFor, {cards, jobs, nextId, ro: Boolean(ro)})]);
     if (changed) refocus(keep);
     swap('next', `${ro}|${st.current_drawer}`, slots.next, () => h('p', {'data-slot': 'next'}, nextText(st, ro)));
+    flow.sawStatus(st.status);
+    const fs = flow.state;
+    swap('finish', JSON.stringify([ro, cards.map(c => [c.state, isDecided(c)]), jobs.map(j => [j.state, j.cardId]), fs.busy, fs.message, fs.tone]), slots.finish,
+      () => finishRow({cards, jobs, ro: Boolean(ro), state: fs}));
+    const inPanel = slots.finished.contains(document.activeElement) ? document.activeElement : null;
+    const was = inPanel && (inPanel.id ? `#${inPanel.id}` : inPanel.dataset.action ? `[data-action="${inPanel.dataset.action}"]` : null);
+    const shown = swap('finished', JSON.stringify([st.status, fs.busy, fs.message, fs.summary, fs.info, fs.files, fs.notNow]), slots.finished,
+      () => (st.status === 'open' ? null : finishedPanel({status: st.status, state: fs, who})));
+    if (shown && st.status !== 'open' && (fs.focusDone || was)) {
+      fs.focusDone = false;
+      (was && slots.finished.querySelector(`${was}:not([disabled])`) || slots.finished.querySelector('#finished-h'))?.focus();
+    }
     form.hidden = !!ro;
     dockSlot.hidden = !!ro;
     if (!ro) dock.render(); else dock.stop();
@@ -103,6 +122,14 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     if (el.dataset.action === 'retry-sync') log.retryNow();
     if (el.dataset.action === 'dismiss-rejected') { log.dismissRejected(); input.focus(); }
     if (el.dataset.action === 'reload-list') location.reload();
+    if (el.dataset.action === 'next-card') showCard(cards.find(c => !isDecided(c))?.id);
+    if (el.dataset.action === 'next-hand') showCard(cards.find(c => !isDecided(c) && c.state === 'check_by_hand')?.id);
+    if (el.dataset.action === 'finish') flow.finish();
+    if (el.dataset.action === 'reopen-batch') flow.reopen().then(() => { if (log.state().status === 'open') input.focus(); });
+    if (el.dataset.action === 'export-bsx') flow.exportAs('bsx');
+    if (el.dataset.action === 'export-csv') flow.exportAs('csv');
+    if (el.dataset.action === 'mark-processed') flow.process();
+    if (el.dataset.action === 'processed-not-now') flow.notNow();
     const card = cards.find(c => c.id === el.dataset.card);
     if (el.dataset.action === 'retry-identify') queue.retry(el.dataset.card ?? el.dataset.job);
     if (card) cardAction(el.dataset.action, card, el);

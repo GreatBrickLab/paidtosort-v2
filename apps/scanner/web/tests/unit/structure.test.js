@@ -15,11 +15,19 @@ const SITE_JS = walk(join(SITE, 'js')).filter(p => /\.m?js$/.test(p));
 const CSS_FILES = walk(join(SITE, 'css')).filter(p => p.endsWith('.css'));
 const CSS = CSS_FILES.filter(p => !p.endsWith('tokens.css')).map(read).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
 const base = f => f.split('/').pop();
+const TEAM_VALUE = 'ui/team-value.js';
 
 describe('no prices in the scanner UI', () => {
   it('no money, price or value copy in scanner code or pages', () => {
     const pages = walk(SITE).filter(p => p.endsWith('.html'));
-    for (const f of [...SITE_JS, ...pages]) expect(stripComments(read(f)), rel(f)).not.toMatch(/\$\$\{|['"`]\$\d|toFixed\(2\)|\bprices?\b|Est\. value|estimated_value|\bcurrency\b|\bUSD\b/i);
+    for (const f of [...SITE_JS, ...pages].filter(f => !f.endsWith(TEAM_VALUE))) expect(stripComments(read(f)), rel(f)).not.toMatch(/\$\$\{|['"`]\$\d|toFixed\(2\)|\bprices?\b|Est\. value|estimated_value|\bcurrency\b|\bUSD\b/i);
+  });
+  it('the one team-value file shows only what the server sent: no value of its own, nothing without the field', () => {
+    const src = stripComments(read(join(SITE, 'js', TEAM_VALUE)));
+    expect(src).not.toMatch(/['"`]\$\d|\bUSD\b|toFixed|\bprices?\b/i);
+    expect(src).toMatch(/if \(!Number\.isInteger\(cents\) \|\| typeof from\.currency !== 'string'\) return null;/);
+    const users = SITE_JS.filter(f => !f.endsWith(TEAM_VALUE) && /team-value\.js/.test(read(f))).map(rel);
+    expect(users).toEqual(['public/scanner/js/ui/finish.js']);
   });
 });
 

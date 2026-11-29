@@ -321,6 +321,26 @@ describe('Cards', () => {
     const out = await h.call('sorterA', 'POST', `/scanner/cards/${fig.json.id}/part-out`, { body: {} });
     expect(JSON.stringify(out.json)).not.toMatch(/value_cents|currency|"USD"|suggestion/);
   });
+  test('LOCK finish-screen value: the finish summary and the finished batch carry the value for team and admin only; a sorter never gets it', async () => {
+    const finished = async (who: 'sorterA' | 'team' | 'admin') => {
+      const { batch } = await batchWithDrawer(h, who);
+      const c = await addCard(h, batch.id, 'part=15573', {}, who);
+      await h.call(who, 'POST', `/scanner/cards/${c.json.id}/decision`, { body: { state: 'approved' } });
+      const fin = conforms(await h.call(who, 'POST', `/scanner/batches/${batch.id}/finish`), 'POST', '/scanner/batches/{batch_id}/finish');
+      expect(fin.status, fin.text).toBe(200);
+      return { id: batch.id, fin: fin.json };
+    };
+    const sam = await finished('sorterA');
+    expect(sam.fin).toMatchObject({ object: 'finish_summary', parts: 1, lots: 1 });
+    const after = conforms(await h.call('sorterA', 'GET', `/scanner/batches/${sam.id}`), 'GET', '/scanner/batches/{batch_id}').json;
+    expect(after.status).toBe('finished');
+    for (const body of [sam.fin, after]) expect(JSON.stringify(body)).not.toMatch(/estimated_value_cents|value_cents|currency|"USD"/);
+    for (const who of ['team', 'admin'] as const) {
+      const mine = await finished(who);
+      expect(mine.fin, who).toMatchObject({ estimated_value_cents: 120, currency: 'USD' });
+      expect((await h.call(who, 'GET', `/scanner/batches/${sam.id}`)).json, who).toMatchObject({ status: 'finished', estimated_value_cents: 120, currency: 'USD' });
+    }
+  });
   test('LOCK hold-and-part-out-only-for-minifigs', async () => {
     const { batch } = await batchWithDrawer(h);
     const c = await addCard(h, batch.id);
