@@ -1,6 +1,6 @@
 // The API client: the one place that calls fetch.
 import {describe, it, expect} from 'vitest';
-import {call, createBatch, downloadFile, listFinds, reason, retryAfterSeconds, AUTO_RETRY_MAX_S} from '../../../../../public/scanner/js/api.js';
+import {call, createBatch, downloadFile, listFinds, reason, retryAfterSeconds, AUTO_RETRY_MAX_S, stickyAction, SLOW_CONNECTION} from '../../../../../public/scanner/js/api.js';
 
 const reply = (status, body, headers = {}) => new Response(body === undefined ? null : JSON.stringify(body), {status, headers: {'content-type': status < 400 ? 'application/json' : 'application/problem+json', ...headers}});
 function fakeFetch(...replies) {
@@ -13,11 +13,12 @@ const noSleep = () => Promise.resolve();
 const hangs = () => ({calls: [], f(url, init) { this.calls.push(init); return new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(init.signal.reason ?? new Error('aborted')))); }});
 
 describe('api timeout', () => {
-  it('a request that never answers ends as "Still saving, try again", not as no connection', async () => {
+  it('a request that never answers ends as a slow connection, not as no connection', async () => {
     const h = hangs();
     const r = await call('POST', '/batches/bat_1/finish', {fetchImpl: (u, i) => h.f(u, i), timeoutMs: 20});
     expect(r).toMatchObject({ok: false, status: 0, problem: {code: 'timeout'}});
-    expect(reason(r)).toBe('Still saving, try again.');
+    expect(reason(r)).toBe(SLOW_CONNECTION);
+    expect(reason(r)).not.toMatch(/offline|no connection/i);
     expect(h.calls[0].signal).toBeInstanceOf(AbortSignal);
   });
   it('uses AbortSignal.timeout at 25 s for a normal call and 60 s for a photo upload', async () => {

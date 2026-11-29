@@ -1,6 +1,6 @@
 // Finish, reopen, export and Processed for one batch (slice 5). The server decides every rule (finish needs every card decided
 // and at least one card; only admins export; Processed needs a finished batch); this keeps what the screen shows about them.
-import {finishBatch, reopenBatch, markProcessed, createExport, downloadFile, getBatch, reason} from './api.js';
+import {finishBatch, reopenBatch, markProcessed, createExport, downloadFile, getBatch, reason, stickyAction} from './api.js';
 import {saveBlob} from './save-file.js';
 
 const FORMAT_NAME = {bsx: 'inventory file', csv: 'spreadsheet'};
@@ -8,16 +8,18 @@ const PROBLEM = {
   no_cards: () => 'Add at least one card before finishing.',
   cards_undecided: p => `${p.count} ${p.count === 1 ? 'card still needs' : 'cards still need'} Approve, Drop, Set aside or Unknown.`,
   open_batch_exists: () => 'You already have another open batch. Finish it first, then reopen this one.',
+  batch_finished: () => 'This batch is already finished.',
   batch_processed: () => 'This batch is Processed, so it can\'t be changed any more.',
   not_finished: () => 'This batch is not finished yet.',
   not_an_export: () => 'The download was not the inventory file (a sign-in or network page may have answered). Check your connection, then download it again.',
   download_not_same_origin: () => 'The server refused the download. Reload this page, then download it again.',
 };
-const say = (r, what) => (r.problem?.code === 'timeout' ? 'Still saving, try again.' : r.status === 401 ? 'You are signed out. Sign in again, then try again.' : PROBLEM[r.problem?.code]?.(r.problem) ?? `${what} didn't work. ${reason(r)}`);
+const say = (r, what) => (r.problem?.code === 'timeout' ? reason(r) : r.status === 401 ? 'You are signed out. Sign in again, then try again.' : PROBLEM[r.problem?.code]?.(r.problem) ?? `${what} didn't work. ${reason(r)}`);
 
 /** deps: {id, log, onChange, focusCard, save}. state: what the finish row and panels read. */
 export function createFinishFlow({id, log, onChange, focusCard, save = saveBlob}) {
   const state = {busy: null, message: null, tone: 'info', summary: null, info: null, files: [], seen: null};
+  const finishing = stickyAction();
   const set = (message, tone = 'info') => { state.message = message; state.tone = tone; };
   const done = () => { state.busy = null; onChange(); };
 
@@ -37,7 +39,8 @@ export function createFinishFlow({id, log, onChange, focusCard, save = saveBlob}
     state.busy = 'finish'; set('Finishing…'); onChange();
     await log.retryNow();
     if (log.status().pending) { set(`Still saving ${log.status().pending} changes. Try again in a moment.`, 'bad'); return done(); }
-    const r = await finishBatch(id);
+    const r = await finishing.run(key => finishBatch(id, {key}));
+    if (r.already) { set(null); state.focusDone = true; await log.retryNow(); await refresh(); return done(); }
     if (!r.ok) {
       set(say(r, 'Finishing'), 'bad');
       done();
