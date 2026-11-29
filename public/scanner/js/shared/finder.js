@@ -1,45 +1,88 @@
 // Part finding and photo checks on plain pixel data ({data, width, height}), so the same code runs in the finder worker and
 // in unit tests, never on the page's main thread. Boxes are in the pixels of the image they were found in.
-// Same method as Chris's standalone box finder (Nov 29): fit a smooth surface to the photo's colors, refitting without the
-// pixels that don't fit, so only the mat is left (real mats are lit unevenly); a pixel is "part" when its color is more than
-// the sensitivity away from that surface; connected part pixels make one box; specks and blobs touching the photo edge are
-// dropped. One addition: a coarse grid of local corrections on top of the surface, for vignetting it can't follow.
+// The box finder is Chris's lego-part-boxes.js (Nov 29), ported: tuned on his real mat photo, where it finds all 4 parts.
+//   1. Background: a quadratic surface in x and y per color channel, fitted to every 4th pixel, then refitted 4 times
+//      without the samples far from it (the parts), so what survives is the mat, even when the light is uneven.
+//   2. Mask: a pixel is "part" when its RGB distance from the background there is over `sensitivity`.
+//   3. Group: 4-connected flood fill; each blob's bounding rectangle is a box. Specks and blobs touching the photo edge
+//      (a part cut off by the frame, or the table past the mat) are dropped. Clear parts are found by their edges and studs.
+//   4. Flag: a blob far bigger than the median blob is `touching` (probably two parts pushed together).
 
-/** 1 = part pixel. Exported for tests and tuning. */
-export function partMask(img, {threshold = 30} = {}) {
-  const {data, width: w, height: h} = img;
-  const ch = [0, 1, 2].map(c => blur3(Float32Array.from({length: w * h}, (_, i) => data[i * 4 + c]), w, h));
-  const bg = background(ch, w, h);
-  const mask = new Uint8Array(w * h);
-  // A pixel must differ on its own and with its neighbours averaged in, so mat grain and lone specks drop out.
-  for (let i = 0; i < w * h; i++) {
-    const own = Math.abs(data[i * 4] - bg[0][i]) + Math.abs(data[i * 4 + 1] - bg[1][i]) + Math.abs(data[i * 4 + 2] - bg[2][i]);
-    const soft = Math.abs(ch[0][i] - bg[0][i]) + Math.abs(ch[1][i] - bg[1][i]) + Math.abs(ch[2][i] - bg[2][i]);
-    mask[i] = own > threshold && soft > threshold / 2 ? 1 : 0;
-  }
-  return mask;
-}
+export const FINDER = Object.freeze({longSide: 500, sensitivity: 30, minAreaFraction: 0.0004, minAreaPixels: 30, ignoreEdge: true, touchingFactor: 3.2});
 
-/** Boxes around connected part pixels, specks and blobs touching the photo edge dropped, overlapping boxes merged. */
-export function findBoxes(img, {minAreaFrac = 0.002, ...maskOpts} = {}) {
-  const {width: w, height: h} = img;
-  const mask = partMask(img, maskOpts);
-  const seen = new Uint8Array(w * h); const boxes = []; const stack = [];
-  for (let start = 0; start < w * h; start++) {
-    if (!mask[start] || seen[start]) continue;
-    let x0 = w, y0 = h, x1 = 0, y1 = 0, area = 0;
-    stack.push(start); seen[start] = 1;
-    while (stack.length) {
-      const i = stack.pop(); const x = i % w, y = (i / w) | 0; area++;
-      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-      if (x > 0) visit(i - 1); if (x < w - 1) visit(i + 1); if (y > 0) visit(i - w); if (y < h - 1) visit(i + w);
+const feats = (u, v) => [1, u, v, u * u, u * v, v * v];
+const dot = (c, f) => { let s = 0; for (let k = 0; k < 6; k++) s += c[k] * f[k]; return s; };
+
+/** Coefficients per channel of f(u, v) = a + b·u + c·v + d·u² + e·u·v + f·v², with u = x/w − 0.5 and v = y/h − 0.5. */
+export function fitBackground(data, w, h) {
+  const step = 4; const samples = [];
+  for (let y = 0; y < h; y += step) for (let x = 0; x < w; x += step) samples.push([x / w - 0.5, y / h - 0.5, (y * w + x) * 4]);
+  let coef = [[], [], []]; let keep = samples;
+  for (let pass = 0; pass < 4; pass++) {
+    for (let ch = 0; ch < 3; ch++) {
+      const A = Array.from({length: 6}, () => new Float64Array(7));
+      for (const [u, v, j] of keep) {
+        const f = feats(u, v); const val = data[j + ch];
+        for (let r = 0; r < 6; r++) { for (let c = 0; c < 6; c++) A[r][c] += f[r] * f[c]; A[r][6] += f[r] * val; }
+      }
+      for (let c = 0; c < 6; c++) {
+        let p = c; for (let r = c + 1; r < 6; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+        [A[c], A[p]] = [A[p], A[c]];
+        const pv = A[c][c] || 1e-9;
+        for (let r = 0; r < 6; r++) if (r !== c) { const k = A[r][c] / pv; for (let q = c; q < 7; q++) A[r][q] -= k * A[c][q]; }
+      }
+      coef[ch] = A.map((row, r) => row[6] / (row[r] || 1e-9));
     }
-    const edge = x0 === 0 || y0 === 0 || x1 === w - 1 || y1 === h - 1;
-    if (area >= minAreaFrac * w * h && !edge) boxes.push({x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1});
+    // Keep samples within 3x the median residual (at least 12), judged again from all samples on every pass.
+    const res = samples.map(([u, v, j]) => { const f = feats(u, v); return Math.hypot(data[j] - dot(coef[0], f), data[j + 1] - dot(coef[1], f), data[j + 2] - dot(coef[2], f)); });
+    const sorted = res.slice().sort((a, b) => a - b);
+    const cut = Math.max(12, sorted[Math.floor(sorted.length * 0.5)] * 3);
+    keep = samples.filter((_, i) => res[i] <= cut);
   }
-  function visit(j) { if (mask[j] && !seen[j]) { seen[j] = 1; stack.push(j); } }
-  return readingOrder(mergeOverlaps(boxes));
+  return coef;
 }
+
+/** {parts: [{x, y, w, h, area, touching}] top to bottom, background: [r, g, b] at the centre, ignoredAtEdge, medianArea}. */
+export function detectParts(img, options = {}) {
+  const o = {...FINDER, ...options}; const {data, width: w, height: h} = img;
+  const coef = fitBackground(data, w, h);
+  const thr2 = o.sensitivity * o.sensitivity; const mask = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const v = y / h - 0.5;
+    for (let x = 0; x < w; x++) {
+      const f = feats(x / w - 0.5, v); const i = y * w + x; const j = i * 4;
+      const dr = data[j] - dot(coef[0], f), dg = data[j + 1] - dot(coef[1], f), db = data[j + 2] - dot(coef[2], f);
+      mask[i] = dr * dr + dg * dg + db * db > thr2 ? 1 : 0;
+    }
+  }
+  const labels = new Int32Array(w * h); const blobs = []; const stack = [];
+  const minArea = Math.max(o.minAreaPixels, Math.round(w * h * o.minAreaFraction));
+  for (let s = 0; s < w * h; s++) {
+    if (!mask[s] || labels[s]) continue;
+    const id = blobs.length + 1; let minx = w, miny = h, maxx = 0, maxy = 0, area = 0;
+    stack.push(s); labels[s] = id;
+    while (stack.length) {
+      const p = stack.pop(); area++;
+      const x = p % w, y = (p / w) | 0;
+      if (x < minx) minx = x; if (x > maxx) maxx = x; if (y < miny) miny = y; if (y > maxy) maxy = y;
+      if (x > 0 && mask[p - 1] && !labels[p - 1]) { labels[p - 1] = id; stack.push(p - 1); }
+      if (x < w - 1 && mask[p + 1] && !labels[p + 1]) { labels[p + 1] = id; stack.push(p + 1); }
+      if (y > 0 && mask[p - w] && !labels[p - w]) { labels[p - w] = id; stack.push(p - w); }
+      if (y < h - 1 && mask[p + w] && !labels[p + w]) { labels[p + w] = id; stack.push(p + w); }
+    }
+    blobs.push({x: minx, y: miny, w: maxx - minx + 1, h: maxy - miny + 1, area});
+  }
+  const big = blobs.filter(b => b.area >= minArea);
+  const touchesEdge = b => b.x === 0 || b.y === 0 || b.x + b.w >= w || b.y + b.h >= h;
+  const kept = mergeOverlaps(o.ignoreEdge ? big.filter(b => !touchesEdge(b)) : big).sort((a, b) => (a.y - b.y) || (a.x - b.x));
+  const areas = kept.map(b => b.area).sort((a, b) => a - b); const median = areas[areas.length >> 1] || 1;
+  const parts = kept.map(b => ({...b, touching: b.area > median * o.touchingFactor}));
+  const centre = feats(0, 0);
+  return {parts, background: coef.map(c => Math.round(dot(c, centre))), ignoredAtEdge: big.length - kept.length, medianArea: median};
+}
+
+/** The boxes for the photo check, in reading order: {x, y, w, h, area, touching}. */
+export const findBoxes = (img, options) => readingOrder(detectParts(img, options).parts);
 
 /** Rows top to bottom (a box joins a row it overlaps by at least half the shorter height), then left to right in each row. */
 export function readingOrder(boxes) {
@@ -51,12 +94,8 @@ export function readingOrder(boxes) {
   return rows.flatMap(r => r.boxes.sort((a, c) => a.x - c.x));
 }
 
-/** Numbers (1-based) of boxes far bigger than the others: likely two parts touching. Chris, Nov 24 10:12 AM: no split, retake. */
-export function twoPartsHint(boxes) {
-  if (boxes.length < 2) return [];
-  const areas = boxes.map(b => b.w * b.h); const mid = median(areas);
-  return areas.map((a, i) => (a > 2.5 * mid ? i + 1 : 0)).filter(Boolean);
-}
+/** Numbers (1-based) of boxes the finder flagged `touching`: likely two parts. Chris, Nov 24 10:12 AM: no split, retake. */
+export const twoPartsHint = boxes => boxes.map((b, i) => (b.touching ? i + 1 : 0)).filter(Boolean);
 
 /** Adds `pad` of the box size on every side, kept inside the image. */
 export function padBox(b, pad, w, h) {
@@ -168,17 +207,19 @@ function blur3(L, w, h) {
   }
   return out;
 }
-
-const median = a => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1] ?? 0; };
-const overlaps = (a, b) => a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h;
+const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+/**
+ * Our one addition to Chris's method: blobs whose boxes overlap are one part. A clear part's glints inside its own frame
+ * come out as separate small blobs on some decodes of his sample photo (8 boxes instead of 4 in Chromium).
+ */
 function mergeOverlaps(list) {
-  const out = [...list];
+  const out = list.map(b => ({...b}));
   for (let changed = true; changed;) {
     changed = false;
     for (let i = 0; i < out.length && !changed; i++) for (let j = i + 1; j < out.length && !changed; j++) {
       if (!overlaps(out[i], out[j])) continue;
       const a = out[i], b = out[j]; const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
-      out[i] = {x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y}; out.splice(j, 1); changed = true;
+      out[i] = {x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y, area: a.area + b.area}; out.splice(j, 1); changed = true;
     }
   }
   return out;

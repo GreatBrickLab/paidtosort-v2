@@ -5,6 +5,7 @@ import {reset, signIn, startBatch, scanLabel, trackErrors} from './helpers.js';
 import {photo, TWO_PARTS, TOUCHING, DARK} from './photos.js';
 import {hitTest, duplicateActions, renderedActions, sidewaysOverflow} from './checks.js';
 import {readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
 
 const LISTED = [...readFileSync(new URL('../../ACTIONS.md', import.meta.url), 'utf8').matchAll(/^\| `([\w-]+)` \|/gm)].map(m => m[1]);
 
@@ -163,6 +164,17 @@ test('"Two parts in one box?" when one box is far bigger than the rest', async (
   await upload(page, TOUCHING);
   await expect(boxes(page)).toHaveCount(3);
   await expect(page.locator('[data-slot="dock"]')).toContainText('Two parts in one box? Spread them out and retake. (Box 3)');
+});
+
+test("Chris's real mat photo (4 parts, one clear) gets exactly 4 boxes, none flagged as two parts", async ({page}) => {
+  await ready(page);
+  const chooser = page.waitForEvent('filechooser');
+  await page.click('[data-action="upload"]');
+  await (await chooser).setFiles(fileURLToPath(new URL('../fixtures/chris-mat-4parts-20261128.jpg', import.meta.url)));
+  await expect(boxes(page)).toHaveCount(4);
+  await expect(count(page)).toContainText('4');
+  await expect(page.locator('[data-slot="dock"]')).not.toContainText('Two parts in one box?');
+  if (process.env.SHOTS_DIR) await page.locator('[data-slot="box-photo"]').screenshot({path: `${process.env.SHOTS_DIR}/finder-chris-sample-4-boxes.png`});
 });
 
 test('photos wait for a drawer label, and pause while offline', async ({page, context}) => {
