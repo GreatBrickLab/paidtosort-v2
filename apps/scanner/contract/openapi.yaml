@@ -2767,7 +2767,7 @@ paths:
       tags:
         - scanner-minifigs
       summary: Name this box as a minifig
-      description: The sorter says this part or no-match box is a minifig. Send the same crop again; it is searched once as a minifig. Only a minifig answer (one that clears the cutoff, or a check-by-hand minifig) turns the card into a minifig card. When the search finds no minifig the card comes back unchanged, with its part candidates and state, and the one try is used. A recognizer error is a real error (429 / 502 / 504) and the card is unchanged. The crop is not stored. 409 `decision_not_allowed` for a decided card, a piece, a card that is already a minifig, or a card that has had its one try.
+      description: The sorter says this part or no-match box is a minifig. Send the same crop again; it is searched once as a minifig. Only a minifig answer (one that clears the cutoff, or a check-by-hand minifig) turns the card into a minifig card. When the search finds no minifig the card comes back unchanged, with its part candidates and state, and the one try is used. A recognizer error is a real error (429 / 502 / 504) and the card is unchanged. The crop is not stored. 409 `decision_not_allowed` for a decided card, a piece, a card that is already a minifig, or a card that has had its one try (including a parallel tap while the first is out). If the card is decided while the search is out, the answer is 409 and the card is unchanged.
       parameters:
         - schema:
             $ref: "#/components/schemas/ScannerCardId"

@@ -11,10 +11,14 @@ const FIG = (score: number): Candidate => ({ part_no: 'cty0001', name: 'Town Fig
 export class StubRecognizer implements Recognizer {
   public calls = 0;
   public kinds: ('part' | 'fig')[] = [];
+  private gate: Promise<void> | null = null;
+  /** Hold every recognizer call until the returned function runs, so a test can act while a search is out. */
+  hold(): () => void { let open!: () => void; this.gate = new Promise<void>((r) => { open = r; }); return () => { this.gate = null; open(); }; }
   async identify(crop: Blob, opts?: { kind?: 'part' | 'fig' }): Promise<RecognizerResult> {
     this.calls++;
     const kind = opts?.kind === 'fig' ? 'fig' : 'part';
     this.kinds.push(kind);
+    if (this.gate) await this.gate;
     const head = new TextDecoder('latin1').decode(new Uint8Array(await crop.slice(0, 200).arrayBuffer()));
     const at = head.indexOf('STUB:'); const d = at >= 0 ? head.slice(at + 5).split(/\s/)[0] : '';
     const ok = (cands: Candidate[]): RecognizerResult => ({ status: 'ok', candidates: cands });

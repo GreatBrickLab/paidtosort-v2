@@ -537,33 +537,47 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
       } });
   });
 
+  // One minifig try per card. The check and the in-flight mark happen in the batch queue before any slot or recognizer call, so
+  // parallel taps with different keys are one slot and one call and the rest are 409. The check runs again in the queue before the
+  // write, so an Approve that lands while the search is out wins and the card stays an approved part.
+  const figInFlight = new Map<string, string>();
+  const figTryOk = (card: Card) => !(card.parent_card_id || card.fig_tried || !isUndecided(card) || !['no_match', 'pending', 'check_by_hand'].includes(cardState(card)) || itemType(card) === 'M');
+  const figRefused = () => problem(409, 'decision_not_allowed', { detail: 'Only a part or a no-match card can be named as a minifig, once.' });
   add(R.nameAsFig, async (c) => {
     const e = env(c); const { card_id } = valid(c, 'param');
     const { row, p } = await cardBatch(c, card_id, 'write');
     const crop = await cropFrom(c);
     const key = valid(c, 'header')['idempotency-key'];
     const body = { crop_sha256: await sha256Hex(await crop.arrayBuffer()) };
-    const events = await e.store.events(row.id);
     let ident: Identify | null = null;
-    if (!events.some((x) => x.client_event_id === key)) {
+    let mine = false;
+    const fresh = await serial(row.id, async () => {
+      const events = await e.store.events(row.id);
+      if (events.some((x) => x.client_event_id === key)) return false;
       const s = reduce(row.id, events); openOnly(s);
-      const card = findCard(s, card_id);
-      if (card.parent_card_id || card.fig_tried || !isUndecided(card) || !['no_match', 'pending', 'check_by_hand'].includes(cardState(card)) || itemType(card) === 'M')
-        throw problem(409, 'decision_not_allowed', { detail: 'Only a part or a no-match card can be named as a minifig, once.' });
+      const card = findCard(s, card_id); const other = figInFlight.get(card_id);
+      if (!figTryOk(card) || (other !== undefined && other !== key)) throw figRefused();
       roomFor(c, s, 1); recognizerReady(c);
-      ident = identifyFrom(await nameOnce(c, p, key, body.crop_sha256, () => e.recognizer.identify(crop, { kind: 'fig' })), e.catalog);
-      // A recognizer error is a real error and the card is left exactly as it was. The slot is spent either way.
-      if (ident.status === 'error') throw identifyProblem({ id: card_id, identify: ident } as Card);
-    }
-    // Only a minifig answer (clears L-10, or a check-by-hand fig) turns the card into a fig card. Anything else leaves the part,
-    // its candidates and its state alone and only records that the one try is used.
-    const isFig = ident?.status === 'ok' && ident.candidates?.[0]?.item_type === 'M';
-    return write(c, row.id, { body, status: 200,
-      run: (s) => {
-        openOnly(s); findCard(s, card_id);
-        return [{ type: 'card.updated', payload: isFig ? { card_id, identify: ident, kind: 'fig', identify_call: 1 } : { card_id, fig_tried: true, identify_call: 1 } }];
-      },
-      respond: (s, _r, _f, replay) => json(c, cardOut(c, s, findCard(s, card_id)), 200, replay) });
+      if (other === undefined) { figInFlight.set(card_id, key); mine = true; }
+      return true;
+    });
+    try {
+      if (fresh) {
+        ident = identifyFrom(await nameOnce(c, p, key, body.crop_sha256, () => e.recognizer.identify(crop, { kind: 'fig' })), e.catalog);
+        // A recognizer error is a real error and the card is left exactly as it was. The slot is spent either way.
+        if (ident.status === 'error') throw identifyProblem({ id: card_id, identify: ident } as Card);
+      }
+      // Only a minifig answer (clears L-10, or a check-by-hand fig) turns the card into a fig card. Anything else leaves the part,
+      // its candidates and its state alone and only records that the one try is used.
+      const isFig = ident?.status === 'ok' && ident.candidates?.[0]?.item_type === 'M';
+      return await write(c, row.id, { body, status: 200,
+        run: (s) => {
+          openOnly(s);
+          if (!figTryOk(findCard(s, card_id))) throw figRefused();
+          return [{ type: 'card.updated', payload: isFig ? { card_id, identify: ident, kind: 'fig', identify_call: 1 } : { card_id, fig_tried: true, identify_call: 1 } }];
+        },
+        respond: (s, _r, _f, replay) => json(c, cardOut(c, s, findCard(s, card_id)), 200, replay) });
+    } finally { if (mine) figInFlight.delete(card_id); }
   });
 
   add(R.decideCard, async (c) => {
