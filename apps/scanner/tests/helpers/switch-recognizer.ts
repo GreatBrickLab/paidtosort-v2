@@ -4,7 +4,7 @@ import type { Recognizer, RecognizerResult } from '../../src/scanner/adapters/re
 import { SampleRecognizer } from '../../src/scanner/adapters/sample-recognizer';
 import { jpegSize } from '../../src/scanner/crop';
 
-export type Forced = 'busy' | 'error' | 'timeout' | 'none' | 'hang' | 'sure' | 'unsure' | 'wanted';
+export type Forced = 'busy' | 'error' | 'timeout' | 'none' | 'hang' | 'sure' | 'unsure' | 'low' | 'wanted';
 const ANSWER: Record<Exclude<Forced, 'hang'>, RecognizerResult> = {
   busy: { status: 'error', kind: 'busy', retry_after_s: 2, upstream_status: 429 },
   error: { status: 'error', kind: 'error', upstream_status: 502 },
@@ -12,6 +12,7 @@ const ANSWER: Record<Exclude<Forced, 'hang'>, RecognizerResult> = {
   none: { status: 'none' },
   sure: { status: 'ok', candidates: [{ part_no: '3001', name: 'Brick 2 x 4', item_type: 'P', score: 0.93 }] },
   unsure: { status: 'ok', candidates: [{ part_no: '3023', name: 'Plate 1 x 2', item_type: 'P', score: 0.74 }, { part_no: '3024', name: 'Plate 1 x 1', item_type: 'P', score: 0.72 }] },
+  low: { status: 'ok', candidates: [{ part_no: '3022', name: 'Plate 2 x 2', item_type: 'P', score: 0.67 }] },
   wanted: { status: 'ok', candidates: [{ part_no: '3005', name: 'Brick 1 x 1', item_type: 'P', score: 0.91 }] },
 };
 
