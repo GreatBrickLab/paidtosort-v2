@@ -158,8 +158,10 @@ test('an admin sees the value, downloads the inventory file and the spreadsheet 
   expect(bytes).toContain('<BrickStoreXML>');
   expect(bytes).toContain('<Remarks>A1</Remarks>');
   expect(bytes).not.toMatch(/<Price>|<Cost>/);
-  const again = await page.request.get(exp.download_url);
-  expect(await again.text()).toBe(bytes);
+  const again = await page.evaluate(async url => (await fetch(url, {credentials: 'same-origin'})).text(), exp.download_url);
+  expect(again).toBe(bytes);
+  const outside = await page.request.get(exp.download_url);
+  expect(outside.status()).toBe(403); expect((await outside.json()).code).toBe('download_not_same_origin');
   await expect(page.locator('[data-slot="export-files"]')).toContainText(`Downloaded ${exp.file_name}: 1 lot.`);
   await expect(page.locator('[data-slot="processed-ask"]')).toContainText('Mark as Processed?');
   const csv = page.waitForEvent('download');
@@ -178,5 +180,21 @@ test('an admin sees the value, downloads the inventory file and the spreadsheet 
   await expect(page.locator('#finished-h')).toHaveText('Processed');
   await expect(page.locator('[data-action="reopen-batch"]')).toHaveCount(0);
   expect(await write(page, `/batches/${id}/reopen`)).toMatchObject({status: 409, body: {code: 'batch_processed'}});
+  expect(errs).toEqual([]);
+});
+
+test('team sees the value on a finished batch but has no export, no Processed and no reopen, and the server refuses its export', async ({page, request}) => {
+  const errs = trackErrors(page);
+  const id = await finished(page, request);
+  await open(page, 'team', id);
+  await expect(page.locator('#finished-h')).toHaveText('Batch finished');
+  await expect(page.locator('[data-slot="finish-summary"]')).toContainText('2 parts in 1 lot, from 1 drawer');
+  await expect(page.locator('[data-slot="team-value"]')).toHaveText(/^Estimated value: \$\d+\.\d\d$/);
+  await expect(page.locator('[data-action^="export-"], [data-action="mark-processed"], [data-action="processed-not-now"], [data-action="reopen-batch"], [data-action="finish"]')).toHaveCount(0);
+  await expect(page.locator('[data-slot="export"]')).toHaveCount(0);
+  expect(await write(page, `/batches/${id}/exports`, {format: 'bsx'})).toMatchObject({status: 403});
+  expect(await write(page, `/batches/${id}/processed`)).toMatchObject({status: 403});
+  expect(await write(page, `/batches/${id}/reopen`)).toMatchObject({status: 403});
+  expect(await duplicateActions(page)).toEqual([]);
   expect(errs).toEqual([]);
 });

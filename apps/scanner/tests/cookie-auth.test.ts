@@ -23,6 +23,27 @@ function streamed(total: number) {
   return { body, pulled: () => sent };
 }
 
+describe('export download: same-origin only for cookie callers (A&S, slice 5 review)', () => {
+  test('LOCK export-download-same-origin: a cookie download needs Sec-Fetch-Site same-origin; none, same-site, cross-site or missing → 403; a key download is not checked', async () => {
+    h = await setup();
+    const { batch } = await batchWithDrawer(h, 'admin');
+    const c = await h.call('admin', 'POST', `/scanner/batches/${batch.id}/cards`, { form: cardForm({}) });
+    await h.call('admin', 'POST', `/scanner/cards/${c.json.id}/decision`, { body: { state: 'approved' } });
+    expect((await h.call('admin', 'POST', `/scanner/batches/${batch.id}/finish`)).status).toBe(200);
+    const ex = await h.call('admin', 'POST', `/scanner/batches/${batch.id}/exports`, { body: { format: 'bsx' } });
+    const path = ex.json.download_url.replace('/api/v1', '');
+    const ok = await h.call('admin', 'GET', path, { via: 'cookie', headers: { 'sec-fetch-site': 'same-origin' } });
+    expect(ok.status).toBe(200); expect(ok.text).toContain('<BrickStoreXML>');
+    for (const [site, code] of [['none', 'download_not_same_origin'], [undefined, 'download_not_same_origin'], ['same-site', 'cross_origin_refused'], ['cross-site', 'cross_origin_refused']] as const) {
+      const r = await h.call('admin', 'GET', path, { via: 'cookie', headers: site ? { 'sec-fetch-site': site } : {} });
+      expect(r.status, String(site)).toBe(403); expect(r.json.code, String(site)).toBe(code); isStandardProblem(r);
+      expect(r.text).not.toContain('BrickStoreXML');
+    }
+    expect((await h.call('admin', 'GET', path)).text).toBe(ok.text);
+    expect((await h.call('admin', 'GET', path, { headers: { 'sec-fetch-site': 'cross-site' } })).status).toBe(200);
+  });
+});
+
 describe('A&S requireAuth spec §4', () => {
   test('#1 cookie only, valid session: GET and same-origin POST → 2xx (regression for the Bearer-first bug)', async () => {
     h = await setup();

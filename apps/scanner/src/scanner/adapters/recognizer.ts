@@ -26,7 +26,9 @@ const PART_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/;
 // separator, interlinear annotation and object replacement marks, variation selectors and Unicode tag characters. An
 // upstream name can't use them to spoof or break a card. Lone surrogates become U+FFFD first (toWellFormed).
 const UNSAFE_CHARS = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u115f\u1160\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff9-\ufffc\u{e0000}-\u{e007f}\u{e0100}-\u{e01ef}]/gu;
-const wellFormed = (s: string) => (s as string & { toWellFormed(): string }).toWellFormed();
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+/** toWellFormed where the runtime has it; the same result by regex where it doesn't. */
+export const wellFormed = (s: string) => { const w = s as string & { toWellFormed?: () => string }; return w.toWellFormed ? w.toWellFormed() : s.replace(LONE_SURROGATE, '\uFFFD'); };
 /** An upstream part name made safe to store and show: well-formed, none of the characters above, one space between words, at most 200 characters. */
 export const cleanName = (v: unknown) => [...wellFormed(String(v ?? '')).replace(UNSAFE_CHARS, ' ').replace(/\s+/g, ' ').trim()].slice(0, 200).join('');
 

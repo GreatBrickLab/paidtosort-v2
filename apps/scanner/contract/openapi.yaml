@@ -3323,7 +3323,7 @@ paths:
       tags:
         - scanner-exports
       summary: Download the file
-      description: Rebuilt from the event list up to the export's sequence number, so it is always the same file. Scope `exports:create`.
+      description: "Rebuilt from the event list up to the export's sequence number, so it is always the same file. Scope `exports:create`. With a session cookie the request must carry `Sec-Fetch-Site: same-origin` (the scanner page's own download link); anything else is 403 `download_not_same_origin`. Key callers are not checked."
       parameters:
         - schema:
             $ref: "#/components/schemas/ScannerExportId"
