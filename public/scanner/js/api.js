@@ -98,6 +98,8 @@ export async function downloadFile(url, {fetchImpl = globalThis.fetch} = {}) {
     // A captive portal or proxy can answer 200 with its own page: save only what the server says an export is.
     const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
     const xml = type === 'application/xml' || type === 'text/xml';
+    // A file that starts with a byte-order mark (EF BB BF) fails the `<?xml` check on purpose: our own server never sends one, so a BOM means
+    // something else wrote the file. Keep it strict.
     const looksRight = EXPORT_TYPES.includes(type) && (!xml || (await blob.slice(0, 5).text()) === '<?xml');
     if (!looksRight) return {ok: false, status: res.status, problem: {code: 'not_an_export', title: 'That was not the export file'}, retryAfterS: null};
     return {ok: true, status: res.status, blob};

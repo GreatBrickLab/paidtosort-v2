@@ -35,8 +35,10 @@
   --video-bg:#05131D;
 }
 :root[data-theme="dark"]{--focus:#7fdcd1}
-/* PROPOSED: part colors for swatches, by catalog color id (the same in both themes; the swatch ring keeps dark ones visible).
-   Only the ids the test catalog uses until the real color list arrives with the catalog. */
+/* Part colors for swatches, by catalog color id (the same in both themes; the swatch ring keeps dark ones visible).
+   Public color ids and their usual screen colors. Every color in the catalog needs one (a unit test checks the stand-in catalog);
+   the transparent ones (names starting "Trans-") also get a stripe pattern in scanner.css so they read as see-through. */
 :root{
-  --part-1:#FFFFFF;--part-3:#F2CD37;--part-5:#C91A09;--part-7:#0055BF;--part-11:#05131D;--part-85:#6C6E68;--part-86:#A0A5A9;
+  --part-1:#FFFFFF;--part-2:#E4CD9E;--part-3:#F2CD37;--part-5:#C91A09;--part-6:#237841;--part-7:#0055BF;--part-9:#9BA19D;--part-11:#05131D;
+  --part-12:#C4D4DE;--part-15:#AEE9EF;--part-85:#6C6E68;--part-86:#A0A5A9;--part-153:#078BC9;--part-156:#36AEBF;
 }

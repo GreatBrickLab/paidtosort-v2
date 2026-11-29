@@ -16,6 +16,7 @@
     "check": "npm run spec && npm run lint:spec && npm run typecheck && npm test && npm run bundle:pages && npm run gitleaks",
     "bundle:pages": "node scripts/bundle-pages.mjs",
     "e2e": "playwright test -c web/playwright.config.js",
+    "webkit:csp": "node web/tools/webkit-csp.mjs",
     "serve:local": "tsx tests/helpers/local-server.ts --port 4791"
   },
   "license": "MIT",
