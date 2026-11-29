@@ -7,11 +7,13 @@ Card actions repeat once per card; every other action appears at most once per s
 
 Carried over from the parked front end (Nov 24) and re-cut into slices. Shipped so far: **slice 3**.
 
-Screens: S1 batch list (`/scanner/`), NB New batch (`/scanner/new`), S2 batch screen (`/scanner/batch?id=…`), P1 phone camera (later).
+Screens: S1 batch list (`/scanner/`), NB New batch (`/scanner/new`), S2 batch screen (`/scanner/batch?id=…`), P1 phone camera (later), SI preview test sign-in (`/scanner/sign-in`, A&S HANDOFF 0005: preview hosts only, linked from nowhere).
 
 | Action | Home | What it does | Slice |
 |---|---|---|---|
 | `sign-in` | Any screen's signed-out row; S2 sync line when signed out | Goes to the platform sign-in | 1 |
+| `preview-sign-in` | SI, test key form | Sends the test key once; the server sets the session cookie | 3 |
+| `sign-out` | SI, when signed in | Ends the session (unsent changes stay on this device for their owner) | 3 |
 | `reload-list` | Any screen's "couldn't reach" row; S1 load error row | Try loading again | 1 |
 | `start-new` | S1, "No open batch" panel | Goes to the New batch screen | 2 |
 | `condition` | NB, "Start a batch" panel | Used / New for the batch | 1 |
