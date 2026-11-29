@@ -44,7 +44,7 @@ let errs;
 test.beforeEach(async ({page, request}) => { await reset(request); errs = trackErrors(page); });
 test.afterEach(() => { expect(errs, 'console or page errors').toEqual([]); });
 
-test('first real scan: Chris\'s 4-part photo becomes 4 named cards; one small crop per real box reaches the server, nothing image-like is stored, reload and a second device show the same cards', async ({page, request, browser}) => {
+test("first real scan: Chris's 4-part photo becomes 4 named cards; one small crop per real box reaches the server, nothing image-like is stored, reload and a second device show the same cards", async ({page, request, browser}) => {
   const id = await ready(page);
   await shoot(page, CHRIS);
   await expect(cards(page)).toHaveCount(4);
@@ -141,21 +141,21 @@ test('check by hand, no match and Parts We Need: pick a guess to approve; no mat
   await expect(page.locator('.card-thin[data-state="set_aside"]')).toHaveCount(1);
 });
 
-for (const [kind, status, why] of [['error', 502, 'Naming failed'], ['timeout', 504, 'Naming took too long']]) {
-  test(`naming ${status}: retried after 1 s and 2 s, then stops with the real reason and Try naming again, which names it`, async ({page, request}) => {
-    await ready(page);
-    await force(request, Array(6).fill(kind));
-    await shoot(page, await photo(page, TWO_PARTS));
-    await expect(page.locator('.card[data-state="error"]')).toHaveCount(2);
-    await expect(page.locator('.card[data-state="error"] [data-action="retry-identify"], .card[data-state="error"] [data-action="expand"]')).toHaveCount(2, {timeout: 10000});
-    await expect.poll(async () => (await seen(request)).length).toBe(6);
-    const err = next(page);
-    await expect(err.locator('[data-slot="card-state"]')).toHaveText(`${why} (${status}). Try naming again`);
-    await err.locator('[data-action="retry-identify"]').click();
-    await expect(page.locator('.card[data-state="error"]')).toHaveCount(1);
-    expect(await seen(request)).toHaveLength(7);
-  });
+async function failsThenRetry(page, request, kind, status, why) {
+  await ready(page);
+  await force(request, Array(6).fill(kind));
+  await shoot(page, await photo(page, TWO_PARTS));
+  await expect(page.locator('.card[data-state="error"]')).toHaveCount(2);
+  await expect(page.locator('.card[data-state="error"] [data-action="retry-identify"], .card[data-state="error"] [data-action="expand"]')).toHaveCount(2, {timeout: 10000});
+  await expect.poll(async () => (await seen(request)).length).toBe(6);
+  const err = next(page);
+  await expect(err.locator('[data-slot="card-state"]')).toHaveText(`${why} (${status}). Try naming again`);
+  await err.locator('[data-action="retry-identify"]').click();
+  await expect(page.locator('.card[data-state="error"]')).toHaveCount(1);
+  expect(await seen(request)).toHaveLength(7);
 }
+test('naming 502: retried after 1 s and 2 s, then stops with the real reason and Try naming again, which names it', async ({page, request}) => { await failsThenRetry(page, request, 'error', 502, 'Naming failed'); });
+test('naming 504: retried after 1 s and 2 s, then stops with the real reason and Try naming again, which names it', async ({page, request}) => { await failsThenRetry(page, request, 'timeout', 504, 'Naming took too long'); });
 
 test('naming busy (429 with Retry-After): the card says so and is named after the wait, without a click', async ({page, request}) => {
   await ready(page);
