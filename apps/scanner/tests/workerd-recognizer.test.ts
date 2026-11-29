@@ -2,7 +2,7 @@
 // Node's fetch accepted redirect: 'error', which workerd refuses, so the preview's naming broke while every Node test passed.
 import { readFileSync } from 'node:fs';
 import { build } from 'esbuild';
-import { Miniflare, supportedCompatibilityDate } from 'miniflare';
+import { Miniflare, type Request as MfRequest, supportedCompatibilityDate } from 'miniflare';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 
 const toml = readFileSync('wrangler.toml', 'utf8');
@@ -20,7 +20,7 @@ beforeAll(async () => {
   mf = new Miniflare({
     modules: true, script: out.outputFiles[0].text, compatibilityDate, compatibilityFlags,
     // Every fetch the Worker makes lands here instead of the network.
-    outboundService: async (req) => {
+    outboundService: async (req: MfRequest) => {
       const form = req.method === 'POST' ? await req.formData() : null;
       seen.push({ url: req.url, method: req.method, type: req.headers.get('content-type')?.split(';')[0] ?? '', parts: form ? [...form.keys()] : [] });
       const next = answers.shift();
