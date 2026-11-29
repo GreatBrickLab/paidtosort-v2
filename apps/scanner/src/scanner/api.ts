@@ -124,7 +124,7 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
   // Fail closed: only roles named here see batch money; sorters and any future role don't.
   const seesValue = (c: Ctx) => ['team', 'admin'].includes(principalOf(c).role);
   const includeValues = (c: Ctx) => (valid(c, 'query')?.['include[]'] ?? []).includes('values');
-  const cardOut = (c: Ctx, s: BatchState, card: Card) => cardView(s, card, env(c).catalog, { values: includeValues(c) });
+  const cardOut = (c: Ctx, s: BatchState, card: Card) => cardView(s, card, env(c).catalog, { values: includeValues(c), seesValue: seesValue(c) });
 
   // ---------- me ----------
   const gate = (c: Ctx) => { const p = principalOf(c); if (!hasScope(p, 'batches:read')) throw problem(403, 'forbidden', { need: 'batches:read' }); return p; };

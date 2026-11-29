@@ -72,10 +72,14 @@ export const Card = z.object({
   note: z.string().max(200), badges: z.array(Badge), allowed_decisions: z.array(Decision), held: z.boolean(),
   hold_reason: z.enum(['missing_piece', 'other']).nullable(), help_text: z.string().nullable(),
   merges_into: orNull(CardId).openapi({ description: 'The earlier approved card this one adds to ("+2 to existing lot")' }),
-  minifig: z.object({ fig_value_cents: Cents, part_out_value_cents: Cents, currency: Currency, suggestion: z.enum(['keep', 'part_out']).nullable() }).nullable()
-    .openapi({ description: 'Minifig values are shown to everyone. null for parts.' }),
-  value_cents: Cents.optional().openapi({ description: 'Per-part value, only with include[]=values (a sorter setting, off by default)' }),
-  currency: Currency.optional(),
+  minifig: z.object({
+    fig_value_cents: Cents.optional().openapi({ description: 'Team and admin only: omitted for sorters, who never see prices.' }),
+    part_out_value_cents: Cents.optional().openapi({ description: 'Team and admin only: omitted for sorters.' }),
+    currency: Currency.optional().openapi({ description: 'Sent with the values (team and admin only).' }),
+    suggestion: z.enum(['keep', 'part_out']).nullable().openapi({ description: 'Keep whole or part out; shown to everyone, with no price.' }),
+  }).nullable().openapi({ description: 'null for parts.' }),
+  value_cents: Cents.optional().openapi({ description: 'Per-part value, only with include[]=values and only for the team and admin roles: never sent to sorters.' }),
+  currency: Currency.optional().openapi({ description: 'Sent with value_cents (team and admin only).' }),
   created_at: Timestamp, updated_at: Timestamp,
 }).strict().openapi('ScannerCard');
 

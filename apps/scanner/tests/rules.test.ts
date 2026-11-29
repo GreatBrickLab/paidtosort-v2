@@ -272,7 +272,7 @@ describe('Cards', () => {
     await h.call('sorterA', 'POST', `/scanner/cards/${b.json.id}/decision`, { body: { state: 'approved' } });
     expect((await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}`)).json.counts).toMatchObject({ lots: 1, parts: 2 });
   });
-  test('LOCK values: batch value in cents for team and admin only, never for sorters; per-part value only when asked', async () => {
+  test('LOCK values: batch, per-part and minifig values for team and admin only, never for sorters; per-part value only when asked', async () => {
     const { batch } = await batchWithDrawer(h);
     const c = await addCard(h, batch.id, 'part=15573');
     await h.call('sorterA', 'PATCH', `/scanner/cards/${c.json.id}`, { body: { qty: 2 } });
@@ -288,8 +288,26 @@ describe('Cards', () => {
     expect(fin.status).toBe(200);
     expect(JSON.stringify(fin.json)).not.toMatch(/estimated_value_cents|currency|"USD"/);
     expect((await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}/cards`)).json.data[0]).not.toHaveProperty('value_cents');
-    expect((await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}/cards?include[]=values`)).json.data[0]).toMatchObject({ value_cents: 120 });
+    const asked = conforms(await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}/cards?include[]=values`), 'GET', '/scanner/batches/{batch_id}/cards').json.data[0];
+    expect(asked).not.toHaveProperty('value_cents'); expect(asked).not.toHaveProperty('currency');
+    for (const who of ['team', 'admin'] as const) {
+      expect(conforms(await h.call(who, 'GET', `/scanner/cards/${c.json.id}?include[]=values`), 'GET', '/scanner/cards/{card_id}').json, who).toMatchObject({ value_cents: 120, currency: 'USD' });
+      expect((await h.call(who, 'GET', `/scanner/cards/${c.json.id}`)).json, who).not.toHaveProperty('value_cents');
+    }
     expect(c.json.badges).toContain('rare_1');
+  });
+  test('LOCK minifig values: team and admin see the fig and part-out values; sorters get only the keep or part-out suggestion', async () => {
+    const { batch } = await batchWithDrawer(h);
+    const fig = conforms(await addCard(h, batch.id, 'fig'), 'POST', '/scanner/batches/{batch_id}/cards');
+    expect(fig.json.minifig).toEqual({ suggestion: 'part_out' });
+    const mine = conforms(await h.call('sorterA', 'GET', `/scanner/cards/${fig.json.id}?include[]=values`), 'GET', '/scanner/cards/{card_id}').json;
+    expect(JSON.stringify(mine)).not.toMatch(/value_cents|currency|"USD"/);
+    for (const who of ['team', 'admin'] as const) {
+      expect(conforms(await h.call(who, 'GET', `/scanner/cards/${fig.json.id}`), 'GET', '/scanner/cards/{card_id}').json.minifig, who)
+        .toEqual({ fig_value_cents: 450, part_out_value_cents: 830, currency: 'USD', suggestion: 'part_out' });
+    }
+    const out = await h.call('sorterA', 'POST', `/scanner/cards/${fig.json.id}/part-out`, { body: {} });
+    expect(JSON.stringify(out.json)).not.toMatch(/value_cents|currency|"USD"/);
   });
   test('LOCK hold-and-part-out-only-for-minifigs', async () => {
     const { batch } = await batchWithDrawer(h);

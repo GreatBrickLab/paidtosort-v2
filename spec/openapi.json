@@ -407,10 +407,10 @@
                   "values"
                 ]
               },
-              "description": "Per-part values are opt-in (a sorter setting, off by default). Batch and minifig values always show."
+              "description": "Per-part values are opt-in, and only for the team and admin roles: ignored for sorters, who never see prices."
             },
             "required": false,
-            "description": "Per-part values are opt-in (a sorter setting, off by default). Batch and minifig values always show.",
+            "description": "Per-part values are opt-in, and only for the team and admin roles: ignored for sorters, who never see prices.",
             "name": "include[]",
             "in": "query",
             "style": "form",
@@ -1864,10 +1864,10 @@
                   "values"
                 ]
               },
-              "description": "Per-part values are opt-in (a sorter setting, off by default). Batch and minifig values always show."
+              "description": "Per-part values are opt-in, and only for the team and admin roles: ignored for sorters, who never see prices."
             },
             "required": false,
-            "description": "Per-part values are opt-in (a sorter setting, off by default). Batch and minifig values always show.",
+            "description": "Per-part values are opt-in, and only for the team and admin roles: ignored for sorters, who never see prices.",
             "name": "include[]",
             "in": "query",
             "style": "form",
@@ -2160,10 +2160,10 @@
                   "values"
                 ]
               },
-              "description": "Per-part values are opt-in (a sorter setting, off by default). Batch and minifig values always show."
+              "description": "Per-part values are opt-in, and only for the team and admin roles: ignored for sorters, who never see prices."
             },
             "required": false,
-            "description": "Per-part values are opt-in (a sorter setting, off by default). Batch and minifig values always show.",
+            "description": "Per-part values are opt-in, and only for the team and admin roles: ignored for sorters, who never see prices.",
             "name": "include[]",
             "in": "query",
             "style": "form",
@@ -4599,19 +4599,22 @@
                 "type": [
                   "integer",
                   "null"
-                ]
+                ],
+                "description": "Team and admin only: omitted for sorters, who never see prices."
               },
               "part_out_value_cents": {
                 "type": [
                   "integer",
                   "null"
-                ]
+                ],
+                "description": "Team and admin only: omitted for sorters."
               },
               "currency": {
                 "type": "string",
                 "enum": [
                   "USD"
-                ]
+                ],
+                "description": "Sent with the values (team and admin only)."
               },
               "suggestion": {
                 "type": [
@@ -4622,29 +4625,28 @@
                   "keep",
                   "part_out",
                   null
-                ]
+                ],
+                "description": "Keep whole or part out; shown to everyone, with no price."
               }
             },
             "required": [
-              "fig_value_cents",
-              "part_out_value_cents",
-              "currency",
               "suggestion"
             ],
-            "description": "Minifig values are shown to everyone. null for parts."
+            "description": "null for parts."
           },
           "value_cents": {
             "type": [
               "integer",
               "null"
             ],
-            "description": "Per-part value, only with include[]=values (a sorter setting, off by default)"
+            "description": "Per-part value, only with include[]=values and only for the team and admin roles: never sent to sorters."
           },
           "currency": {
             "type": "string",
             "enum": [
               "USD"
-            ]
+            ],
+            "description": "Sent with value_cents (team and admin only)."
           },
           "created_at": {
             "$ref": "#/components/schemas/Timestamp"
