@@ -1,0 +1,275 @@
+// A&S preview-only sign-in (src/platform/preview-auth.ts). Every key and secret here is random and made at test time;
+// nothing real is in the repo. The app is the shipped createApp() with NO injected verifier.
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Miniflare } from 'miniflare';
+import { createApp } from '../src/app';
+import { SESSION_COOKIE } from '../src/platform/security';
+import { PREVIEW_HOST_RE, ROLE_SCOPES, SESSION_TTL_S, SignInLimiter, parseKeys, previewConfig, signSession, timingSafeEqual } from '../src/platform/preview-auth';
+import { loadSchema } from './helpers/people';
+
+const hex = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, '0')).join('');
+const sha = async (s: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+const PREVIEW = 'https://slice-4.pts-v2.pages.dev';
+const ORIGIN = { origin: PREVIEW, 'sec-fetch-site': 'same-origin' };
+
+const people = [
+  { user_id: 'usr_prev_sorter1', name: 'Preview Sorter One', role: 'sorter' },
+  { user_id: 'usr_prev_sorter2', name: 'Preview Sorter Two', role: 'sorter' },
+  { user_id: 'usr_prev_admin', name: 'Preview Admin', role: 'admin' },
+] as const;
+const keys: string[] = people.map(() => `pts_test_${hex(32)}`);
+let KEYS_JSON = '';
+const SECRET = hex(32);
+let mf: Miniflare; let db: D1Database;
+let nowS = 1_800_000_000;
+const logs: Record<string, unknown>[] = [];
+
+beforeAll(async () => {
+  KEYS_JSON = JSON.stringify(await Promise.all(people.map(async (p, i) => ({ sha256: await sha(keys[i]), ...p }))));
+  mf = new Miniflare({ modules: true, script: 'export default { fetch() { return new Response(null) } }', d1Databases: ['DB'] });
+  db = await mf.getD1Database('DB'); await loadSchema(db);
+});
+afterAll(() => mf?.dispose());
+
+const goodEnv = () => ({ DB: db, AUTH_MODE: 'preview', PREVIEW_TEST_KEYS: KEYS_JSON, PREVIEW_SESSION_SECRET: SECRET });
+const mk = (limiter = new SignInLimiter()) => createApp({ log: (l) => logs.push(l), previewAuth: { now: () => nowS, limiter } });
+
+async function req(app: ReturnType<typeof mk>, env: Record<string, unknown>, method: string, path: string, o: { host?: string; headers?: Record<string, string>; body?: unknown } = {}) {
+  const base = o.host ?? PREVIEW;
+  const headers: Record<string, string> = { ...(o.headers ?? {}) };
+  let body: string | undefined;
+  if (o.body !== undefined) { body = typeof o.body === 'string' ? o.body : JSON.stringify(o.body); headers['content-type'] ??= 'application/json'; }
+  const res = await app.request(`${base}/api/v1${path}`, { method, headers, body }, env);
+  const text = await res.text();
+  let json: any = null; try { json = JSON.parse(text); } catch { /* not json */ }
+  return { status: res.status, headers: res.headers, text, json };
+}
+const signIn = (app: ReturnType<typeof mk>, env: Record<string, unknown>, key: string, o: { host?: string; headers?: Record<string, string> } = {}) =>
+  req(app, env, 'POST', '/auth/preview-sign-in', { host: o.host, headers: { ...(o.host ? { origin: o.host, 'sec-fetch-site': 'same-origin' } : ORIGIN), 'cf-connecting-ip': '203.0.113.9', ...(o.headers ?? {}) }, body: { key } });
+const cookieFrom = (r: { headers: Headers }) => /^([^=]+)=([^;]*)/.exec(r.headers.get('set-cookie') ?? '')![2];
+const me = (app: ReturnType<typeof mk>, env: Record<string, unknown>, o: { cookie?: string; key?: string; host?: string }) =>
+  req(app, env, 'GET', '/scanner/me', { host: o.host, headers: { ...(o.cookie ? { cookie: `${SESSION_COOKIE}=${o.cookie}`, 'sec-fetch-site': 'same-origin' } : {}), ...(o.key ? { authorization: `Bearer ${o.key}` } : {}) } });
+const isProblem = (r: { headers: Headers; json: any }, status: number, code: string) => {
+  expect(r.headers.get('content-type')).toMatch(/^application\/problem\+json/);
+  expect(r.json).toMatchObject({ status, code }); expect(r.json.request_id).toMatch(/^req_/);
+};
+
+describe('role mapping: 2 sorters and 1 admin, by key and by cookie', () => {
+  it('each key and each signed-in cookie maps to its own user, role and server-side scopes', async () => {
+    const app = mk();
+    for (const [i, p] of people.entries()) {
+      const k = await me(app, goodEnv(), { key: keys[i] });
+      expect(k.status, k.text).toBe(200);
+      expect(k.json.user).toEqual({ id: p.user_id, name: p.name, role: p.role });
+      expect(k.json.key.mode).toBe('test');
+      expect([...k.json.key.scopes].sort()).toEqual([...ROLE_SCOPES[p.role]].sort());
+      const s = await signIn(app, goodEnv(), keys[i]);
+      expect(s.status, s.text).toBe(200);
+      expect(s.json).toEqual({ user: { id: p.user_id, name: p.name, role: p.role }, expires_in_s: SESSION_TTL_S });
+      const c = await me(app, goodEnv(), { cookie: cookieFrom(s) });
+      expect(c.status, c.text).toBe(200);
+      expect(c.json.user).toEqual({ id: p.user_id, name: p.name, role: p.role });
+    }
+  });
+  it('sorters do not get admin scopes; the admin does', async () => {
+    expect(ROLE_SCOPES.sorter).not.toContain('exports:create');
+    expect(ROLE_SCOPES.admin).toEqual(expect.arrayContaining(['exports:create', 'batches:process', 'batches:read_all']));
+  });
+  it('a role change in the secret applies to an existing cookie (role is read from the secret, not the cookie)', async () => {
+    const app = mk();
+    const s = await signIn(app, goodEnv(), keys[0]);
+    const promoted = JSON.stringify(JSON.parse(KEYS_JSON).map((e: any, i: number) => (i === 0 ? { ...e, role: 'admin' } : e)));
+    const c = await me(app, { ...goodEnv(), PREVIEW_TEST_KEYS: promoted }, { cookie: cookieFrom(s) });
+    expect(c.json.user.role).toBe('admin');
+    expect(c.json.key.scopes).toContain('exports:create');
+  });
+  it('a key removed from the secret kills its cookie at once', async () => {
+    const app = mk();
+    const s = await signIn(app, goodEnv(), keys[1]);
+    const without = JSON.stringify(JSON.parse(KEYS_JSON).filter((_: any, i: number) => i !== 1));
+    const c = await me(app, { ...goodEnv(), PREVIEW_TEST_KEYS: without }, { cookie: cookieFrom(s) });
+    isProblem(c, 401, 'session_invalid');
+  });
+});
+
+describe('the cookie', () => {
+  it('is HttpOnly, Secure, SameSite=Lax, Path=/, 8 h, Better Auth name, no Domain', async () => {
+    const s = await signIn(mk(), goodEnv(), keys[0]);
+    const sc = s.headers.get('set-cookie')!;
+    expect(sc.startsWith(`${SESSION_COOKIE}=`)).toBe(true);
+    expect(SESSION_COOKIE).toBe('__Secure-better-auth.session_token');
+    const attrs = sc.split(';').slice(1).map((x) => x.trim());
+    expect(attrs).toEqual(expect.arrayContaining(['HttpOnly', 'Secure', 'SameSite=Lax', 'Path=/', `Max-Age=${8 * 3600}`]));
+    expect(sc).not.toMatch(/domain=/i);
+    expect(sc).not.toContain(keys[0]);
+    expect(s.text).not.toContain(keys[0]);
+    expect(s.headers.get('cache-control')).toMatch(/no-store/);
+  });
+  it('carries no name, role, scopes or key; only a version, a key-hash id and times', async () => {
+    const s = await signIn(mk(), goodEnv(), keys[2]);
+    const payload = JSON.parse(Buffer.from(cookieFrom(s).split('.')[0], 'base64url').toString());
+    expect(Object.keys(payload).sort()).toEqual(['exp', 'iat', 'kid', 'v']);
+    expect(payload.exp - payload.iat).toBe(SESSION_TTL_S);
+  });
+});
+
+describe('tampering', () => {
+  it('every changed, swapped, truncated or foreign-signed cookie is 401 session_invalid', async () => {
+    const app = mk();
+    const a = cookieFrom(await signIn(app, goodEnv(), keys[0]));
+    const b = cookieFrom(await signIn(app, goodEnv(), keys[2]));
+    const [pa, ma] = a.split('.'); const [pb, mb] = b.split('.');
+    const flip = (s: string, i: number) => s.slice(0, i) + (s[i] === 'A' ? 'B' : 'A') + s.slice(i + 1);
+    const payload = JSON.parse(Buffer.from(pa, 'base64url').toString());
+    const forged = Buffer.from(JSON.stringify({ ...payload, exp: payload.exp + 3600, iat: payload.iat + 3600 })).toString('base64url');
+    const cfgOther = previewConfig({ ...goodEnv(), PREVIEW_SESSION_SECRET: hex(32) }, PREVIEW)!;
+    const otherSecret = await signSession(cfgOther, cfgOther.entries[0] as never, nowS);
+    const bad = [`${pa}.${flip(ma, 5)}`, `${flip(pa, 3)}.${ma}`, `${pb}.${ma}`, `${pa}.${mb}`, `${forged}.${ma}`, `${pa}.`, pa, `${pa}.${ma}x`,
+      `${pa}.${ma}.${ma}`, otherSecret, 'x'.repeat(600), `${Buffer.from('{"v":1}').toString('base64url')}.${ma}`];
+    for (const c of bad) isProblem(await me(app, goodEnv(), { cookie: c }), 401, 'session_invalid');
+  });
+});
+
+describe('expiry', () => {
+  it('works until 8 h, then is refused; a cookie dated in the future is refused', async () => {
+    const app = mk();
+    const t0 = nowS;
+    const c = cookieFrom(await signIn(app, goodEnv(), keys[0]));
+    try {
+      nowS = t0 + SESSION_TTL_S - 1; expect((await me(app, goodEnv(), { cookie: c })).status).toBe(200);
+      nowS = t0 + SESSION_TTL_S; isProblem(await me(app, goodEnv(), { cookie: c }), 401, 'session_invalid');
+      nowS = t0 + 30 * 24 * 3600; isProblem(await me(app, goodEnv(), { cookie: c }), 401, 'session_invalid');
+      nowS = t0 + 3600; const future = cookieFrom(await signIn(app, goodEnv(), keys[0]));
+      nowS = t0; isProblem(await me(app, goodEnv(), { cookie: future }), 401, 'session_invalid');
+    } finally { nowS = t0; }
+  });
+});
+
+describe('production refuses every request (fail closed)', () => {
+  const cases: [string, () => Record<string, unknown>, string?][] = [
+    ['flag missing', () => ({ ...goodEnv(), AUTH_MODE: undefined })],
+    ['flag is "production"', () => ({ ...goodEnv(), AUTH_MODE: 'production' })],
+    ['flag is "Preview" (exact match only)', () => ({ ...goodEnv(), AUTH_MODE: 'Preview' })],
+    ['PREVIEW_TEST_KEYS missing', () => ({ ...goodEnv(), PREVIEW_TEST_KEYS: undefined })],
+    ['PREVIEW_SESSION_SECRET missing', () => ({ ...goodEnv(), PREVIEW_SESSION_SECRET: undefined })],
+    ['both secrets missing', () => ({ DB: db, AUTH_MODE: 'preview' })],
+    ['session secret too short', () => ({ ...goodEnv(), PREVIEW_SESSION_SECRET: 'short' })],
+    ['keys secret not valid JSON', () => ({ ...goodEnv(), PREVIEW_TEST_KEYS: '{not json' })],
+    ['production custom host', goodEnv, 'https://v2.paidtosort.com'],
+    ['production pages.dev alias', goodEnv, 'https://pts-v2.pages.dev'],
+    ['main site', goodEnv, 'https://paidtosort.com'],
+    ['look-alike host', goodEnv, 'https://slice-4.pts-v2.pages.dev.evil.example'],
+    ['other project preview', goodEnv, 'https://slice-4.pts-staff.pages.dev'],
+    ['nested label', goodEnv, 'https://a.b.pts-v2.pages.dev'],
+  ];
+  it.each(cases)('%s: sign-in 404, sign-out 404, key 401, a valid preview cookie 401', async (_n, env, host) => {
+    const app = mk();
+    const goodCookie = cookieFrom(await signIn(app, goodEnv(), keys[0]));
+    const h = host ?? PREVIEW;
+    const si = await signIn(app, env(), keys[0], { host: h });
+    isProblem(si, 404, 'not_found'); expect(si.headers.get('set-cookie')).toBeNull();
+    isProblem(await req(app, env(), 'POST', '/auth/sign-out', { host: h, headers: { origin: h, 'sec-fetch-site': 'same-origin' } }), 404, 'not_found');
+    for (const k of keys) isProblem(await me(app, env(), { key: k, host: h }), 401, 'api_key_invalid');
+    isProblem(await me(app, env(), { cookie: goodCookie, host: h }), 401, 'session_invalid');
+  });
+  it('the shipped app with no env at all refuses everything', async () => {
+    const app = createApp({ log: () => {} });
+    isProblem(await req(app, { DB: db }, 'POST', '/auth/preview-sign-in', { headers: ORIGIN, body: { key: keys[0] } }), 404, 'not_found');
+    isProblem(await me(app, { DB: db }, { key: keys[0] }), 401, 'api_key_invalid');
+  });
+  it('a pending/declined or unknown role in the secret disables preview auth entirely', async () => {
+    for (const role of ['pending', 'declined', 'partner', '', 'ADMIN']) {
+      const bad = JSON.stringify(JSON.parse(KEYS_JSON).map((e: any, i: number) => (i === 0 ? { ...e, role } : e)));
+      expect(parseKeys(bad)).toBeNull();
+      isProblem(await me(mk(), { ...goodEnv(), PREVIEW_TEST_KEYS: bad }, { key: keys[1] }), 401, 'api_key_invalid');
+    }
+  });
+  it('bad entries (duplicate hash or user, bad user id, bad hash) disable preview auth entirely', async () => {
+    const base = JSON.parse(KEYS_JSON);
+    for (const list of [[base[0], base[0]], [base[0], { ...base[1], user_id: base[0].user_id }], [{ ...base[0], user_id: '' }],
+      [{ ...base[0], user_id: 'u'.repeat(65) }], [{ ...base[0], sha256: 'ABC' }], [], [{ ...base[0], role: undefined }]])
+      expect(parseKeys(JSON.stringify(list))).toBeNull();
+  });
+  it('the preview host pattern', () => {
+    for (const h of ['slice-4.pts-v2.pages.dev', 'a1b2c3d4.pts-v2.pages.dev', 'main.pts-v2.pages.dev']) expect(PREVIEW_HOST_RE.test(h)).toBe(true);
+    for (const h of ['pts-v2.pages.dev', 'v2.paidtosort.com', '-x.pts-v2.pages.dev', 'x.pts-v2.pages.dev.', 'x_y.pts-v2.pages.dev', 'x.pts-v2xpages.dev']) expect(PREVIEW_HOST_RE.test(h)).toBe(false);
+  });
+});
+
+describe('sign-in route', () => {
+  it('a wrong, malformed or empty key is 401/400 problem+json and sets no cookie', async () => {
+    const app = mk();
+    const wrong = await signIn(app, goodEnv(), `pts_test_${hex(32)}`);
+    isProblem(wrong, 401, 'api_key_invalid'); expect(wrong.headers.get('set-cookie')).toBeNull();
+    isProblem(await signIn(app, goodEnv(), keys[0].toUpperCase()), 401, 'api_key_invalid');
+    isProblem(await signIn(app, goodEnv(), keys[0].slice(0, -1)), 401, 'api_key_invalid');
+    isProblem(await signIn(app, goodEnv(), ''), 401, 'api_key_invalid');
+    const bad = (body: string, ct = 'application/json') => req(app, goodEnv(), 'POST', '/auth/preview-sign-in', { headers: { ...ORIGIN, 'content-type': ct }, body });
+    isProblem(await bad('not json'), 400, 'invalid_request');
+    isProblem(await bad(JSON.stringify({ key: 5 })), 400, 'invalid_request');
+    isProblem(await bad(JSON.stringify({ key: keys[0], role: 'admin' })), 400, 'invalid_request');
+    isProblem(await bad(JSON.stringify([keys[0]])), 400, 'invalid_request');
+    isProblem(await bad(`key=${keys[0]}`, 'application/x-www-form-urlencoded'), 400, 'invalid_request');
+    isProblem(await bad(JSON.stringify({ key: 'x'.repeat(2000) })), 413, 'body_too_large');
+  });
+  it('refuses cross-site and Origin-less calls (403), and a key in Authorization (400)', async () => {
+    const app = mk();
+    isProblem(await signIn(app, goodEnv(), keys[0], { headers: { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' } }), 403, 'cross_origin_refused');
+    isProblem(await signIn(app, goodEnv(), keys[0], { headers: { origin: 'https://other.pts-v2.pages.dev', 'sec-fetch-site': 'same-site' } }), 403, 'cross_origin_refused');
+    isProblem(await req(app, goodEnv(), 'POST', '/auth/preview-sign-in', { body: { key: keys[0] } }), 403, 'cross_origin_refused');
+    isProblem(await signIn(app, goodEnv(), keys[0], { headers: { authorization: `Bearer ${keys[0]}` } }), 400, 'invalid_request');
+  });
+  it('rate limit: 10 tries a minute per IP, then 429 with Retry-After; good and bad tries both count', async () => {
+    const app = mk(new SignInLimiter(10, 60));
+    const t0 = nowS;
+    try {
+      for (let i = 0; i < 9; i++) expect((await signIn(app, goodEnv(), `pts_test_${hex(32)}`)).status).toBe(401);
+      expect((await signIn(app, goodEnv(), keys[0])).status).toBe(200);
+      const r = await signIn(app, goodEnv(), keys[0]);
+      isProblem(r, 429, 'rate_limited'); expect(Number(r.headers.get('retry-after'))).toBeGreaterThan(0); expect(r.headers.get('set-cookie')).toBeNull();
+      expect((await signIn(app, goodEnv(), keys[0], { headers: { 'cf-connecting-ip': '198.51.100.7' } })).status).toBe(200); // other IP
+      nowS = t0 + 61; expect((await signIn(app, goodEnv(), keys[0])).status).toBe(200);
+    } finally { nowS = t0; }
+  });
+  it('global cap across IPs', () => {
+    const l = new SignInLimiter(10, 3);
+    expect([l.take('a', 0), l.take('b', 1), l.take('c', 2)]).toEqual([null, null, null]);
+    expect(l.take('d', 3)).toBeGreaterThan(0);
+  });
+});
+
+describe('sign-out', () => {
+  it('clears the cookie (same attributes, Max-Age=0); same-origin only', async () => {
+    const app = mk();
+    const c = cookieFrom(await signIn(app, goodEnv(), keys[0]));
+    const r = await req(app, goodEnv(), 'POST', '/auth/sign-out', { headers: { ...ORIGIN, cookie: `${SESSION_COOKIE}=${c}` } });
+    expect(r.status).toBe(204);
+    const sc = r.headers.get('set-cookie')!;
+    expect(sc.startsWith(`${SESSION_COOKIE}=;`)).toBe(true);
+    expect(sc.split(';').map((x) => x.trim())).toEqual(expect.arrayContaining(['Max-Age=0', 'Path=/', 'HttpOnly', 'Secure', 'SameSite=Lax']));
+    isProblem(await req(app, goodEnv(), 'POST', '/auth/sign-out', { headers: { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' } }), 403, 'cross_origin_refused');
+  });
+});
+
+describe('the credential rules still hold with the real verifier', () => {
+  it('cookie + key on one request is 400; cross-site cookie read is 403; neither is 401', async () => {
+    const app = mk();
+    const c = cookieFrom(await signIn(app, goodEnv(), keys[0]));
+    isProblem(await req(app, goodEnv(), 'GET', '/scanner/me', { headers: { cookie: `${SESSION_COOKIE}=${c}`, authorization: `Bearer ${keys[0]}` } }), 400, 'ambiguous_credentials');
+    isProblem(await req(app, goodEnv(), 'GET', '/scanner/me', { headers: { cookie: `${SESSION_COOKIE}=${c}`, 'sec-fetch-site': 'cross-site' } }), 403, 'cross_origin_refused');
+    isProblem(await req(app, goodEnv(), 'GET', '/scanner/me'), 401, 'unauthenticated');
+  });
+  it('logs never hold a key, a cookie value or a secret', async () => {
+    const app = mk();
+    const c = cookieFrom(await signIn(app, goodEnv(), keys[0]));
+    await me(app, goodEnv(), { cookie: c }); await me(app, goodEnv(), { key: keys[1] });
+    const all = JSON.stringify(logs);
+    for (const s of [...keys, c, SECRET]) expect(all).not.toContain(s);
+  });
+  it('timingSafeEqual', () => {
+    const a = new Uint8Array([1, 2, 3]);
+    expect(timingSafeEqual(a, new Uint8Array([1, 2, 3]))).toBe(true);
+    expect(timingSafeEqual(a, new Uint8Array([1, 2, 4]))).toBe(false);
+    expect(timingSafeEqual(a, new Uint8Array([1, 2]))).toBe(false);
+  });
+});

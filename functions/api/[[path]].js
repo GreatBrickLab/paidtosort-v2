@@ -46,7 +46,8 @@ export async function onRequest(ctx) {
   let route = "unmatched";
   try {
     const handler = routes[key];
-    if (url.pathname.startsWith("/api/v1/scanner/")) {
+    // /api/v1/auth/*: A&S preview-only test sign-in/sign-out, inside the scanner bundle (404 unless preview is fully set up).
+    if (url.pathname.startsWith("/api/v1/scanner/") || url.pathname.startsWith("/api/v1/auth/")) {
       route = "scanner";
       res = await handleScanner(ctx.request, ctx.env, ctx);
     } else if (handler) {
