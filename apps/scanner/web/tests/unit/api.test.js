@@ -1,6 +1,6 @@
 // The API client: the one place that calls fetch.
 import {describe, it, expect} from 'vitest';
-import {call, createBatch, downloadFile, reason, retryAfterSeconds, AUTO_RETRY_MAX_S} from '../../../../../public/scanner/js/api.js';
+import {call, createBatch, downloadFile, listFinds, reason, retryAfterSeconds, AUTO_RETRY_MAX_S} from '../../../../../public/scanner/js/api.js';
 
 const reply = (status, body, headers = {}) => new Response(body === undefined ? null : JSON.stringify(body), {status, headers: {'content-type': status < 400 ? 'application/json' : 'application/problem+json', ...headers}});
 function fakeFetch(...replies) {
@@ -9,6 +9,43 @@ function fakeFetch(...replies) {
   return {f, calls};
 }
 const noSleep = () => Promise.resolve();
+
+const hangs = () => ({calls: [], f(url, init) { this.calls.push(init); return new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(init.signal.reason ?? new Error('aborted')))); }});
+
+describe('api timeout', () => {
+  it('a request that never answers ends as "Still saving, try again", not as no connection', async () => {
+    const h = hangs();
+    const r = await call('POST', '/batches/bat_1/finish', {fetchImpl: (u, i) => h.f(u, i), timeoutMs: 20});
+    expect(r).toMatchObject({ok: false, status: 0, problem: {code: 'timeout'}});
+    expect(reason(r)).toBe('Still saving, try again.');
+    expect(h.calls[0].signal).toBeInstanceOf(AbortSignal);
+  });
+  it('uses AbortSignal.timeout at 25 s for a normal call and 60 s for a photo upload', async () => {
+    const seen = [];
+    const real = AbortSignal.timeout;
+    AbortSignal.timeout = ms => { seen.push(ms); return new AbortController().signal; };
+    try {
+      const {f} = fakeFetch(reply(200, {}), reply(200, {}));
+      await call('GET', '/me', {fetchImpl: f});
+      await call('POST', '/cards', {fetchImpl: f, form: new FormData()});
+    } finally { AbortSignal.timeout = real; }
+    expect(seen).toEqual([25000, 60000]);
+  });
+  it('without AbortSignal.timeout a timer and AbortController still end the request', async () => {
+    const real = AbortSignal.timeout;
+    AbortSignal.timeout = undefined;
+    try {
+      const h = hangs();
+      const r = await call('GET', '/me', {fetchImpl: (u, i) => h.f(u, i), timeoutMs: 20});
+      expect(r).toMatchObject({ok: false, status: 0, problem: {code: 'timeout'}});
+    } finally { AbortSignal.timeout = real; }
+  });
+  it('a real network failure is still "No connection"', async () => {
+    const {f} = fakeFetch(new TypeError('Failed to fetch'));
+    const r = await call('GET', '/me', {fetchImpl: f});
+    expect(r).toMatchObject({status: 0, problem: {code: 'offline'}});
+  });
+});
 
 describe('api client', () => {
   it('writes carry an Idempotency-Key of 8 to 128 chars; reads do not', async () => {
@@ -86,5 +123,13 @@ describe('api client', () => {
     }
     for (const [body, type] of [['Drawer,Type\r\n', 'text/csv; charset=utf-8'], ['{"lots":[]}', 'application/json'], ['<?xml version="1.0"?>', 'text/xml']])
       expect(await downloadFile('/x', {fetchImpl: answer(body, type)}), type).toMatchObject({ok: true});
+  });
+  it('asks the finds list for held figs only, with no amount fields', async () => {
+    const list = () => reply(200, {object: 'list', data: [], has_more: false, next_cursor: null});
+    const {f, calls} = fakeFetch(list(), list());
+    await listFinds('held', {}, {fetchImpl: f});
+    await listFinds('held', {cursor: 'abc', limit: 50}, {fetchImpl: f});
+    expect(calls.map(c => c.url)).toEqual(['/api/v1/scanner/finds?type=held&limit=50', '/api/v1/scanner/finds?type=held&limit=50&cursor=abc']);
+    expect(calls.every(c => c.init.method === 'GET' && !c.init.body)).toBe(true);
   });
 });
