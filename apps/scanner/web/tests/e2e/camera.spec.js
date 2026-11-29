@@ -193,6 +193,22 @@ test("Chris's real mat photo (4 parts, one clear) gets exactly 4 boxes, none fla
   if (process.env.SHOTS_DIR) await page.locator('[data-slot="box-photo"]').screenshot({path: `${process.env.SHOTS_DIR}/finder-chris-sample-4-boxes.png`});
 });
 
+// Slice 4d.1 (preview retest of e051a4fc): Chris's photo cut so that a part is sliced by the photo edge. The preview's own
+// edge-test shots couldn't be copied here, so these are the same cuts made from the repo's copy of Chris's photo (1500 px wide):
+// x = 164 is x = 440 on the full-size photo, slicing only the clear panel; y = 170 slices only the mask.
+for (const [file, what] of [['edge-test-panel-cut-left.jpg', 'the clear panel cut by the left edge'], ['edge-test-mask-cut-top.jpg', 'the mask cut by the top edge']]) {
+  test(`${what}: the 3 whole parts get boxes, exactly 1 part is cut off, no box on the empty bright mat`, async ({page}) => {
+    await ready(page);
+    const chooser = page.waitForEvent('filechooser');
+    await page.click('[data-action="upload"]');
+    await (await chooser).setFiles(fileURLToPath(new URL(`../fixtures/${file}`, import.meta.url)));
+    await expect(boxes(page)).toHaveCount(3);
+    await expect(page.locator('[data-slot="dock"]')).toContainText('A part is cut off at the edge of the photo. Move it in from the edge and retake.');
+    await expect(page.locator('[data-slot="dock"]')).not.toContainText('parts are cut off');
+    await expect(page.locator('[data-slot="dock"]')).not.toContainText('Two parts in one box?');
+  });
+}
+
 test('photos wait for a drawer label, and pause while offline', async ({page, context}) => {
   await ready(page, null);
   await expect(page.locator('[data-action="upload"]')).toBeDisabled();

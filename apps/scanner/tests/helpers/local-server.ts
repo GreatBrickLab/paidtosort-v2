@@ -4,7 +4,7 @@
 // Session tokens live in memory for the life of the process only.
 //   npx tsx tests/helpers/local-server.ts --port 4791
 // Test-only routes: GET /__test/sign-in?as=<who>&next=/scanner/ , GET /__test/sign-out , POST /__test/reset ,
-//   POST /__test/recognizer {next:[busy|error|timeout|none|hang|sure|unsure|wanted]} (forced answers, in order), GET /__test/recognizer (crop sizes seen)
+//   POST /__test/recognizer {next:[busy|error|timeout|none|hang|sure|unsure|low|wanted]} (forced answers, in order), GET /__test/recognizer (crop sizes seen)
 // Part naming is the sample stand-in (SampleRecognizer) unless a test forces answers.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';

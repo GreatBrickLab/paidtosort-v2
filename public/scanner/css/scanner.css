@@ -126,6 +126,7 @@ a{color:var(--teal-ink);font-weight:700}
 .badges{display:flex;flex-wrap:wrap;gap:var(--sp1) var(--sp2)}
 .badge{display:inline-flex;align-items:center;min-height:24px;padding:0 var(--sp2);border-radius:var(--r-pill);font-size:var(--fs-sm);font-weight:800;background:var(--navy-50);color:var(--navy)}
 .badge-new_lot{background:var(--teal-50);color:var(--teal-ink)}
+.tag-check{display:inline-flex;align-items:center;min-height:24px;padding:0 var(--sp2);border-radius:var(--r-pill);font-size:var(--fs-sm);font-weight:800;vertical-align:middle;background:var(--warn-bg);color:var(--warn)}
 .badge-check_color,.badge-check_mold{background:var(--warn-bg);color:var(--warn)}
 .badge-parts_we_need{background:var(--gold-50);color:var(--ink)}
 .chips{display:flex;flex-wrap:wrap;gap:var(--sp2)}

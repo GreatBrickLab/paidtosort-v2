@@ -23,9 +23,16 @@ export function picture(thumb, cls = 'card-pic') {
 /** Always ringed (DESIGN-ROUND2 #15), so black shows in dark mode and white in light mode. */
 export const swatch = id => h('span', {class: `swatch${id === null || id === undefined ? ' swatch-none' : ` part-${id}`}`, 'aria-hidden': 'true'});
 
+/** The part shown: the chosen one, else naming's top match. A name we have is never hidden (preview, Nov 29). */
+const shown = c => c.chosen ?? c.identify?.candidates?.[0] ?? null;
+/** Below the auto-pick cutoff (server: top score under 0.70, or the top two within 0.05) the top match is marked "check". */
+const unsure = c => !c.chosen && c.state === 'check_by_hand';
+
 function title(c) {
-  if (!c.chosen) return STATE[c.state] ?? 'Part';
-  return [h('span', {class: 'mono part-no'}, c.chosen.part_no), ' ', h('span', {class: 'part-name'}, c.chosen.name)];
+  const p = shown(c);
+  if (!p) return STATE[c.state] ?? 'Part';
+  return [h('span', {class: 'mono part-no'}, p.part_no), ' ', h('span', {class: 'part-name'}, p.name),
+    unsure(c) ? [' ', h('span', {class: 'tag-check'}, 'check')] : null];
 }
 const where = c => [c.photo_number ? `Photo ${c.photo_number}` : null, c.box ? `Box ${c.box}` : null, c.drawer_code ? `Drawer ${c.drawer_code}` : null].filter(Boolean).join(' · ');
 
@@ -40,7 +47,7 @@ function stateRow(c, job) {
       : a(`${why} The picture isn't on this device any more, so drop it or put it with the unknowns.`);
   }
   if (c.state === 'no_match') return a('Naming found no match. Drop it, or put it with the unknowns.');
-  if (c.state === 'check_by_hand') return a('Not sure which part this is. Pick the right one below, or drop it.');
+  if (c.state === 'check_by_hand') return a('Naming isn\'t sure. Check it against the part, pick the right one below, or drop it.');
   return null;
 }
 
@@ -80,7 +87,7 @@ function decisions(c) {
 
 /** The next card: everything needed to decide it, nothing else. */
 export function bigCard(c, {thumb, job, ro} = {}) {
-  const sure = c.chosen && c.state === 'pending' ? pct(c.chosen.score) : null;
+  const sure = c.state === 'pending' || unsure(c) ? pct(shown(c)?.score) : null;
   return h('article', {class: 'card card-next', 'data-card': c.id, 'data-state': c.state, 'aria-labelledby': `card-h-${c.id}`},
     picture(thumb),
     h('div', {class: 'card-info'},
@@ -97,7 +104,7 @@ export function compactCard(c, {thumb} = {}) {
   return h('div', {class: 'card card-compact', 'data-card': c.id, 'data-state': c.state},
     h('button', {type: 'button', class: 'card-open', 'data-action': 'expand', 'data-card': c.id},
       picture(thumb, 'card-pic-sm'),
-      h('span', {class: 'card-line'}, h('span', {class: 'card-title-sm'}, h('span', {class: 'sr-only'}, 'Open: '), title(c)), h('span', {class: 'muted'}, `${where(c)} · ${STATE[c.state]}`))));
+      h('span', {class: 'card-line'}, h('span', {class: 'card-title-sm'}, h('span', {class: 'sr-only'}, 'Open: '), title(c)), h('span', {class: 'muted'}, [where(c), c.state === 'pending' || unsure(c) ? pct(shown(c)?.score) : null, STATE[c.state]].filter(Boolean).join(' · ')))));
 }
 
 /** A decided card: picture, qty, swatch, part, and its way back. */
@@ -106,7 +113,7 @@ export function thinCard(c, {thumb, ro} = {}) {
   return h('div', {class: `card card-thin${muted ? ' is-muted' : ''}`, 'data-card': c.id, 'data-state': c.state},
     picture(thumb, 'card-pic-xs'),
     h('p', {class: 'card-line'},
-      h('span', {class: 'card-title-sm'}, c.chosen ? [swatch(c.color_id), ' ', title(c)] : where(c)),
+      h('span', {class: 'card-title-sm'}, c.chosen ? [swatch(c.color_id), ' ', title(c)] : shown(c) ? title(c) : where(c)),
       h('span', {class: 'muted'}, [`× ${c.qty}`, STATE[c.state], c.badges.includes('new_lot') && c.state === 'approved' ? 'New lot' : null].filter(Boolean).join(' · '))),
     ro ? null : c.state === 'approved'
       ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'reopen', 'data-card': c.id, 'aria-label': `Reopen ${c.chosen?.part_no ?? 'card'}`}, 'Reopen')

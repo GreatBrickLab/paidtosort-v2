@@ -7,11 +7,14 @@
 //   3. Mask: (far from the mat and not shadow) or crisp. 8-connected fragments.
 //   4. groupFragments: fragments within `gap` px join, but a group never holds two solid fragments, so two ordinary parts
 //      are never glued together; a solid part only takes in scraps up to `absorb` of its box area.
-//   5. A group whose outline is mostly soft (soft shadow, glare) is dropped. One within 1 px of the photo edge goes to
-//      `clipped` (a part cut off by the frame, or the table past the mat), not to `parts`.
+//   5. A group whose outline is mostly soft (soft shadow, glare) is dropped, and so is one that is only the mat made brighter
+//      or darker (a washed-out patch, vignette, grain) unless its outline is far crisper than the grain (partLike). One
+//      within 1 px of the photo edge goes to `clipped` (a part cut off by the frame, or the table past the mat), never to
+//      `parts`; it passes the same filters, so mat texture along an edge is never counted as a cut-off part.
 
 export const DETECT = Object.freeze({sensitivity: 30, edgeFactor: 4, edgeMin: 40, shadowMin: 0.5, shadowTint: 12, gap: 8, solidDiff: 60,
-  solidFraction: 0.5, absorb: 0.25, minArea: 80, minEdgeSupport: 0.25});
+  solidFraction: 0.5, absorb: 0.25, minArea: 80, minEdgeSupport: 0.25, toneTint: 14,
+  minColorful: 0.15, rimContrast: 2});
 
 const feats = (u, v) => [1, u, v, u * u, u * v, v * v];
 const dot = (c, f) => { let s = 0; for (let k = 0; k < 6; k++) s += c[k] * f[k]; return s; };
@@ -47,7 +50,7 @@ export function fitBackground(data, w, h) {
 
 function evidence(img, coef, o) {
   const {data, width: w, height: h} = img; const n = w * h;
-  const diff = new Float32Array(n), grad = new Float32Array(n), shadow = new Uint8Array(n), lum = new Float32Array(n); const bg = [0, 0, 0];
+  const diff = new Float32Array(n), grad = new Float32Array(n), shadow = new Uint8Array(n), tone = new Uint8Array(n), lum = new Float32Array(n); const bg = [0, 0, 0];
   for (let y = 0, i = 0; y < h; y++) {
     const v = y / h - 0.5;
     for (let x = 0; x < w; x++, i++) {
@@ -58,7 +61,9 @@ function evidence(img, coef, o) {
       // The best brightness-only explanation, pixel = s x background: a shadow is the mat, darker, same tint.
       const s = (r * bg[0] + g * bg[1] + b * bg[2]) / (bg[0] * bg[0] + bg[1] * bg[1] + bg[2] * bg[2] || 1);
       const er = r - s * bg[0], eg = g - s * bg[1], eb = b - s * bg[2];
-      shadow[i] = s > o.shadowMin && s < 1 && er * er + eg * eg + eb * eb < o.shadowTint * o.shadowTint ? 1 : 0;
+      const tint = er * er + eg * eg + eb * eb;
+      shadow[i] = s > o.shadowMin && s < 1 && tint < o.shadowTint * o.shadowTint ? 1 : 0;
+      tone[i] = s > o.shadowMin && tint < o.toneTint * o.toneTint ? 1 : 0;
       lum[i] = 0.299 * r + 0.587 * g + 0.114 * b;
     }
   }
@@ -69,7 +74,7 @@ function evidence(img, coef, o) {
   }
   const sample = []; for (let i = 0; i < n; i += 17) sample.push(grad[i]);
   sample.sort((a, b) => a - b);
-  return {diff, grad, shadow, edgeThr: Math.max(o.edgeMin, o.edgeFactor * (sample[sample.length >> 1] ?? 0))};
+  return {diff, grad, shadow, tone, edgeThr: Math.max(o.edgeMin, o.edgeFactor * (sample[sample.length >> 1] ?? 0))};
 }
 
 /** 8-connected components of a mask: {labels, blobs: [{id, pixels}]}. */
@@ -156,6 +161,26 @@ function edgeSupport(pixels, ev, w) {
   return outline ? crisp / outline : 0;
 }
 
+const median = a => { if (!a.length) return 0; const b = Float32Array.from(a).sort(); return b[b.length >> 1]; };
+/**
+ * {colorful, rim, thr}: the share of pixels the mat can't explain by brightness alone (a washed-out or vignetted patch of mat
+ * scores 0), the median gradient on the outline (photo border excluded) and the crisp-edge threshold.
+ */
+export function groupStats(pixels, ev, w, h, o) {
+  const set = new Set(pixels); let colorful = 0; const rim = [];
+  for (const p of pixels) {
+    const x = p % w, y = (p / w) | 0;
+    if (ev.diff[p] > o.sensitivity && !ev.tone[p]) colorful++;
+    if (x <= 1 || y <= 1 || x >= w - 2 || y >= h - 2) continue;
+    if (set.has(p - 1) && set.has(p + 1) && set.has(p - w) && set.has(p + w)) continue;
+    rim.push(Math.max(ev.grad[p], ev.grad[p - 1], ev.grad[p + 1], ev.grad[p - w], ev.grad[p + w]));
+  }
+  return {colorful: colorful / pixels.length, rim: median(rim), thr: ev.edgeThr};
+}
+
+/** A part differs from the mat in color, or (clear and gray parts) has an outline much crisper than the mat's grain. */
+export const partLike = (st, o) => st.colorful >= o.minColorful || st.rim >= o.rimContrast * st.thr;
+
 /**
  * {parts, clipped, width, height}. Each is [{x, y, w, h, area, solid, pixels}] (pixel indexes, for proposeSplit); parts
  * top to bottom. A solid part's box holds only its colored pixels, so rim highlights don't pad it.
@@ -171,7 +196,7 @@ export function detect(img, options = {}) {
     const core = g.solid ? g.pixels.filter(p => ev.diff[p] > o.sensitivity && !ev.shadow[p]) : [];
     const box = bounds(core.length ? core : g.pixels, w);
     if (g.pixels.length < o.minArea || Math.min(box.w, box.h) < 6) continue;
-    if (edgeSupport(g.pixels, ev, w) < o.minEdgeSupport) continue;
+    if (edgeSupport(g.pixels, ev, w) < o.minEdgeSupport || !partLike(groupStats(g.pixels, ev, w, h, o), o)) continue;
     const pixels = g.pixels.filter(p => { const x = p % w, y = (p / w) | 0; return x >= box.x && x < box.x + box.w && y >= box.y && y < box.y + box.h; });
     const part = {...box, area: pixels.length, solid: g.solid, pixels};
     // The Sobel border is 0, so "at the photo edge" means within 1 px.

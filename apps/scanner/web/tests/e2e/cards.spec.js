@@ -110,6 +110,22 @@ test('deciding cards: qty -/+, color chips, Approve moves focus to the next card
   await expect(page.locator(`#card-h-${second}`)).toBeFocused();
 });
 
+test('below the auto-pick cutoff the card still shows the top match, its % and "check"; never a hidden name', async ({page, request}) => {
+  await ready(page);
+  await force(request, ['low', 'unsure']);
+  await shoot(page, await photo(page, TWO_PARTS));
+  await expect(page.locator('.card[data-state="check_by_hand"]')).toHaveCount(2);
+  // Naming answers arrive in either order, so each card is found by its part.
+  const low = page.locator('.card[data-state="check_by_hand"]', {hasText: '3022'}); const close = page.locator('.card[data-state="check_by_hand"]', {hasText: '3023'});
+  await expect(low).toContainText('3022 Plate 2 x 2 check'); await expect(low).toContainText('67% sure');
+  await expect(close).toContainText('3023 Plate 1 x 2 check'); await expect(close).toContainText('74% sure');
+  await expect(next(page).locator('[data-slot="card-state"]')).toHaveText("Naming isn't sure. Check it against the part, pick the right one below, or drop it.");
+  await expect(page.locator('.card-compact[data-state="check_by_hand"]')).toContainText('% sure · Check by hand');
+  if (await low.locator('[data-action="expand"]').count()) await low.locator('[data-action="expand"]').click();
+  await page.locator('.card-next[data-state="check_by_hand"] [data-action="pick"]').first().click();
+  await expect(page.locator('.card-next[data-state="pending"] .card-title')).toHaveText('3022 Plate 2 x 2');
+});
+
 test('check by hand, no match and Parts We Need: pick a guess to approve; no match can only be dropped or put with unknowns; a wanted part can only be set aside', async ({page, request}) => {
   await ready(page);
   await force(request, ['unsure', 'none']);
