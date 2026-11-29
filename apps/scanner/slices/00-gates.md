@@ -39,6 +39,9 @@ State: OPEN (not started), ASKED (request made, waiting), DONE.
 | G-16 | A&S review of `public/_headers` as of slice 3 (COOP on every page; `media-src 'self'` and `worker-src 'self'` on `/scanner/*`) before the camera goes to preview | A&S | Slice 3 on preview | ASKED (slice 3 PR) |
 | G-17 | A person runs the slice 3 checklist on a real phone and a desktop on preview (camera, torch, tap-to-focus, label reading) | Chris or a sorter, after G-11 | Slice 3 ticked | OPEN |
 | G-15 | Platform router 404/405/500 still use the old `{error:{...}}` shape; unify on problem+json | Web Boss (platform router), builder can draft | Before slice 5 | OPEN |
+| G-18 | A&S review of the crop upload to the naming route (slice 4): crops only (one JPEG per kept box, never the photo), at most 300 KB and 1024 px on the long side (server refuses otherwise), signed-in sorter only, nothing image-like stored | A&S | Slice 4 merge | ASKED (slice 4 PR) |
+| G-19 | `RECOGNIZER=sample` (free offline stand-in, names marked "(sample name)") allowed on preview until Chris picks a real namer. Enforced in code: it works only with `AUTH_MODE=preview` on a `*.pts-v2.pages.dev` preview host, 503 everywhere else; `brickognize` answers 503 too | A&S, Web Boss | Slice 4 on preview | ASKED (slice 4 PR) |
+| G-20 | Chris picks the real part namer (Brickognize free public API recommended in the slice 4 PR; nothing wired, no key or account) | Chris, via Web Boss | Real names on preview | ASKED (slice 4 PR) |
 
 ## Asks
 
@@ -49,6 +52,7 @@ State: OPEN (not started), ASKED (request made, waiting), DONE.
 3. Preview test identities (G-4): one sorter, one second sorter (cross-sorter 404 check), one admin.
 4. Migration review (G-5) and a time to ask Chris for his typed OK (G-6).
 5. Recognizer setting on preview (G-7), free tier only.
+7. Review of the crop upload (G-18) and the sample namer on preview (G-19), both in the slice 4 PR.
 6. Your view on ETag / If-Match (G-14) and on settling the security contract (G-9).
 
 ### Parts and Orders

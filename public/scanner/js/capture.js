@@ -1,6 +1,6 @@
 // Camera, frames and crops. Photos stay in memory only (Chris, Nov 23 5:36 PM: "Photos don't need to be stored"): a frame
 // is a canvas, never a file or URL, and it is released when the box check ends. Nothing here writes to storage or the network.
-import {CROP, padBox} from './shared/finder.js';
+import {CROP, FINDER, padBox} from './shared/finder.js';
 
 let worker = null; let nextId = 1; const waiting = new Map();
 const WORKER_TIMEOUT_MS = 20000;
@@ -69,11 +69,11 @@ function pixels(src, longSide, area = {x: 0, y: 0, w: src.width, h: src.height})
 /** {dark, blurry} for the inline warning (Chris, Nov 23 2:23 PM: warn with quick tips, no auto-retake). */
 export const checkQuality = frame => inWorker('quality', pixels(frame, 320).img);
 
-/** Boxes {x, y, w, h} in frame pixels, in reading order. */
+/** Boxes {x, y, w, h, touching} in frame pixels, in reading order, found on a FINDER.longSide copy. */
 export async function findParts(frame) {
-  const {img, k} = pixels(frame, 640);
+  const {img, k} = pixels(frame, FINDER.longSide);
   const boxes = await inWorker('find', img);
-  return boxes.map(b => ({x: b.x / k, y: b.y / k, w: b.w / k, h: b.h / k}));
+  return boxes.map(b => ({x: b.x / k, y: b.y / k, w: b.w / k, h: b.h / k, touching: b.touching}));
 }
 
 async function jpeg(c) {
@@ -98,7 +98,7 @@ export async function cropBoxes(frame, boxes) {
       blob = await jpeg(c); side = Math.floor(side * CROP.shrink);
     }
     const empty = await inWorker('empty', pixels(c, 256).img);
-    const tk = Math.min(1, 160 / Math.max(c.width, c.height));
+    const tk = Math.min(1, 320 / Math.max(c.width, c.height));
     const thumb = canvas(c.width * tk, c.height * tk); thumb.getContext('2d').drawImage(c, 0, 0, thumb.width, thumb.height);
     release(c);
     out.push({blob, thumb, empty});

@@ -1,13 +1,14 @@
 // Composition: the platform shell (src/platform) + the scanner section (src/scanner), mounted at /api/v1.
 import { API_BASE } from './platform/conventions';
 import { type AuthVerifier, requireAuth, requireRole } from './platform/auth';
-import { PreviewVerifier, type PreviewAuthEnv, SignInLimiter, mountPreviewAuth } from './platform/preview-auth';
+import { PREVIEW_HOST_RE, PreviewVerifier, type PreviewAuthEnv, SignInLimiter, mountPreviewAuth } from './platform/preview-auth';
 import { bodyCap, noImagesExcept, oneCredentialOnly, sameSiteForCookies } from './platform/security';
 import { ID_LIMITS, MAX_JSON_BODY_BYTES, cropCountGuard } from './scanner/limits';
 import { createPlatformApp, newSectionRouter } from './platform/base';
 import { createScannerRouter, type ScannerDeps } from './scanner/api';
 import { FixtureCatalog } from './scanner/adapters/catalog';
-import { BrickognizeRecognizer, NotConfiguredRecognizer } from './scanner/adapters/recognizer';
+import { NotConfiguredRecognizer, type Recognizer } from './scanner/adapters/recognizer';
+import { SampleRecognizer } from './scanner/adapters/sample-recognizer';
 import { R } from './scanner/routes';
 import spec from '../contract/openapi.json';
 
@@ -80,7 +81,7 @@ export function createApp(over: AppOverrides = {}) {
     const env = c.env as Env;
     return {
       db: env.DB, catalog: new FixtureCatalog(),
-      recognizer: env.RECOGNIZER === 'brickognize' ? new BrickognizeRecognizer() : new NotConfiguredRecognizer(), // never a stub in shipped code (G6)
+      recognizer: pickRecognizer(env, c.req.url),
       identifyHourlyLimit: env.IDENTIFY_HOURLY_LIMIT ? Number(env.IDENTIFY_HOURLY_LIMIT) : ID_LIMITS.perHour,
       identifyPerMinuteLimit: env.IDENTIFY_PER_MINUTE_LIMIT ? Number(env.IDENTIFY_PER_MINUTE_LIMIT) : ID_LIMITS.perMinute,
       spec, ...over.deps,
@@ -93,3 +94,18 @@ export function createApp(over: AppOverrides = {}) {
 }
 
 export { newSectionRouter };
+
+/**
+ * RECOGNIZER picks part naming, per request. Everything but one case refuses with 503 `recognizer_not_configured`:
+ * - `sample` (the free offline stand-in, names end in "(sample name)") only when AUTH_MODE=preview AND the request host is
+ *   a preview deployment host (PREVIEW_HOST_RE, the same rule as A&S's preview sign-in). Anywhere else it is off.
+ * - `brickognize` is off too (A&S, Nov 29): no crop may reach an outside service until Chris picks a namer.
+ * Exported for tests.
+ */
+export function pickRecognizer(env: Pick<Env, 'RECOGNIZER' | 'AUTH_MODE'> | undefined, requestUrl: string): Recognizer {
+  if (env?.RECOGNIZER === 'sample' && env.AUTH_MODE === 'preview' && isPreviewHost(requestUrl)) return new SampleRecognizer();
+  return new NotConfiguredRecognizer();
+}
+function isPreviewHost(url: string): boolean {
+  try { return PREVIEW_HOST_RE.test(new URL(url).hostname.toLowerCase()); } catch { return false; }
+}

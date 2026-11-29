@@ -18,6 +18,7 @@ import {
   finds, firstUndecided, isUndecided, itemType, lots, orderedCards, reduce, rejectReason, validColor,
 } from './reducer';
 import { Conflict, type NewEvent, Store } from './store';
+import { CROP_MAX_PX, jpegSize } from './crop';
 import { type BatchRow, batchView, cardView, drawerViews, finishSummary, summaryOf } from './views';
 import { R } from './routes';
 
@@ -360,6 +361,9 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
     const crop = form.crop as File;
     if (crop.size > MAX_CROP) throw problem(413, 'crop_too_large', { detail: `Crops must be 300 KB or smaller (this one is ${Math.ceil(crop.size / 1024)} KB).` });
     if (crop.size === 0) throw problem(400, 'invalid_request', { errors: [{ field: 'form.crop', message: 'Empty file' }] });
+    const size = jpegSize(new Uint8Array(await crop.slice(0, 64 * 1024).arrayBuffer()));
+    if (!size) throw problem(400, 'invalid_request', { errors: [{ field: 'form.crop', message: 'A crop must be a JPEG image' }] });
+    if (Math.max(size.w, size.h) > CROP_MAX_PX) throw problem(413, 'crop_too_large', { detail: `Crops must be ${CROP_MAX_PX} px or smaller on the long side (this one is ${size.w} x ${size.h}).` });
     return crop;
   }
   /**

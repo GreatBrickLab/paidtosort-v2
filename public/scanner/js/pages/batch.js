@@ -1,15 +1,19 @@
-// S2: the batch screen. One list (drawer dividers and photo rows; cards in slice 4) and the live edge below it.
-// Everything shown is reduce(server events + this device's outbox) from batch-log.js; this page keeps no store of its own.
+// S2: the batch screen. One list (drawer dividers, photo rows and their cards) and the live edge below it.
+// The batch is reduce(server events + this device's outbox) from batch-log.js; cards are the server's card views with this
+// device's waiting card events laid on top (shared/cards.js). Card taps are events in the same outbox, so they work offline.
 import {h, clear, put} from '../ui/dom.js';
 import {getBatch, reason} from '../api.js';
 import {openBatchLog} from '../batch-log.js';
 import {normDrawer} from '../shared/reducer.js';
 import {gatePanel, whoAmI} from '../ui/gate.js';
-import {timeline} from '../ui/timeline.js';
+import {timeline, listOrder} from '../ui/timeline.js';
+import {overlay, isDecided} from '../shared/cards.js';
+import {createCardStore} from '../card-store.js';
+import {createIdentifyQueue} from '../identify-queue.js';
 import {nextText, syncLine, refusedRows, drawerForm} from '../ui/live-edge.js';
 import {createDock} from '../ui/capture-dock.js';
 import {syncText} from '../batch-log.js';
-import {applyTheme} from '../prefs.js';
+import {applyTheme, loadPrefs} from '../prefs.js';
 
 const STATUS = {open: 'Open', finished: 'Finished', processed: 'Processed'};
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -37,9 +41,18 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
   const input = form.querySelector('#drawer-code'); const err = form.querySelector('#drawer-err');
   const top = document.querySelector('[data-slot="sync-top"]');
   const seen = new Map();
-  const swap = (key, sig, el, build) => { if (seen.get(key) === sig) return; seen.set(key, sig); put(clear(el), build()); };
+  const swap = (key, sig, el, build) => { if (seen.get(key) === sig) return false; seen.set(key, sig); put(clear(el), build()); return true; };
+  // Re-rendering the list must not lose the sorter's place: the same control (or its card's heading) gets focus back.
+  const focusKey = () => { const a = document.activeElement?.closest?.('[data-card],[data-job]'); return a && slots.list.contains(a) ? {card: a.dataset.card, job: a.dataset.job, action: document.activeElement.dataset.action} : null; };
+  function refocus(k) {
+    if (!k) return;
+    const scope = k.card ? `[data-card="${CSS.escape(k.card)}"]` : `[data-job="${CSS.escape(k.job)}"]`;
+    const el = slots.list.querySelector(`${scope}[data-action="${k.action}"]:not([disabled])`) ?? slots.list.querySelector(`#card-h-${CSS.escape(k.card ?? '')}`);
+    el?.focus({preventScroll: true});
+  }
+  function focusCard(id) { requestAnimationFrame(() => { const el = document.getElementById(`card-h-${id}`); el?.scrollIntoView({block: 'nearest'}); el?.focus({preventScroll: true}); }); }
 
-  let log = null; let dock = null;
+  let log = null; let dock = null; let store = null; let queue = null; let openId = null; let cards = []; let nextId = null;
   function render() {
     const st = log.state(); const s = log.status();
     if (s.gone) { log.close(); return stop(gatePanel('missing')); }
@@ -51,7 +64,14 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
       h('p', {class: 'muted'}, [st.condition === 'N' ? 'New' : 'Used', plural(st.drawers.length, 'drawer'), mine ? null : owner.name].filter(Boolean).join(' · ')),
       h('div', {class: 'row-inline'}, h('a', {class: 'btn btn-line', href: '/scanner/', 'data-action': 'back-to-batches'}, 'Back to your batches'))]);
     const inMemory = st.photo_list.filter(p => dock.cropsFor(p.id)).map(p => p.id);
-    swap('list', JSON.stringify([st.drawers, st.current_drawer, st.photo_list, inMemory]), slots.list, () => [h('h2', {id: 'drawers-h'}, 'Drawers'), timeline(st, dock.cropsFor)]);
+    cards = overlay(listOrder(st, store.list()), [...log.eventsAfter(store.loadedSeq()), ...log.waitingEvents()]);
+    const open = cards.filter(c => !isDecided(c));
+    nextId = open.some(c => c.id === openId) ? openId : open[0]?.id ?? null;
+    const jobs = queue.jobs();
+    const keep = focusKey();
+    const changed = swap('list', JSON.stringify([st.drawers, st.current_drawer, st.photo_list, inMemory, cards, jobs, nextId, ro]), slots.list,
+      () => [h('h2', {id: 'drawers-h'}, 'Drawers'), timeline(st, dock.cropsFor, {cards, jobs, nextId, ro: Boolean(ro)})]);
+    if (changed) refocus(keep);
     swap('next', `${ro}|${st.current_drawer}`, slots.next, () => h('p', {'data-slot': 'next'}, nextText(st, ro)));
     form.hidden = !!ro;
     dockSlot.hidden = !!ro;
@@ -83,11 +103,33 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     if (el.dataset.action === 'retry-sync') log.retryNow();
     if (el.dataset.action === 'dismiss-rejected') { log.dismissRejected(); input.focus(); }
     if (el.dataset.action === 'reload-list') location.reload();
+    const card = cards.find(c => c.id === el.dataset.card);
+    if (el.dataset.action === 'retry-identify') queue.retry(el.dataset.card ?? el.dataset.job);
+    if (card) cardAction(el.dataset.action, card, el);
   });
+  async function cardAction(a, c, el) {
+    const decide = async state => { const wasNext = c.id === nextId; openId = null; await log.append('card.decided', {card_id: c.id, state}); if (wasNext && nextId) focusCard(nextId); };
+    const edit = (field, to) => log.append('card.edited', {card_id: c.id, field, to});
+    if (a === 'approve') decide('approved');
+    if (a === 'drop') decide('dropped');
+    if (a === 'unknown') decide('unknown');
+    if (a === 'set-aside') decide('set_aside');
+    if (a === 'undo' || a === 'reopen') log.append('card.reopened', {card_id: c.id});
+    if (a === 'qty-minus' && c.qty > 1) edit('qty', c.qty - 1);
+    if (a === 'qty-plus' && c.qty < 9999) edit('qty', c.qty + 1);
+    if (a === 'color') edit('color_id', Number(el.dataset.color));
+    if (a === 'pick') edit('pick', Number(el.dataset.index));
+    if (a === 'expand') { openId = c.id; render(); focusCard(c.id); }
+  }
 
-  log = await openBatchLog(id, {user: w.me.user, onChange: () => log && dock && render()});
-  dock = createDock({log, onLabel: openDrawer, blocked: () => (!log.state().current_drawer ? 'Scan the drawer label first. Every photo goes into that drawer.'
-    : !log.status().online ? 'Offline: taking photos is paused. Everything already done is kept on this device.' : null)});
+  const ready = () => log && dock && store && queue;
+  log = await openBatchLog(id, {user: w.me.user, onChange: () => { if (!ready()) return; queue.pump(); store.seen(log.lastSeq()); render(); }});
+  store = createCardStore(id, {onChange: () => ready() && render()});
+  queue = createIdentifyQueue(id, {isSent: e => log.isSent(e), isOnline: () => log.status().online, onChange: () => ready() && render(), onCard: () => store.refresh()});
+  dock = createDock({log, onLabel: openDrawer, onPhoto: p => queue.add(p), blocked: () => (!log.state().current_drawer ? 'Scan the drawer label first. Every photo goes into that drawer.'
+    : !log.status().online ? 'Offline: taking photos is paused. Everything already done is kept on this device.'
+    : loadPrefs().captureMode === 'oneAtATime' && (queue.open() || cards.some(c => !isDecided(c))) ? 'One at a time: decide this photo\'s cards before the next photo (change this in Your settings).' : null)});
+  await store.seen(log.lastSeq());
   put(dockSlot, dock.el);
   addEventListener('online', () => log.setOnline(true));
   addEventListener('offline', () => log.setOnline(false));

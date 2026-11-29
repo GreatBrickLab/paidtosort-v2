@@ -1,10 +1,10 @@
 // Your settings. Only settings that change something on the screens that exist today are shown (v1 failure #9);
-// part values and photo mode join when cards and the camera ship.
+// part values join when values can be shown on cards (slice 6).
 import {h} from './dom.js';
 import {SETTINGS} from '../shared/settings-schema.js';
 import {loadPrefs} from '../prefs.js';
 
-const LABELS = {theme: {label: 'Look', system: 'Follow my device', light: 'Light', dark: 'Dark'}};
+const LABELS = {theme: {label: 'Look', system: 'Follow my device', light: 'Light', dark: 'Dark'}, captureMode: {label: 'Photos and cards', photosFirst: 'Take photos first, decide cards later', oneAtATime: 'Decide each photo\'s cards before the next photo'}};
 
 export function settingsPanel(prefs = loadPrefs()) {
   return h('section', {class: 'panel', 'aria-labelledby': 'settings-h'}, h('h2', {id: 'settings-h'}, 'Your settings'),

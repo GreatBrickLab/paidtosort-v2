@@ -141,7 +141,7 @@ export const CardMeta = z.object({
   photo_id: PhotoId.optional(), box: z.number().int().min(1).max(200).optional(), drawer_code: z.string().max(40).optional(), kind: z.enum(['part', 'fig']).optional(),
 }).strict();
 const CropFile = z.custom<File>((v) => typeof File !== 'undefined' && v instanceof File, { message: 'crop must be an image file' })
-  .openapi({ type: 'string', format: 'binary', description: 'One cropped part, max 300 KB. Held in memory for one call, never stored.' });
+  .openapi({ type: 'string', format: 'binary', description: 'One cropped part: a JPEG, max 300 KB and 1024 px on its long side. Held in memory for one call, never stored.' });
 export const CreateCardForm = z.object({
   crop: CropFile,
   meta: z.string().max(2000).openapi({ description: 'JSON text: {"photo_id":"pho_…","box":4,"drawer_code":"test-a1","kind":"part"|"fig"}', example: '{"photo_id":"pho_Hn3kW8qZ2xPm5RtL","box":4}' }),

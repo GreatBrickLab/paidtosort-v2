@@ -1,10 +1,13 @@
-// L-24: zero axe findings and 44 px taps at 390x844 and 1280x800, light and dark, in every batch list, batch screen and camera state.
+// L-24: zero axe findings and 44 px taps at 390x844 and 1280x800, light and dark, in every batch list, batch screen, camera and card state.
 // Saves full-page screenshots to SHOTS_DIR when set (for the slice checklist); never committed.
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {reset, signIn, startBatch, scanLabel, trackErrors} from './helpers.js';
 import {tapSizes} from './checks.js';
 import {photo, TWO_PARTS, DARK} from './photos.js';
+import {fileURLToPath} from 'node:url';
+
+const CHRIS = fileURLToPath(new URL('../fixtures/chris-mat-4parts-20261128.jpg', import.meta.url));
 
 const SIZES = {390: {width: 390, height: 844}, 1280: {width: 1280, height: 800}};
 const SHOTS = process.env.SHOTS_DIR;
@@ -91,13 +94,53 @@ async function cameraStates(page, request, size, theme) {
   await page.locator('.viewer-box[data-box="2"]').click(); await audit(page, tag('box check'));
   await page.click('[data-action="delete-box"]'); await expect(page.locator('[data-action="undo-box"]')).toBeVisible(); await audit(page, tag('box deleted'));
   await page.click('[data-action="looks-good"]');
-  await expect(page.locator('.photo-row .mat')).toHaveCount(2); await audit(page, tag('photo kept'));
+  await expect(page.locator('.photo-row .card')).toHaveCount(2); await expect(page.locator('.card-next')).toBeVisible(); await audit(page, tag('photo kept, cards named'));
   await page.click('[data-action="stop-camera"]');
   await upload(page, DARK); await expect(page.locator('[data-action="use-anyway"]')).toBeVisible(); await audit(page, tag('dark photo'));
   await page.click('[data-action="retake"]');
   await upload(page, TWO_PARTS); await expect(page.locator('.viewer-box')).toHaveCount(2);
   expect(errs, 'console or page errors').toEqual([]);
 }
+
+async function cardStates(page, request, size, theme) {
+  await reset(request);
+  const errs = trackErrors(page);
+  await page.setViewportSize(SIZES[size]);
+  const tag = s => `${size} ${theme} ${s}`;
+  await signIn(page, 'sorterA'); await setTheme(page, theme);
+  await startBatch(page, 'U', {stay: true}); await scanLabel(page, 'a1');
+  await expect(page.locator('.live-edge [data-slot="sync"]')).toHaveText(/^All changes synced/);
+  await request.post('/__test/recognizer', {data: {next: ['sure', 'unsure', 'wanted', 'none']}});
+  const chooser = page.waitForEvent('filechooser'); await page.click('[data-action="upload"]'); await (await chooser).setFiles(CHRIS);
+  await page.click('[data-action="looks-good"]');
+  await expect(page.locator('.card[data-card]')).toHaveCount(4); await audit(page, tag('cards named'));
+  if (SHOTS) {
+    const card = page.locator('.card-next');
+    await card.screenshot({path: `${SHOTS}/${size}-${theme}-card-picture-mat.png`});
+    await page.locator('.cards').evaluate(el => { el.dataset.picture = 'fill'; });
+    await card.screenshot({path: `${SHOTS}/${size}-${theme}-card-picture-fill.png`});
+    await page.locator('.cards').evaluate(el => { el.dataset.picture = 'mat'; });
+  }
+  // The list re-renders when the server answers; read and scroll the next card only once that settles.
+  const nextCard = async () => { let id = null; await expect(async () => { id = await page.locator('.card-next').getAttribute('data-card', {timeout: 1000}); expect(id).toBeTruthy(); }).toPass(); return id; };
+  const first = await nextCard();
+  await page.click('.card-next [data-action="approve"]'); await expect(page.locator(`.card-thin[data-card="${first}"]`)).toBeVisible(); await audit(page, tag('card approved, check by hand next'));
+  const hand = await nextCard();
+  await page.click('.card-next [data-action="drop"]'); await expect(page.locator(`.card-thin[data-card="${hand}"]`)).toBeVisible(); await audit(page, tag('card dropped with undo'));
+  await request.post('/__test/recognizer', {data: {next: Array(6).fill('error')}});
+  await upload(page, TWO_PARTS); await page.click('[data-action="looks-good"]');
+  await expect(page.locator('.card[data-state="error"]')).toHaveCount(2);
+  await expect.poll(async () => (await (await request.get('/__test/recognizer')).json()).seen.length, {timeout: 10000}).toBe(10);
+  await page.locator('.card[data-state="error"] [data-action="expand"]').first().click();
+  await expect(page.locator('[data-action="retry-identify"]')).toHaveCount(1, {timeout: 10000});
+  await expect(async () => { await page.locator('.card-next').scrollIntoViewIfNeeded({timeout: 1000}); }).toPass(); await audit(page, tag('naming failed, retry'));
+  expect(errs, 'console or page errors').toEqual([]);
+}
+
+test('axe 390 light: card states', async ({page, request}) => { await cardStates(page, request, 390, 'light'); });
+test('axe 390 dark: card states', async ({page, request}) => { await cardStates(page, request, 390, 'dark'); });
+test('axe 1280 light: card states', async ({page, request}) => { await cardStates(page, request, 1280, 'light'); });
+test('axe 1280 dark: card states', async ({page, request}) => { await cardStates(page, request, 1280, 'dark'); });
 
 test('axe 390 light: camera and box check states', async ({page, request}) => { await cameraStates(page, request, 390, 'light'); });
 test('axe 390 dark: camera and box check states', async ({page, request}) => { await cameraStates(page, request, 390, 'dark'); });

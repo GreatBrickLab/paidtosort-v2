@@ -35,3 +35,8 @@
   --video-bg:#05131D;
 }
 :root[data-theme="dark"]{--focus:#7fdcd1}
+/* PROPOSED: part colors for swatches, by catalog color id (the same in both themes; the swatch ring keeps dark ones visible).
+   Only the ids the test catalog uses until the real color list arrives with the catalog. */
+:root{
+  --part-1:#FFFFFF;--part-3:#F2CD37;--part-5:#C91A09;--part-7:#0055BF;--part-11:#05131D;--part-85:#6C6E68;--part-86:#A0A5A9;
+}
