@@ -1,7 +1,7 @@
 // The Brickognize adapter with a FAKE fetch. No test ever calls the real service (tests/helpers/no-network.ts blocks it).
 import { existsSync, readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { BrickognizeRecognizer, mapBrickognize, readCapped } from '../src/scanner/adapters/recognizer';
+import { BrickognizeRecognizer, cleanName, mapBrickognize, readCapped, wellFormed } from '../src/scanner/adapters/recognizer';
 
 const blob = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])], { type: 'image/jpeg' });
 type Answer = Response | Error;
@@ -38,6 +38,14 @@ test('upstream names also lose tag characters, variation selectors, soft hyphens
   expect(name('Brick\uD800 1 x 1')).not.toMatch(/[\uD800-\uDFFF]/u);
   expect(name('\u{E0041}\uFE0F\u3164')).toBe('');
   expect(name('Minifig, Torso 😀')).toBe('Minifig, Torso 😀');
+});
+test('without String.prototype.toWellFormed the fallback gives the same names', () => {
+  const names = ['Brick\uD800 1 x 1\uDC00', 'a\uDC00\uD800b', 'Torso 😀', '\uD83D', 'Plate\u202E 1 x 2'];
+  const native = names.map((n) => cleanName(n));
+  const proto = String.prototype as { toWellFormed?: unknown }; const real = proto.toWellFormed;
+  try { delete proto.toWellFormed; expect(names.map((n) => cleanName(n))).toEqual(native); expect(wellFormed('x\uD800y\uDFFFz')).toBe('x\uFFFDy\uFFFDz'); }
+  finally { proto.toWellFormed = real; }
+  expect(native).toEqual(['Brick\uFFFD 1 x 1\uFFFD', 'a\uFFFD\uFFFDb', 'Torso 😀', '\uFFFD', 'Plate 1 x 2']);
 });
 test('empty list → none', async () => { expect(mapBrickognize({ items: [] })).toEqual({ status: 'none' }); });
 test('429 → busy with Retry-After, never retried here; missing Retry-After → 30 s', async () => {

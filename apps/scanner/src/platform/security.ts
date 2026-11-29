@@ -3,13 +3,13 @@
 //
 // ORDER (src/app.ts): header-only guards first (same-origin, one credential), then auth, and only then anything that
 // reads the body (byte cap, no-image scan, crop count). A signed-out caller never makes us read its body.
-import type { MiddlewareHandler } from 'hono';
+import type { Context, MiddlewareHandler } from 'hono';
 import { problem, registerProblemTitles } from './problem';
 
 registerProblemTitles({
   unsupported_media_type: 'Image data is not accepted here', image_data_refused: 'Image data is not accepted here',
   body_too_large: 'The request body is too large', cross_origin_refused: 'Cross-site writes are refused',
-  ambiguous_credentials: 'Send a key or a session cookie, not both',
+  ambiguous_credentials: 'Send a key or a session cookie, not both', download_not_same_origin: 'Download this file from the scanner page',
 });
 
 /** The ONLY cookie that counts as a session (A&S's sign-in). Other cookies (for example an edge access-gate cookie) are ignored. */
@@ -70,6 +70,16 @@ export const sameSiteForCookies: MiddlewareHandler = async (c, next) => {
   }
   await next();
 };
+
+/**
+ * For reads that hand out a file (the export download): a cookie caller must be this site's own page, so `Sec-Fetch-Site`
+ * must be exactly `same-origin`. A typed URL or bookmark (`none`), a sibling subdomain, another site, or no header at all
+ * is refused with 403 `download_not_same_origin`. Key callers carry no ambient credential and are not checked.
+ */
+export function requireSameOriginRead(c: Context) {
+  if (!hasSessionCookie(c.req.header('cookie')) || hasKeyCredential(c.req.header('authorization'))) return;
+  if (c.req.header('sec-fetch-site') !== 'same-origin') throw problem(403, 'download_not_same_origin', { detail: 'Open the batch in the scanner and download it from there.' });
+}
 
 /**
  * M1 / G1: counts the bytes actually received (not Content-Length) and stops reading at the cap (413). Runs AFTER auth.

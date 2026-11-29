@@ -134,7 +134,7 @@ export const R = {
   getExport: createRoute({ method: 'get', path: '/scanner/exports/{export_id}', operationId: 'scannerGetExport', tags: ['scanner-exports'], summary: 'One export', description: 'Scope `exports:create`.',
     request: { params: ExportParams }, responses: { 200: ok(S.Export, 'The export'), ...problems(400, 401, 403, 404) } }),
 
-  downloadExport: createRoute({ method: 'get', path: '/scanner/exports/{export_id}/file', operationId: 'scannerDownloadExport', tags: ['scanner-exports'], summary: 'Download the file', description: "Rebuilt from the event list up to the export's sequence number, so it is always the same file. Scope `exports:create`.",
+  downloadExport: createRoute({ method: 'get', path: '/scanner/exports/{export_id}/file', operationId: 'scannerDownloadExport', tags: ['scanner-exports'], summary: 'Download the file', description: "Rebuilt from the event list up to the export's sequence number, so it is always the same file. Scope `exports:create`. With a session cookie the request must carry `Sec-Fetch-Site: same-origin` (the scanner page's own download link); anything else is 403 `download_not_same_origin`. Key callers are not checked.",
     request: { params: ExportParams },
     responses: { 200: { description: 'The file', headers: { 'Content-Disposition': { schema: { type: 'string' }, description: 'attachment; filename="scan-<batch>-YYYYMMDD-HHMM.<ext>" (Chicago time)' } },
       content: { 'application/xml': { schema: z.string() }, 'text/csv': { schema: z.string() }, 'application/json': { schema: S.ExportJson } } }, ...problems(400, 401, 403, 404) } }),

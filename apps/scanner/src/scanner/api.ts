@@ -7,6 +7,7 @@ import { REPLAY_HEADER, requestHash } from '../platform/idempotency';
 import { decodeCursor, encodeCursor } from '../platform/paging';
 import { problem, registerProblemTitles } from '../platform/problem';
 import { newSectionRouter } from '../platform/base';
+import { requireSameOriginRead } from '../platform/security';
 import { type RateLimitHook, allowAll } from '../platform/ratelimit';
 import type { Catalog } from './adapters/catalog';
 import type { Recognizer, RecognizerResult } from './adapters/recognizer';
@@ -635,6 +636,7 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
   });
 
   add(R.downloadExport, async (c) => {
+    requireSameOriginRead(c);
     const e = env(c); const { export_id } = valid(c, 'param');
     const x = await loadExport(c, export_id);
     const s = reduce(x.batchId, (await e.store.events(x.batchId)).filter((ev) => ev.seq <= x.payload.at_seq));
