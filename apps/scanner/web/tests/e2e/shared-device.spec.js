@@ -28,7 +28,7 @@ test("shared device: the next sorter's session never sends the last sorter's cha
   const samBatch = await startBatch(page, 'U', {stay: true});
   await page.route(EVENTS, hold503);
   await scanLabel(page, 's1');
-  await expect(sync(page)).toContainText('1 change waiting');
+  await expect(sync(page)).toHaveText(/^Not sent: .+ · 1 change waiting$/);
   expect(await stores(page)).toEqual({outbox: [['usr_sam_test', 'S1']], quarantine: []});
   await page.unroute(EVENTS);
 
@@ -80,7 +80,7 @@ test('shared device: a tab left open stops sending when someone else signs in, a
   await startBatch(page, 'U', {stay: true});
   await page.route(EVENTS, hold503);
   await scanLabel(page, 't1');
-  await expect(sync(page)).toContainText('1 change waiting');
+  await expect(sync(page)).toHaveText(/^Not sent: .+ · 1 change waiting$/);
   const other = await context.newPage(); await signIn(other, 'sorterB'); await other.close();
   await page.unroute(EVENTS);
   const sent = []; page.on('request', r => { if (r.method() === 'POST' && r.url().includes('/events')) sent.push(r.postData()); });

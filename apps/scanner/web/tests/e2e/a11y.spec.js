@@ -121,9 +121,11 @@ async function cardStates(page, request, size, theme) {
     await card.screenshot({path: `${SHOTS}/${size}-${theme}-card-picture-fill.png`});
     await page.locator('.cards').evaluate(el => { el.dataset.picture = 'mat'; });
   }
-  const first = await page.locator('.card-next').getAttribute('data-card');
+  // The list re-renders when the server answers; read and scroll the next card only once that settles.
+  const nextCard = async () => { let id = null; await expect(async () => { id = await page.locator('.card-next').getAttribute('data-card', {timeout: 1000}); expect(id).toBeTruthy(); }).toPass(); return id; };
+  const first = await nextCard();
   await page.click('.card-next [data-action="approve"]'); await expect(page.locator(`.card-thin[data-card="${first}"]`)).toBeVisible(); await audit(page, tag('card approved, check by hand next'));
-  const hand = await page.locator('.card-next').getAttribute('data-card');
+  const hand = await nextCard();
   await page.click('.card-next [data-action="drop"]'); await expect(page.locator(`.card-thin[data-card="${hand}"]`)).toBeVisible(); await audit(page, tag('card dropped with undo'));
   await request.post('/__test/recognizer', {data: {next: Array(6).fill('error')}});
   await upload(page, TWO_PARTS); await page.click('[data-action="looks-good"]');
@@ -131,7 +133,7 @@ async function cardStates(page, request, size, theme) {
   await expect.poll(async () => (await (await request.get('/__test/recognizer')).json()).seen.length, {timeout: 10000}).toBe(10);
   await page.locator('.card[data-state="error"] [data-action="expand"]').first().click();
   await expect(page.locator('[data-action="retry-identify"]')).toHaveCount(1, {timeout: 10000});
-  await page.locator('.card-next').scrollIntoViewIfNeeded(); await audit(page, tag('naming failed, retry'));
+  await expect(async () => { await page.locator('.card-next').scrollIntoViewIfNeeded({timeout: 1000}); }).toPass(); await audit(page, tag('naming failed, retry'));
   expect(errs, 'console or page errors').toEqual([]);
 }
 

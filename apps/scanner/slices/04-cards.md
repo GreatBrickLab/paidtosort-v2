@@ -175,6 +175,14 @@ drawings; the names are test names.
 - `RECOGNIZER=sample` on preview means fake names on preview; they are marked "(sample name)" (G-19). The code refuses
   it on any host that isn't a preview host with `AUTH_MODE=preview`.
 - A&S NO-GO fixes (Nov 29): sample namer gated to preview, `brickognize` off, rebased onto `main` at `a1e5eeb` (PR #7
-  merged). PR #8 (sign-in page, LOCKED L-34) had not merged yet, so this branch keeps L-35 to L-38 and leaves L-34 to #8.
+  merged). Rebased again onto `main` at `1bd0ea5` after PR #8 merged; LOCKED keeps L-34 to L-38.
+- CI e2e flakes fixed on the way (Nov 29), each with a unit test that fails without the fix:
+  - `batch-log.js`: a new change now re-renders at once, before the device finishes saving it. Before, a fast second
+    scan read the old state ("Back in drawer 3D." instead of "already open"; T17, also seen on `main`). Before, the sync
+    line could also still say "All changes synced" while a label was being saved, and a reload then lost it (T1).
+  - `batch-log.js`: a change the server took stays on screen until the next pull brings it back, so there is no flicker
+    back to the old drawer.
+  - Tests: the local e2e server keeps idle sockets for 120 s. The card-state axe test waits for the list to settle.
+    The shared-device tests wait for "Not sent" rather than "1 change waiting", which now shows at once.
 - The 390 px card is tall: the info column is narrow, so the color chips and buttons stack. The picture column matches its
   height as the template requires. Chris may prefer the fill picture at 390 px; it is one attribute either way.
