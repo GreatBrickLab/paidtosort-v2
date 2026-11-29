@@ -7,10 +7,40 @@ export const AUTO_RETRY_MAX_S = 5;
 
 export const newKey = () => `web-${crypto.randomUUID()}`;
 
+/** A 409 with one of these, after a timeout, means the earlier try already landed. write_conflict does not: nothing was saved. */
+export const ALREADY_DONE = new Set(['batch_finished', 'card_decided', 'decision_not_allowed']);
+
+/**
+ * One Idempotency-Key for one tap (finish, hold, part-out, keep), reused on every retry of that tap.
+ * A 409 that says the action already happened, after a timeout, is success. The key stays until then.
+ */
+export function stickyAction() {
+  let key = null;
+  let timedOut = false;
+  let used = false;
+  return {
+    key() { return (key ??= newKey()); },
+    timedOut() { return timedOut; },
+    markTimeout() { timedOut = true; },
+    markUsed() { used = true; },
+    /** The last try of this key finished, so the next tap is a new action (for example Keep after Reopen). */
+    fresh() { return used && !timedOut; },
+    async run(fn) {
+      const r = await fn(key ??= newKey());
+      if (r?.problem?.code === 'timeout') { timedOut = true; return r; }
+      if (timedOut && r?.status === 409 && ALREADY_DONE.has(r?.problem?.code)) { key = null; timedOut = false; return {ok: true, status: 200, data: r.data ?? null, already: true}; }
+      if (r?.ok) { key = null; timedOut = false; }
+      return r;
+    },
+  };
+}
+
 /** A hung request must end, or Finish stays on "Finishing…" with its buttons off. Photo uploads get longer on a slow phone link. */
 export const CALL_TIMEOUT_MS = 25000;
 export const UPLOAD_TIMEOUT_MS = 60000;
-const TIMED_OUT = () => ({ok: false, status: 0, problem: {code: 'timeout', title: 'Still saving, try again', detail: 'The server did not answer in time.'}, retryAfterS: null});
+/** A request that never answers. Not the same as no connection: the write may have landed. */
+export const SLOW_CONNECTION = 'Slow connection, still saving. Try again.';
+const TIMED_OUT = () => ({ok: false, status: 0, problem: {code: 'timeout', title: SLOW_CONNECTION, detail: 'The server did not answer in time.'}, retryAfterS: null});
 /** AbortSignal.timeout where the browser has it (Safari before 16 does not), else an AbortController and a timer. */
 function deadline(ms) {
   if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') return {signal: AbortSignal.timeout(ms), done() {}};
@@ -59,7 +89,7 @@ export async function call(method, path, {body, form, key, fetchImpl = globalThi
 
 /** Plain words for a failed call, naming the real cause. */
 export function reason(r) {
-  if (r.problem?.code === 'timeout') return 'Still saving, try again.';
+  if (r.problem?.code === 'timeout') return SLOW_CONNECTION;
   if (r.status === 0) return 'No connection to the server.';
   const what = r.problem?.title || 'Server error';
   return `${what} (${r.status}).`;
