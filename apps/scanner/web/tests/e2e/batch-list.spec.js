@@ -25,7 +25,8 @@ test('L-01 batch list first: start a batch, it is the open batch on top, reload 
   await page.goto('/scanner/');
   await page.reload(); await page.waitForSelector('body[data-ready="true"]');
   await expect(page.locator('.batch-row-top')).toHaveAttribute('data-batch-id', id);
-  await expect(page.locator('.batch-row-top [data-slot="row-counts"]')).toContainText('0 cards · 0 drawers · Used');
+  await expect(page.locator('.batch-row-top [data-slot="row-counts"]')).toHaveText(/^0 cards · 0 drawers · Used · Started [A-Z][a-z]{2} \d{1,2}, \d{4}$/);
+  expect(await page.locator('main').innerText()).not.toMatch(/\$|value|price/i);
 });
 
 test('L-02 auto name is first name and Chicago date', async ({page}) => {

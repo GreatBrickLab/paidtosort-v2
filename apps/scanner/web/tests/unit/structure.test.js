@@ -16,6 +16,13 @@ const CSS_FILES = walk(join(SITE, 'css')).filter(p => p.endsWith('.css'));
 const CSS = CSS_FILES.filter(p => !p.endsWith('tokens.css')).map(read).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
 const base = f => f.split('/').pop();
 
+describe('no prices in the scanner UI', () => {
+  it('no money, price or value copy in scanner code or pages', () => {
+    const pages = walk(SITE).filter(p => p.endsWith('.html'));
+    for (const f of [...SITE_JS, ...pages]) expect(stripComments(read(f)), rel(f)).not.toMatch(/\$\$\{|['"`]\$\d|toFixed\(2\)|\bprices?\b|Est\. value|estimated_value|\bcurrency\b|\bUSD\b/i);
+  });
+});
+
 describe('T6/T7 nothing floats over controls', () => {
   it('position is only used inside .viewer', () => {
     const rules = [...CSS.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
