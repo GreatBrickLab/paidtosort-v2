@@ -26,7 +26,7 @@ export interface StoredEvent { seq: number; type: string; payload: Record<string
 export interface Card {
   id: string; photo_id: string | null; box: number | null; drawer: string; parent_card_id: string | null; kind: 'part' | 'fig';
   identify: Identify; pick: number | null; override: Candidate | null; qty: number; color_id: number | null; color_edited: boolean;
-  note: string; decision: Decision | null; held: boolean; hold_reason: string | null; help_text: string | null;
+  note: string; decision: Decision | null; held: boolean; hold_reason: string | null; help_text: string | null; fig_tried: boolean;
   order: number; created_at: string; updated_at: string;
 }
 export interface Photo { id: string; number: number; drawer: string; boxes: number }
@@ -48,7 +48,7 @@ export function reduce(batchId: string, events: StoredEvent[]): BatchState {
     if (e.seq > s.last_seq) s.last_seq = e.seq;
     s.updated_at = e.at;
     const card = p.card_id ? byId.get(p.card_id) : undefined;
-    if (card && e.type.startsWith('card.') && e.type !== 'card.added') card.updated_at = e.at;
+    if (card && e.type.startsWith('card.') && e.type !== 'card.added' && !(e.type === 'card.updated' && p.fig_tried && !p.identify)) card.updated_at = e.at;
     switch (e.type) {
       case 'batch.created':
         Object.assign(s.batch, { name: String(p.name || ''), condition: p.condition === 'N' ? 'N' : 'U', owner_id: e.user_id, owner_name: String(p.owner_name || ''), note: String(p.note || ''), created_at: e.at });
@@ -70,12 +70,13 @@ export function reduce(batchId: string, events: StoredEvent[]): BatchState {
         const c: Card = { id: String(p.card_id), photo_id: p.photo_id ?? null, box: Number.isInteger(p.box) ? p.box : null, drawer,
           parent_card_id: p.parent_card_id ?? null, kind: p.kind === 'fig' ? 'fig' : 'part', identify: p.identify ?? { status: 'error', error_code: 'id_service_error' },
           pick: null, override: null, qty: Number.isInteger(p.qty) ? p.qty : 1, color_id: Number.isInteger(p.color_id) ? p.color_id : null,
-          color_edited: Number.isInteger(p.color_id), note: '', decision: null, held: false, hold_reason: null, help_text: null,
+          color_edited: Number.isInteger(p.color_id), note: '', decision: null, held: false, hold_reason: null, help_text: null, fig_tried: false,
           order: s.cards.length, created_at: e.at, updated_at: e.at };
         byId.set(c.id, c); s.cards.push(c); break;
       }
       case 'card.updated':
         if (!card) break;
+        if (p.fig_tried) card.fig_tried = true;
         if (p.identify) { card.identify = p.identify; card.pick = null; }
         if (p.kind === 'fig') { card.kind = 'fig'; card.override = null; card.color_id = null; card.color_edited = false; }
         break;

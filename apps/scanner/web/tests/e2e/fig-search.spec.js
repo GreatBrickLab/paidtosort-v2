@@ -113,3 +113,36 @@ test('axe: no match with This is a minifig, and the fig card, at 390 and 1280', 
   await expect(page.locator('[data-action="keep-fig"]')).toBeVisible();
   for (const w of [1280, 390]) await audit(w);
 });
+
+test('no fig found keeps the part candidates', async ({page, request}) => {
+  await ready(page);
+  await force(request, ['unsure']);
+  await shoot(page, await photo(page, ONE));
+  const card = page.locator('.card-next');
+  await expect(card).toHaveAttribute('data-state', 'check_by_hand');
+  await expect(card.locator('[data-action="pick"]')).toHaveCount(2);
+  const before = await card.innerText();
+  await force(request, ['error']);
+  await card.locator('[data-action="name-as-fig"]').click();
+  await expect(card.locator('[data-slot="fig-status"]')).not.toBeEmpty();
+  await expect(card).toHaveAttribute('data-state', 'check_by_hand');
+  await expect(card.locator('[data-action="pick"]')).toHaveCount(2);
+  await force(request, ['none']);
+  await card.locator('[data-action="name-as-fig"]').click();
+  await expect(card.locator('[data-slot="fig-status"]')).toHaveText('No minifig found. Pick a part, or drop it.');
+  await expect(card).toHaveAttribute('data-state', 'check_by_hand');
+  await expect(card.locator('[data-action="pick"]')).toHaveCount(2);
+  await expect(card.locator('[data-action="drop"]')).toBeVisible();
+  await expect(card.locator('[data-action="name-as-fig"]')).toHaveCount(0);
+  expect(await card.innerText()).toContain((before.match(/3023|3024/) ?? [''])[0]);
+  expect(await card.innerText()).not.toContain('No match');
+  const calls = await seen(request);
+  expect(calls.map(c => c.kind)).toEqual(['part', 'fig', 'fig']);
+  await expect(page.locator('body')).not.toContainText('$');
+  await expect(sync(page)).toHaveText(/^All changes synced/);
+  await page.reload();
+  const again = page.locator('.card', {hasText: /Plate 1 x 2|3023/}).first();
+  await expect(again).toHaveAttribute('data-state', 'check_by_hand');
+  await expect(again.locator('[data-action="pick"]')).toHaveCount(2);
+  expect(await seen(request)).toHaveLength(3);
+});

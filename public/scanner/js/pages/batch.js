@@ -2,8 +2,9 @@
 // The batch is reduce(server events + this device's outbox) from batch-log.js; cards are the server's card views with this
 // device's waiting card events laid on top (shared/cards.js). Card taps are events in the same outbox, so they work offline.
 import {h, clear, put} from '../ui/dom.js';
-import {getBatch, holdFig, nameAsFig, partOutFig, reason, stickyAction, SLOW_CONNECTION} from '../api.js';
+import {getBatch, holdFig, partOutFig, reason, stickyAction, SLOW_CONNECTION} from '../api.js';
 import {keepPlan, LANDED} from '../action-retry.js';
+import {createFigNamer, stayedPart, NO_FIG} from '../fig-name.js';
 import {openBatchLog} from '../batch-log.js';
 import {normDrawer} from '../shared/reducer.js';
 import {gatePanel, whoAmI} from '../ui/gate.js';
@@ -77,8 +78,8 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     nextId = open.some(c => c.id === openId) ? openId : open[0]?.id ?? null;
     const jobs = queue.jobs();
     const keep = focusKey();
-    const changed = swap('list', JSON.stringify([st.drawers, st.current_drawer, st.photo_list, inMemory, cards, jobs, nextId, ro, figBusy, figNotes]), slots.list,
-      () => [h('h2', {id: 'drawers-h'}, 'Drawers'), timeline(st, dock.cropsFor, {cards, jobs, nextId, ro: Boolean(ro), figBusy, figs: figNotes})]);
+    const changed = swap('list', JSON.stringify([st.drawers, st.current_drawer, st.photo_list, inMemory, cards, jobs, nextId, ro, figBusy, figNotes, [...figTried]]), slots.list,
+      () => [h('h2', {id: 'drawers-h'}, 'Drawers'), timeline(st, dock.cropsFor, {cards, jobs, nextId, ro: Boolean(ro), figBusy, figs: figNotes, figTried})]);
     if (changed) refocus(keep);
     swap('next', `${ro}|${st.current_drawer}`, slots.next, () => h('p', {'data-slot': 'next'}, nextText(st, ro)));
     flow.sawStatus(st.status);
@@ -159,9 +160,9 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     if (!blob) { figNotes[c.id] = 'The picture isn\'t on this device any more, so this box can\'t be named again.'; render(); return; }
     if (!log.status().online) { figNotes[c.id] = 'Naming this as a minifig needs the server. Try again when you are back online.'; render(); return; }
     figBusy = c.id; delete figNotes[c.id]; render();
-    const r = await stick('as-fig', c.id).run(key => nameAsFig(c.id, blob, key), landed('as-fig', c.id));
+    const r = await nameFig(c.id, blob);
     figBusy = null;
-    if (r.ok) sticks.delete(`as-fig:${c.id}`);
+    if (stayedPart(r)) { figTried.add(c.id); figNotes[c.id] = NO_FIG; await store.refresh(); render(); return; }
     if (!r.ok) {
       figNotes[c.id] = r.problem?.code === 'timeout' ? 'Slow connection, still saving. Try again.'
         : r.status === 0 ? 'Naming this as a minifig needs the server. Try again when you are back online.' : figSay(r);
@@ -178,6 +179,8 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
   };
   let figBusy = null; const figNotes = {}; const sticks = new Map();
   const stick = (name, cardId) => { const id = `${name}:${cardId}`; return sticks.get(id) ?? sticks.set(id, stickyAction()).get(id); };
+  const figTried = new Set();
+  const nameFig = createFigNamer({landed: cid => landed('as-fig', cid)()});
   const freshCard = async cid => { await store.refresh(); return store.list().find(x => x.id === cid); };
   const landed = (name, cid) => async () => LANDED[name](await freshCard(cid));
   const figSay = r => (r.problem?.code === 'timeout' ? reason(r)

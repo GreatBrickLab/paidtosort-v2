@@ -174,6 +174,45 @@ describe('Naming (server side, stub recognizer)', () => {
     expect(named.status).toBe(200);
     expect(named.json).toMatchObject({ item_type: 'M', state: 'pending', chosen: { part_no: 'cty0001' }, minifig: null });
   });
+  test('LOCK as-fig-empty-keeps-part: no minifig found leaves the part card as it was, uses the one slot, and a second tap is 409 with no second call', async () => {
+    const { batch } = await batchWithDrawer(h);
+    const AF = '/scanner/cards/{card_id}/as-fig';
+    const slots = async () => (await h.db.prepare('SELECT count(*) n FROM scan_identify_calls').first<{ n: number }>())!.n;
+    const card = (await addCard(h, batch.id, 'low')).json;
+    expect(card).toMatchObject({ item_type: 'P', state: 'check_by_hand' });
+    expect(card.identify.candidates.map((x: { part_no: string }) => x.part_no)).toEqual(['3001', '3005', '3023']);
+    const get = async () => (await h.call('sorterA', 'GET', `/scanner/cards/${card.id}`)).json;
+    expect(await get()).toEqual(card);
+    const calls = h.recognizer.calls; const used = await slots(); const tap = `tap-${crypto.randomUUID()}`;
+    const empty = conforms(await h.call('sorterA', 'POST', `/scanner/cards/${card.id}/as-fig`, { form: crop('none'), key: tap }), 'POST', AF);
+    expect(empty.status).toBe(200);
+    expect(empty.json).toEqual(card); // the whole card row: candidates, state, kind, even updated_at
+    expect(await get()).toEqual(card);
+    expect(h.recognizer.calls - calls).toBe(1); expect(h.recognizer.kinds.at(-1)).toBe('fig'); expect(await slots() - used).toBe(1);
+    const replay = await h.call('sorterA', 'POST', `/scanner/cards/${card.id}/as-fig`, { form: crop('none'), key: tap });
+    expect(replay.status).toBe(200); expect(h.recognizer.calls - calls).toBe(1);
+    const again = conforms(await h.call('sorterA', 'POST', `/scanner/cards/${card.id}/as-fig`, { form: crop('fig') }), 'POST', AF);
+    expect(again.status).toBe(409); expect(again.json.code).toBe('decision_not_allowed');
+    expect(h.recognizer.calls - calls).toBe(1); expect(await slots() - used).toBe(1);
+    expect(await get()).toEqual(card);
+  });
+  test('LOCK as-fig-only-a-minifig-converts: a part-only answer or an error leaves the card alone; a fig match, even one to check by hand, converts', async () => {
+    const { batch } = await batchWithDrawer(h);
+    const AF = '/scanner/cards/{card_id}/as-fig';
+    const card = (await addCard(h, batch.id, 'low')).json;
+    const get = async () => (await h.call('sorterA', 'GET', `/scanner/cards/${card.id}`)).json;
+    const parts = conforms(await h.call('sorterA', 'POST', `/scanner/cards/${card.id}/as-fig`, { form: crop('close') }), 'POST', AF);
+    expect(parts.status).toBe(200); expect(parts.json).toEqual(card);
+    const other = (await addCard(h, batch.id, 'low')).json;
+    const failed = conforms(await h.call('sorterA', 'POST', `/scanner/cards/${other.id}/as-fig`, { form: crop('error') }), 'POST', AF);
+    expect(failed.status).toBe(502); expect(failed.json.code).toBe('id_service_error');
+    expect((await h.call('sorterA', 'GET', `/scanner/cards/${other.id}`)).json).toEqual(other);
+    const weakFig = conforms(await h.call('sorterA', 'POST', `/scanner/cards/${other.id}/as-fig`, { form: crop('parts-lowfig') }), 'POST', AF);
+    expect(weakFig.status).toBe(200);
+    expect(weakFig.json).toMatchObject({ item_type: 'M', state: 'check_by_hand' });
+    expect(weakFig.json.identify.candidates[0].part_no).toBe('cty0001');
+    expect(await get()).toEqual(card);
+  });
   test('LOCK fig-error-keeps-weak-part: a failed minifig search keeps the weak parts answer to check by hand', async () => {
     const { batch } = await batchWithDrawer(h);
     const before = h.recognizer.calls;
