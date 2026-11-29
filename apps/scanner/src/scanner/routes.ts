@@ -112,7 +112,7 @@ export const R = {
     responses: { 200: ok(S.Card, 'Named', true), ...problems(400, 401, 403, 404, 409, 413, 415, 422, 429, 502, 503, 504) } }),
 
   nameAsFig: createRoute({ method: 'post', path: '/scanner/cards/{card_id}/as-fig', operationId: 'scannerNameAsFig', tags: ['scanner-minifigs'], summary: 'Name this box as a minifig',
-    description: 'The sorter says this part or no-match box is a minifig. Send the same crop again; it is searched once as a minifig and the card is updated. The crop is not stored. 409 `decision_not_allowed` for a decided card, a piece, or a card that is already a minifig.',
+    description: 'The sorter says this part or no-match box is a minifig. Send the same crop again; it is searched once as a minifig. Only a minifig answer (one that clears the cutoff, or a check-by-hand minifig) turns the card into a minifig card. When the search finds no minifig the card comes back unchanged, with its part candidates and state, and the one try is used. A recognizer error is a real error (429 / 502 / 504) and the card is unchanged. The crop is not stored. 409 `decision_not_allowed` for a decided card, a piece, a card that is already a minifig, or a card that has had its one try.',
     request: { ...W, params: CardParams, body: { required: true, content: { 'multipart/form-data': { schema: S.RetryIdentifyForm } } } },
     responses: { 200: ok(S.Card, 'Named as a minifig', true), ...problems(400, 401, 403, 404, 409, 413, 415, 422, 429, 502, 503, 504) } }),
 
