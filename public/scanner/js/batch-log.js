@@ -64,6 +64,13 @@ export async function idbOutbox(idb = globalThis.indexedDB) {
   };
 }
 
+/** Used when IndexedDB won't open (storage blocked or full): nothing survives a reload, and every change says so. */
+export function memoryOutbox() {
+  return {list: async () => [], put: () => Promise.reject(new Error('no storage on this device')), remove: async () => {},
+    quarantineOthers: async () => 0, deviceId: async () => `dev-${crypto.randomUUID().slice(0, 12)}`, close() {}};
+}
+const quietly = p => p.catch(() => false);
+
 /**
  * Opens one batch's log for the signed-in user ({id, name} from /me). onChange() runs after every change to the batch or sync state.
  * deps are for tests: {outbox, api: {listEvents, appendEvents, getMe}, now, setTimer, clearTimer, isOnline}.
@@ -71,7 +78,7 @@ export async function idbOutbox(idb = globalThis.indexedDB) {
 export async function openBatchLog(batchId, {user, onChange = () => {}, outbox, api = {listEvents, appendEvents, getMe}, now = () => new Date(),
   setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = t => clearTimeout(t), isOnline = () => globalThis.navigator?.onLine !== false} = {}) {
   if (!user?.id) throw new Error('openBatchLog needs the signed-in user');
-  const box = outbox ?? await idbOutbox();
+  const box = outbox ?? await idbOutbox().catch(() => memoryOutbox());
   const device = await box.deviceId();
   const held = await box.quarantineOthers(user.id);
   const rows = ((await box.list(batchId, user.id)) || []).sort((a, b) => a.n - b.n);
@@ -82,6 +89,8 @@ export async function openBatchLog(batchId, {user, onChange = () => {}, outbox, 
   // Events the server took (with their seq) but the next pull hasn't brought back yet; without them the screen would
   // briefly lose a change it already showed.
   let taken = [];
+  // Waiting changes the device couldn't save: only this page holds them, so the sync line must not say "kept on this device".
+  const unsaved = new Set();
   const known = () => taken.length ? [...server, ...taken].sort((a, b) => a.seq - b.seq) : server;
   const st = {loaded: false, gone: false, signedOut: false, otherUser: null, online: isOnline(), sending: false, error: null, lastSyncAt: null, held};
   let lastSeq = 0; let retryTimer = null; let pollTimer = null; let attempt = 0; let busy = false; let cached = null; let closed = false;
@@ -136,9 +145,10 @@ export async function openBatchLog(batchId, {user, onChange = () => {}, outbox, 
       for (const ev of chunk) if (seqOf.has(ev.client_event_id) && !seqs.has(seqOf.get(ev.client_event_id))) taken.push({...ev, seq: seqOf.get(ev.client_event_id)});
       const no = new Map(r.data.rejected.map(x => [x.client_event_id, x.reason]));
       const at = now().toISOString();
-      for (const ev of chunk) if (no.has(ev.client_event_id)) { const row = {...ev, rejected: {reason: no.get(ev.client_event_id), at}}; refused.push(row); await box.put(row); }
+      for (const ev of chunk) if (no.has(ev.client_event_id)) { const row = {...ev, rejected: {reason: no.get(ev.client_event_id), at}}; refused.push(row); await quietly(box.put(row)); }
       waiting = waiting.filter(e => !acked.has(e.client_event_id) && !no.has(e.client_event_id));
-      await box.remove([...acked]);
+      for (const id of [...acked, ...no.keys()]) unsaved.delete(id);
+      await quietly(box.remove([...acked]));
       if (!acked.size && !no.size) { failed({status: 500, problem: {title: 'The server did not take the changes'}}); return false; }
     }
     st.sending = false;
@@ -161,7 +171,7 @@ export async function openBatchLog(batchId, {user, onChange = () => {}, outbox, 
   const log = {
     batchId, deviceId: device,
     state() { if (!cached) cached = reduce([...known(), ...waiting]); return cached; },
-    status: () => ({...st, pending: waiting.length, rejected: refused.map(r => ({client_event_id: r.client_event_id, reason: r.rejected.reason, event: r}))}),
+    status: () => ({...st, pending: waiting.length, unsaved: unsaved.size, rejected: refused.map(r => ({client_event_id: r.client_event_id, reason: r.rejected.reason, event: r}))}),
     /** This device's events not yet taken by the server, oldest first (card screens lay them over the server's cards). */
     waitingEvents: () => waiting.slice(),
     /** True once the server has taken this event (a photo's crops are only sent after its photo.taken is). */
@@ -172,7 +182,8 @@ export async function openBatchLog(batchId, {user, onChange = () => {}, outbox, 
     /** Records one event on this device at once (it survives a reload), then sends it. */
     async append(type, payload) {
       const ev = {client_event_id: `ce-${crypto.randomUUID()}`, batch_id: batchId, user_id: user.id, device_id: device, type, payload, at: now().toISOString(), n: counter++};
-      waiting.push(ev); changed(); await box.put(ev);
+      waiting.push(ev); changed();
+      try { await box.put(ev); } catch { unsaved.add(ev.client_event_id); changed(); }
       sync();
       return ev;
     },
@@ -180,7 +191,7 @@ export async function openBatchLog(batchId, {user, onChange = () => {}, outbox, 
     retryNow() { attempt = 0; if (retryTimer) { clearTimer(retryTimer); retryTimer = null; } st.error = null; changed(); return sync(); },
     setOnline(on) { st.online = on; changed(); return on ? log.retryNow() : undefined; },
     /** Refused changes stay on the device until the sorter has seen them and taps OK. */
-    async dismissRejected() { const ids = refused.map(r => r.client_event_id); refused = []; await box.remove(ids); changed(); },
+    async dismissRejected() { const ids = refused.map(r => r.client_event_id); refused = []; await quietly(box.remove(ids)); changed(); },
     close() { closed = true; if (retryTimer) clearTimer(retryTimer); if (pollTimer) clearTimer(pollTimer); box.close?.(); },
   };
   await sync();
@@ -192,6 +203,11 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 /** The sync line. It can never say "synced" while anything is waiting (v1 failure #11). */
 export function syncText(s, fmt = t => new Date(t).toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago'})) {
   const waiting = s.pending ? `${plural(s.pending, 'change')} waiting` : '';
+  if (s.unsaved) {
+    const why = s.otherUser ? `signed in as ${s.otherUser} now` : s.signedOut ? 'signed out' : !s.online ? 'offline' : s.error ? `not sent: ${s.error}` : 'sending';
+    return {tone: 'bad', text: `Couldn't save on this device · ${plural(s.unsaved, 'change')} lost if this page closes · ${why}`,
+      ...(s.error && !s.signedOut && !s.otherUser ? {retry: true} : {}), ...(s.signedOut || s.otherUser ? {signIn: true} : {})};
+  }
   if (s.otherUser) return {tone: 'warn', text: `Signed in as ${s.otherUser} now · ${waiting ? `${waiting}, kept on this device for the sorter who made them` : 'nothing waiting'}`, signIn: true};
   if (s.signedOut) return {tone: 'warn', text: waiting ? `Signed out · ${waiting}, kept on this device` : 'Signed out', signIn: true};
   if (!s.online) return {tone: 'warn', text: waiting ? `Offline · ${waiting}, kept on this device` : 'Offline · nothing waiting'};
