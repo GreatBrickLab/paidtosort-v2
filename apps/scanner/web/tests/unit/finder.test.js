@@ -1,7 +1,7 @@
 // The part finder and photo checks on made-up pixel data (test fixtures we draw; never real photos).
 import {describe, it, expect} from 'vitest';
 import {findBoxes, detectParts, readingOrder, twoPartsHint, padBox, isEmptyCrop, quality, CROP, FINDER} from '../../../../../public/scanner/js/shared/finder.js';
-import {readLabel} from '../../../../../public/scanner/js/capture.js';
+import {readLabel, colorSpaceOf} from '../../../../../public/scanner/js/capture.js';
 
 /** A plain mat (light by default) with solid parts: rects [{x, y, w, h, rgb}]. */
 function picture(width, height, rects = [], mat = [230, 226, 214]) {
@@ -74,6 +74,21 @@ describe('crops', () => {
   it('limits: 1024 px long side, 300 KB, JPEG', () => {
     expect(CROP).toMatchObject({longSide: 1024, pad: 0.08, maxBytes: 300 * 1024});
     expect(CROP.qualities.every(q => q > 0 && q < 1)).toBe(true);
+  });
+  it('JPEG quality starts at 0.95 and steps down in small steps, only as far as the 300 KB cap needs', () => {
+    expect(CROP.qualities[0]).toBe(0.95);
+    for (let i = 1; i < CROP.qualities.length; i++) expect(CROP.qualities[i - 1] - CROP.qualities[i]).toBeGreaterThan(0);
+    for (let i = 1; i < CROP.qualities.length; i++) expect(CROP.qualities[i - 1] - CROP.qualities[i]).toBeLessThanOrEqual(0.05 + 1e-9);
+  });
+  it('a photo with a Display P3 profile is cropped in P3 (the name may be UTF-16); anything else in sRGB', async () => {
+    const utf16 = t => [...t].flatMap(ch => [0, ch.charCodeAt(0)]);
+    const ascii = t => [...t].map(ch => ch.charCodeAt(0));
+    const jpeg = (...parts) => new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe2, ...parts.flat()])], {type: 'image/jpeg'});
+    expect(await colorSpaceOf(jpeg(ascii('ICC_PROFILE'), [0, 1, 1], utf16('Display P3')))).toBe('display-p3');
+    expect(await colorSpaceOf(jpeg(ascii('ICC_PROFILE'), [0], ascii('Display P3')))).toBe('display-p3');
+    expect(await colorSpaceOf(jpeg(ascii('ICC_PROFILE'), [0], ascii('sRGB IEC61966-2.1')))).toBe('srgb');
+    expect(await colorSpaceOf(jpeg(ascii('Display P3')))).toBe('srgb');
+    expect(await colorSpaceOf(jpeg([1, 2, 3]))).toBe('srgb');
   });
   it('a flat crop is empty ("Not a part?", never sent); a crop with a part is not', () => {
     expect(isEmptyCrop(picture(64, 64))).toBe(true);

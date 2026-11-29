@@ -124,7 +124,7 @@ export function quality(img, {darkBelow = 45, blurBelow = 12} = {}) {
 }
 
 /** JPEG quality steps for a crop: the first encoding at or under the limit wins; smaller sizes come after the quality steps. */
-export const CROP = {longSide: 1024, pad: 0.08, maxBytes: 300 * 1024, qualities: [0.85, 0.75, 0.65, 0.55], shrink: 0.75};
+export const CROP = {longSide: 1024, pad: 0.08, maxBytes: 300 * 1024, qualities: [0.95, 0.92, 0.9, 0.87, 0.85, 0.8, 0.75, 0.7, 0.65, 0.6, 0.55], shrink: 0.75};
 
 const luma = (d, i) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
 const terms = (u, v) => [1, u, v, u * u, u * v, v * v];
