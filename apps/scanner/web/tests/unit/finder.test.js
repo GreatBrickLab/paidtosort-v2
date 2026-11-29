@@ -1,0 +1,74 @@
+// The part finder and photo checks on made-up pixel data (test fixtures we draw; never real photos).
+import {describe, it, expect} from 'vitest';
+import {findBoxes, readingOrder, twoPartsHint, padBox, isEmptyCrop, quality, CROP} from '../../../../../public/scanner/js/shared/finder.js';
+import {readLabel} from '../../../../../public/scanner/js/capture.js';
+
+/** A plain mat (light by default) with solid parts: rects [{x, y, w, h, rgb}]. */
+function picture(width, height, rects = [], mat = [230, 226, 214]) {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < width * height; i++) data.set([...mat, 255], i * 4);
+  for (const r of rects) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) data.set([...(r.rgb ?? [180, 30, 30]), 255], (y * width + x) * 4);
+  return {data, width, height};
+}
+
+describe('findBoxes', () => {
+  it('finds each loose part on a plain mat, in reading order', () => {
+    const img = picture(320, 240, [{x: 200, y: 20, w: 30, h: 20}, {x: 20, y: 30, w: 40, h: 30}, {x: 40, y: 150, w: 25, h: 25}, {x: 220, y: 160, w: 30, h: 40}]);
+    expect(findBoxes(img)).toEqual([{x: 20, y: 30, w: 40, h: 30}, {x: 200, y: 20, w: 30, h: 20}, {x: 40, y: 150, w: 25, h: 25}, {x: 220, y: 160, w: 30, h: 40}]);
+  });
+  it('ignores specks smaller than 0.2% of the photo', () => {
+    expect(findBoxes(picture(320, 240, [{x: 10, y: 10, w: 5, h: 5}, {x: 100, y: 100, w: 40, h: 40}]))).toEqual([{x: 100, y: 100, w: 40, h: 40}]);
+  });
+  it('two touching parts come back as one box (the sorter is told to spread them out)', () => {
+    const boxes = findBoxes(picture(320, 240, [{x: 50, y: 50, w: 40, h: 40}, {x: 90, y: 60, w: 40, h: 40, rgb: [20, 60, 160]}]));
+    expect(boxes).toHaveLength(1);
+  });
+  it('an empty mat has no boxes', () => expect(findBoxes(picture(200, 150))).toEqual([]));
+});
+
+describe('reading order and the two-parts hint', () => {
+  it('rows top to bottom, left to right inside a row', () => {
+    const order = readingOrder([{x: 300, y: 12, w: 20, h: 20}, {x: 10, y: 200, w: 20, h: 20}, {x: 10, y: 10, w: 20, h: 30}, {x: 150, y: 20, w: 20, h: 20}]);
+    expect(order.map(b => b.x)).toEqual([10, 150, 300, 10]);
+  });
+  it('flags a box far bigger than the rest', () => {
+    expect(twoPartsHint([{w: 10, h: 10}, {w: 12, h: 10}, {w: 30, h: 20}])).toEqual([3]);
+    expect(twoPartsHint([{w: 10, h: 10}, {w: 12, h: 10}])).toEqual([]);
+    expect(twoPartsHint([{w: 90, h: 90}])).toEqual([]);
+  });
+});
+
+describe('crops', () => {
+  it('8% padding on every side, kept inside the photo', () => {
+    expect(padBox({x: 100, y: 100, w: 50, h: 100}, CROP.pad, 1000, 1000)).toEqual({x: 96, y: 92, w: 58, h: 116});
+    expect(padBox({x: 0, y: 0, w: 50, h: 50}, CROP.pad, 52, 52)).toEqual({x: 0, y: 0, w: 52, h: 52});
+  });
+  it('limits: 1024 px long side, 300 KB, JPEG', () => {
+    expect(CROP).toMatchObject({longSide: 1024, pad: 0.08, maxBytes: 300 * 1024});
+    expect(CROP.qualities.every(q => q > 0 && q < 1)).toBe(true);
+  });
+  it('a flat crop is empty ("Not a part?", never sent); a crop with a part is not', () => {
+    expect(isEmptyCrop(picture(64, 64))).toBe(true);
+    expect(isEmptyCrop(picture(64, 64, [{x: 16, y: 16, w: 32, h: 32}]))).toBe(false);
+  });
+});
+
+describe('photo quality warning', () => {
+  it('a dark photo is dark', () => expect(quality(picture(160, 120, [{x: 40, y: 40, w: 30, h: 30, rgb: [60, 60, 60]}], [20, 20, 22]))).toMatchObject({dark: true}));
+  it('a flat, featureless photo reads as blurry', () => expect(quality(picture(160, 120))).toMatchObject({dark: false, blurry: true}));
+  it('sharp parts on a light mat pass', () => expect(quality(picture(160, 120, [{x: 20, y: 20, w: 30, h: 30}, {x: 90, y: 60, w: 30, h: 30}]))).toMatchObject({dark: false, blurry: false}));
+});
+
+describe('drawer label from the camera', () => {
+  const clock = () => { let t = 0; return {now: () => t, wait: async ms => { t += ms; }}; };
+  it('reads a Code 128 label', async () => {
+    let tries = 0;
+    class Detector { constructor(o) { expect(o.formats).toEqual(['code_128']); } async detect() { return ++tries < 3 ? [] : [{rawValue: 'a-14'}]; } }
+    expect(await readLabel({}, {Detector, ...clock()})).toEqual({code: 'a-14'});
+  });
+  it('gives up after the time limit, so the sorter can type it', async () => {
+    class Detector { async detect() { return []; } }
+    expect(await readLabel({}, {Detector, timeoutMs: 2000, ...clock()})).toEqual({error: 'timeout'});
+  });
+  it('says when the browser has no barcode reader', async () => expect(await readLabel({}, {Detector: undefined})).toEqual({error: 'unsupported'}));
+});

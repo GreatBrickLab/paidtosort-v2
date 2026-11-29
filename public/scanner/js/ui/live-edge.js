@@ -4,14 +4,14 @@ import {h} from './dom.js';
 import {syncText} from '../batch-log.js';
 import {SIGN_IN_URL} from './gate.js';
 
-const REFUSED = {batch_finished: 'this batch is finished', batch_processed: 'this batch is processed', bad_drawer_code: 'that label can\'t be a drawer code'};
-const what = ev => (ev?.type === 'drawer.opened' ? `Drawer ${String(ev.payload.code).toUpperCase()}` : 'A change');
+const REFUSED = {batch_finished: 'this batch is finished', batch_processed: 'this batch is processed', bad_drawer_code: 'that label can\'t be a drawer code', no_drawer_open: 'no drawer was open'};
+const what = ev => (ev?.type === 'drawer.opened' ? `Drawer ${String(ev.payload.code).toUpperCase()}` : ev?.type === 'photo.taken' ? 'A photo' : 'A change');
 
 /** One sentence: what to do next. ro = null when you can add to this batch, else why you can't. */
 export function nextText(state, ro) {
   if (ro) return ro;
   if (!state.current_drawer) return 'Scan or type the label of the first drawer.';
-  return `Drawer ${state.current_drawer} is open. The camera comes in a later update; for now, scan or type the next label to start a new drawer.`;
+  return `Drawer ${state.current_drawer} is open. Take a photo of its parts, or scan the next label to start a new drawer.`;
 }
 
 export function syncLine(status) {

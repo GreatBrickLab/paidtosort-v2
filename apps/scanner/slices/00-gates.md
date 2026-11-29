@@ -22,20 +22,22 @@ State: OPEN (not started), ASKED (request made, waiting), DONE.
 
 | Id | Gate | Owner | Needed before | State |
 |---|---|---|---|---|
-| G-1 | A&S verdict (GO or changes) on PR #2, then merge (merge only, no deploy) | A&S, then Web Boss merges | Slice 1 PR (built on top of PR #2's code) | ASKED |
+| G-1 | A&S verdict (GO or changes) on PR #2, then merge (merge only, no deploy) | A&S, then Web Boss merges | Slice 1 PR (built on top of PR #2's code) | DONE (PR #2 merged as 43a051d) |
 | G-2 | Real `AuthVerifier`: session cookie for the browser, API key for scripts, never both (G4 stays) | A&S | Slice 1 on preview | ASKED |
-| G-3 | `requireAuth` lets the verifier decide (today it demands a Bearer header, so a cookie-only browser gets `api_key_missing`). Builder drafts the change in the slice 1 PR, marked as auth code for A&S review | Builder drafts, A&S reviews | Slice 1 on preview | DRAFTED in the slice 1 PR per A&S `v2-requireAuth-spec.md` (cookie OR key, never both); waiting on A&S review |
+| G-3 | `requireAuth` lets the verifier decide (today it demands a Bearer header, so a cookie-only browser gets `api_key_missing`). Builder drafts the change in the slice 1 PR, marked as auth code for A&S review | Builder drafts, A&S reviews | Slice 1 on preview | DONE (PR #4, A&S GO; allow-list in PR #5) |
 | G-4 | A preview test key or test session for a sorter and an admin (handed over outside git, never pasted in code, PRs or chat) | A&S | Slice 1 on preview | ASKED |
 | G-5 | Migration review of `proposed-schema/0001_scan_tables.sql` (as updated in PR #2), A&S writes the numbered migration | A&S | Slice 1 on preview | ASKED |
 | G-6 | **Chris's typed OK** in A&S's chat for the `scan_*` tables, then A&S applies them to the **preview DB only** | Chris, then A&S | Slice 1 on preview | ASKED |
 | G-7 | Recognizer variable set on the preview environment (free tier only) | A&S | Slice 4 on preview | ASKED |
 | G-8 | Catalog shard **without prices**: part number, name, valid color ids; color id + name list; how it is delivered (not committed to this public repo) | Parts and Orders | Slice 4 (first scan can use recognizer names + color list only) | ASKED |
-| G-9 | Security contract DRAFT 1 settled (Web Boss + Part Scanner v2 agreement still pending) | A&S, Web Boss, builder | Slice 1 PR | ASKED |
-| G-10 | Builder gets the parked front end (`part-scanner-v2-wip`: LOCKED.md, ACTIONS.md, OWNERS.md, settings schema, reducer, finder, outbox, swatch, tokens, tests T1 to T19) and the reading list (DECISIONS.md, DESIGN-PLAN.md, PLATFORM-SPEC.md, mockups-r2, phone-card-mockup). Suggested: Web Boss pushes them to a branch of this repo or a private gist the builder can read. Without them slice 1 rewrites these parts from the brief alone | Web Boss | Slice 1 PR | ASKED |
+| G-9 | Security contract DRAFT 1 settled (Web Boss + Part Scanner v2 agreement still pending) | A&S, Web Boss, builder | Slice 1 PR | DONE: contract v1.0 settled (Nov 29) |
+| G-10 | Builder gets the parked front end (`part-scanner-v2-wip`: LOCKED.md, ACTIONS.md, OWNERS.md, settings schema, reducer, finder, outbox, swatch, tokens, tests T1 to T19) and the reading list (DECISIONS.md, DESIGN-PLAN.md, PLATFORM-SPEC.md, mockups-r2, phone-card-mockup). Suggested: Web Boss pushes them to a branch of this repo or a private gist the builder can read. Without them slice 1 rewrites these parts from the brief alone | Web Boss | Slice 1 PR | DONE: parked front end received in the handoff folder; the finder, crop and camera code were ported in slice 3 |
 | G-11 | Pages preview deploy of each slice PR | Web Boss (after A&S GO) | Every slice's preview checklist | OPEN (first one: slice 1) |
 | G-12 | Chris's answers to the three open questions (below) | Chris | Slices 1 and 4 (defaults used until then) | ASKED |
 | G-13 | Retention job (`purgeExpiredBatches`) runner: A&S job or a Cron Worker (new infrastructure, needs a Chris mention) | A&S, Chris | Slice 6 | OPEN |
 | G-14 | ETag / If-Match (base item #26): needed for scanner v1 or not | A&S + builder | Slice 2 | OPEN |
+| G-16 | A&S review of `public/_headers` as of slice 3 (COOP on every page; `media-src 'self'` and `worker-src 'self'` on `/scanner/*`) before the camera goes to preview | A&S | Slice 3 on preview | ASKED (slice 3 PR) |
+| G-17 | A person runs the slice 3 checklist on a real phone and a desktop on preview (camera, torch, tap-to-focus, label reading) | Chris or a sorter, after G-11 | Slice 3 ticked | OPEN |
 | G-15 | Platform router 404/405/500 still use the old `{error:{...}}` shape; unify on problem+json | Web Boss (platform router), builder can draft | Before slice 5 | OPEN |
 
 ## Asks

@@ -9,10 +9,10 @@ let seq = 0;
 const ev = (type, payload = {}) => ({seq: ++seq, type, payload, user_id: 'usr_sam_test', device_id: null, at: `2026-11-28T12:00:${String(seq % 60).padStart(2, '0')}.000Z`});
 const view = s => ({name: s.batch.name, condition: s.batch.condition, status: s.batch.status, owner_id: s.batch.owner_id,
   drawers: s.drawers.map(d => ({code: d.code, order: d.order, photos: s.photos.filter(p => p.drawer === d.code).length})),
-  current_drawer: s.current_drawer, photos: s.photos.length, last_seq: s.last_seq});
+  current_drawer: s.current_drawer, photos: s.photos.length, photo_list: s.photos.map(p => ({id: p.id, number: p.number, drawer: p.drawer, boxes: p.boxes})), last_seq: s.last_seq});
 const same = events => {
   const c = client(events);
-  expect({name: c.name, condition: c.condition, status: c.status, owner_id: c.owner_id, drawers: c.drawers, current_drawer: c.current_drawer, photos: c.photos, last_seq: c.last_seq})
+  expect({name: c.name, condition: c.condition, status: c.status, owner_id: c.owner_id, drawers: c.drawers, current_drawer: c.current_drawer, photos: c.photos, photo_list: c.photo_list, last_seq: c.last_seq})
     .toEqual(view(server('bat_test', events)));
 };
 

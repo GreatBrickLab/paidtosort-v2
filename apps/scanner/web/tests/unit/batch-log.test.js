@@ -3,19 +3,26 @@
 import {describe, it, expect} from 'vitest';
 import {openBatchLog, syncText} from '../../../../../public/scanner/js/batch-log.js';
 
-function memOutbox(rows = new Map()) {
-  return {rows, list: async id => [...rows.values()].filter(r => r.batch_id === id), put: async e => { rows.set(e.client_event_id, e); },
-    remove: async ids => ids.forEach(i => rows.delete(i)), deviceId: async () => 'dev-test', close() {}};
+function memOutbox(rows = new Map(), held = new Map()) {
+  return {rows, held, list: async (id, user) => [...rows.values()].filter(r => r.batch_id === id && r.user_id === user), put: async e => { rows.set(e.client_event_id, e); },
+    remove: async ids => ids.forEach(i => rows.delete(i)), deviceId: async () => 'dev-test', close() {},
+    async quarantineOthers(user) {
+      for (const r of [...rows.values()]) if (r.user_id !== user) { held.set(r.client_event_id, {...r, held_at: 'now'}); rows.delete(r.client_event_id); }
+      for (const r of [...held.values()]) if (r.user_id === user) { const {held_at, ...back} = r; rows.set(r.client_event_id, back); held.delete(r.client_event_id); }
+      return held.size;
+    }};
 }
+const SAM = {id: 'usr_sam_test', name: 'Sam'}; const PAT = {id: 'usr_pat_test', name: 'Pat'};
 function fakeServer() {
-  const events = []; const s = {events, down: 0, offline: false, refuse: null, posts: 0};
+  const events = []; const s = {events, down: 0, offline: false, refuse: null, posts: 0, me: SAM, sent: []};
   s.api = {
+    async getMe() { return s.offline ? {ok: false, status: 0, problem: {code: 'offline'}} : {ok: true, status: 200, data: {user: s.me}}; },
     async listEvents(_id, {afterSeq}) {
       if (s.offline) return {ok: false, status: 0, problem: {code: 'offline'}};
       return {ok: true, status: 200, data: {data: events.filter(e => e.seq > afterSeq), has_more: false, next_cursor: null}};
     },
     async appendEvents(_id, list) {
-      s.posts++;
+      s.posts++; s.sent.push(...list.map(e => e.client_event_id));
       if (s.offline) return {ok: false, status: 0, problem: {code: 'offline'}};
       if (s.down) return {ok: false, status: s.down, problem: {code: 'unavailable', title: 'The scanner is busy'}};
       const acks = []; const rejected = [];
@@ -32,7 +39,7 @@ function fakeServer() {
   return s;
 }
 const timers = () => { const q = []; return {setTimer: (fn, ms) => { q.push({fn, ms}); return q.length; }, clearTimer: () => {}, q}; };
-const open = (srv, outbox, extra = {}) => openBatchLog('bat_test', {outbox, api: srv.api, ...timers(), ...extra});
+const open = (srv, outbox, extra = {}) => openBatchLog('bat_test', {user: SAM, outbox, api: srv.api, ...timers(), ...extra});
 const tick = () => new Promise(r => setTimeout(r, 0));
 
 describe('batch-log', () => {
@@ -80,14 +87,19 @@ describe('batch-log', () => {
     expect(log.status().pending).toBe(0); expect(srv.events).toHaveLength(1);
     expect(log.state().drawers).toHaveLength(1);
   });
-  it('a refused change leaves the outbox and is listed, so the screen can say so', async () => {
-    const srv = fakeServer(); srv.refuse = 'batch_finished';
-    const log = await open(srv, memOutbox());
+  it('a refused change is kept on the device, survives a reload, and is removed only when the sorter taps OK', async () => {
+    const srv = fakeServer(); srv.refuse = 'batch_finished'; const box = memOutbox();
+    const log = await open(srv, box);
     await log.append('drawer.opened', {code: 'd1'}); await tick();
     expect(log.status().pending).toBe(0);
     expect(log.status().rejected).toMatchObject([{reason: 'batch_finished', event: {type: 'drawer.opened'}}]);
     expect(log.state().drawers).toEqual([]);
-    log.dismissRejected(); expect(log.status().rejected).toEqual([]);
+    log.close(); srv.refuse = null; const posts = srv.posts;
+    const again = await open(srv, box);
+    expect(again.status().rejected).toMatchObject([{reason: 'batch_finished'}]);
+    expect(srv.posts).toBe(posts);
+    await again.dismissRejected();
+    expect(again.status().rejected).toEqual([]); expect(box.rows.size).toBe(0);
   });
   it("a second device sees the first device's drawers", async () => {
     const srv = fakeServer();
@@ -114,4 +126,40 @@ describe('syncText never claims synced while anything waits', () => {
   });
   it('nothing waiting and a sync time → synced', () => expect(syncText({...base, pending: 0}, () => '6:00 AM').text).toBe('All changes synced · 6:00 AM'));
   it('error names the real cause and offers Try now', () => expect(syncText({...base, pending: 2, error: 'The scanner is busy (503).'})).toEqual({tone: 'bad', text: 'Not sent: The scanner is busy (503). · 2 changes waiting', retry: true}));
+});
+
+describe('shared device (A&S, slice 3): one sorter\'s changes never go out under another sorter\'s session', () => {
+  it('every outbox row carries the id of the user who made it', async () => {
+    const srv = fakeServer(); srv.offline = true; const box = memOutbox();
+    const log = await open(srv, box, {isOnline: () => false});
+    await log.append('drawer.opened', {code: 'g1'});
+    expect([...box.rows.values()].map(r => r.user_id)).toEqual([SAM.id]);
+  });
+  it("opening the log holds other users' rows in quarantine (not deleted) and never lists or sends them", async () => {
+    const srv = fakeServer(); const box = memOutbox();
+    box.rows.set('ce-pat-1', {client_event_id: 'ce-pat-1', batch_id: 'bat_test', user_id: PAT.id, device_id: 'dev-test', type: 'drawer.opened', payload: {code: 'p1'}, n: 0});
+    const log = await open(srv, box);
+    await tick();
+    expect(log.state().drawers).toEqual([]); expect(srv.sent).toEqual([]);
+    expect(box.rows.has('ce-pat-1')).toBe(false); expect(box.held.has('ce-pat-1')).toBe(true);
+    expect(log.status().held).toBe(1);
+  });
+  it('when the session changes to another user, nothing is sent and the rows stay on the device', async () => {
+    const srv = fakeServer(); const box = memOutbox();
+    const log = await open(srv, box);
+    srv.me = PAT;
+    await log.append('drawer.opened', {code: 'h1'}); await tick();
+    expect(srv.sent).toEqual([]); expect(box.rows.size).toBe(1);
+    expect(syncText(log.status())).toMatchObject({tone: 'warn', signIn: true, text: 'Signed in as Pat now · 1 change waiting, kept on this device for the sorter who made them'});
+  });
+  it('held rows come back and are sent when their owner signs in on this device again', async () => {
+    const srv = fakeServer(); srv.down = 503; const box = memOutbox();
+    const sam = await open(srv, box); await sam.append('drawer.opened', {code: 'k1'}); await tick(); sam.close();
+    const pat = await openBatchLog('bat_pat', {user: PAT, outbox: box, api: srv.api, ...timers()}); pat.close();
+    expect(box.held.size).toBe(1); expect(srv.sent.length).toBeGreaterThan(0); expect(srv.events).toEqual([]);
+    srv.down = 0;
+    const back = await open(srv, box);
+    expect(box.held.size).toBe(0); expect(back.status().pending).toBe(0);
+    expect(srv.events.map(e => e.payload.code)).toEqual(['K1']);
+  });
 });

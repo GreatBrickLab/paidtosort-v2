@@ -10,7 +10,7 @@ export function normDrawer(raw) {
 }
 
 export function reduce(events) {
-  const s = {name: '', condition: 'U', status: 'open', owner_id: '', created_at: '', drawers: [], current_drawer: null, photos: 0, last_seq: 0};
+  const s = {name: '', condition: 'U', status: 'open', owner_id: '', created_at: '', drawers: [], current_drawer: null, photos: 0, photo_list: [], last_seq: 0};
   for (const e of events) {
     const p = e.payload || {};
     if (e.seq > s.last_seq) s.last_seq = e.seq;
@@ -24,7 +24,8 @@ export function reduce(events) {
       }
       case 'photo.taken': {
         const drawer = normDrawer(p.drawer_code) ?? s.current_drawer; if (!drawer || !p.photo_id) break;
-        s.photos++; const d = s.drawers.find(x => x.code === drawer); if (d) d.photos++; break;
+        s.photos++; const d = s.drawers.find(x => x.code === drawer); if (d) d.photos++;
+        s.photo_list.push({id: String(p.photo_id), number: s.photos, drawer, boxes: p.boxes | 0}); break;
       }
       case 'batch.finished': s.status = 'finished'; break;
       case 'batch.reopened': if (s.status === 'finished') s.status = 'open'; break;

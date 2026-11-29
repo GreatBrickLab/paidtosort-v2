@@ -1,4 +1,4 @@
-// S2: the batch screen. One list (drawer dividers now; photos and cards later) and the live edge below it.
+// S2: the batch screen. One list (drawer dividers and photo rows; cards in slice 4) and the live edge below it.
 // Everything shown is reduce(server events + this device's outbox) from batch-log.js; this page keeps no store of its own.
 import {h, clear, put} from '../ui/dom.js';
 import {getBatch, reason} from '../api.js';
@@ -7,6 +7,7 @@ import {normDrawer} from '../shared/reducer.js';
 import {gatePanel, whoAmI} from '../ui/gate.js';
 import {timeline} from '../ui/timeline.js';
 import {nextText, syncLine, refusedRows, drawerForm} from '../ui/live-edge.js';
+import {createDock} from '../ui/capture-dock.js';
 import {syncText} from '../batch-log.js';
 import {applyTheme} from '../prefs.js';
 
@@ -30,14 +31,15 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
   const slots = {head: h('div', {class: 'stack-sm'}), list: h('section', {'aria-labelledby': 'drawers-h'}), next: h('div'), sync: h('div'), refused: h('div')};
   const status = h('p', {class: 'status-line', role: 'status', 'data-slot': 'status'});
   const form = drawerForm();
-  const edge = h('section', {class: 'panel live-edge', 'aria-labelledby': 'next-h'}, h('h2', {id: 'next-h'}, 'Next'), slots.next, form, status, slots.refused, slots.sync);
+  const dockSlot = h('div');
+  const edge = h('section', {class: 'panel live-edge', 'aria-labelledby': 'next-h'}, h('h2', {id: 'next-h'}, 'Next'), slots.next, form, status, dockSlot, slots.refused, slots.sync);
   put(clear(root), slots.head, slots.list, edge);
   const input = form.querySelector('#drawer-code'); const err = form.querySelector('#drawer-err');
   const top = document.querySelector('[data-slot="sync-top"]');
   const seen = new Map();
   const swap = (key, sig, el, build) => { if (seen.get(key) === sig) return; seen.set(key, sig); put(clear(el), build()); };
 
-  let log = null;
+  let log = null; let dock = null;
   function render() {
     const st = log.state(); const s = log.status();
     if (s.gone) { log.close(); return stop(gatePanel('missing')); }
@@ -48,9 +50,12 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
       h('div', {class: 'row-inline'}, h('h1', {tabindex: '-1'}, st.name), h('span', {class: `status status-${st.status}`}, STATUS[st.status] ?? st.status)),
       h('p', {class: 'muted'}, [st.condition === 'N' ? 'New' : 'Used', plural(st.drawers.length, 'drawer'), mine ? null : owner.name].filter(Boolean).join(' · ')),
       h('div', {class: 'row-inline'}, h('a', {class: 'btn btn-line', href: '/scanner/', 'data-action': 'back-to-batches'}, 'Back to your batches'))]);
-    swap('list', JSON.stringify([st.drawers, st.current_drawer]), slots.list, () => [h('h2', {id: 'drawers-h'}, 'Drawers'), timeline(st)]);
+    const inMemory = st.photo_list.filter(p => dock.cropsFor(p.id)).map(p => p.id);
+    swap('list', JSON.stringify([st.drawers, st.current_drawer, st.photo_list, inMemory]), slots.list, () => [h('h2', {id: 'drawers-h'}, 'Drawers'), timeline(st, dock.cropsFor)]);
     swap('next', `${ro}|${st.current_drawer}`, slots.next, () => h('p', {'data-slot': 'next'}, nextText(st, ro)));
     form.hidden = !!ro;
+    dockSlot.hidden = !!ro;
+    if (!ro) dock.render(); else dock.stop();
     swap('sync', JSON.stringify(syncText(s)), slots.sync, () => syncLine(s));
     swap('refused', JSON.stringify(s.rejected.map(x => x.client_event_id)), slots.refused, () => refusedRows(s.rejected));
     top.textContent = syncText(s).text;
@@ -62,9 +67,8 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     if (msg) { input.setAttribute('aria-invalid', 'true'); input.setAttribute('aria-describedby', 'drawer-help drawer-err'); }
     else { input.removeAttribute('aria-invalid'); input.setAttribute('aria-describedby', 'drawer-help'); }
   }
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
-    const code = normDrawer(input.value);
+  async function openDrawer(raw) {
+    const code = normDrawer(raw);
     if (!code) { badLabel(BAD_LABEL); input.focus(); return; }
     badLabel(null);
     const st = log.state();
@@ -72,7 +76,8 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     if (st.current_drawer === code) { status.textContent = `Drawer ${code} is already open.`; return; }
     status.textContent = st.drawers.some(d => d.code === code) ? `Back in drawer ${code}.` : `Drawer ${code} started.`;
     await log.append('drawer.opened', {code});
-  });
+  }
+  form.addEventListener('submit', e => { e.preventDefault(); openDrawer(input.value); });
   root.addEventListener('click', e => {
     const el = e.target.closest('[data-action]'); if (!el || el.tagName === 'A') return;
     if (el.dataset.action === 'retry-sync') log.retryNow();
@@ -80,11 +85,14 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     if (el.dataset.action === 'reload-list') location.reload();
   });
 
-  log = await openBatchLog(id, {onChange: () => log && render()});
+  log = await openBatchLog(id, {user: w.me.user, onChange: () => log && dock && render()});
+  dock = createDock({log, onLabel: openDrawer, blocked: () => (!log.state().current_drawer ? 'Scan the drawer label first. Every photo goes into that drawer.'
+    : !log.status().online ? 'Offline: taking photos is paused. Everything already done is kept on this device.' : null)});
+  put(dockSlot, dock.el);
   addEventListener('online', () => log.setOnline(true));
   addEventListener('offline', () => log.setOnline(false));
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') log.sync(); });
-  addEventListener('pagehide', () => log.close());
+  addEventListener('pagehide', () => { dock.stop(); log.close(); });
   render();
   if (!form.hidden) input.focus();
 }

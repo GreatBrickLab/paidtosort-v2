@@ -5,7 +5,7 @@ one place it lives and the slice that ships it. `web/tests/unit/structure.test.j
 not in this table, if an action marked for a shipped slice is missing from the code, or if a banned action shows up.
 Card actions repeat once per card; every other action appears at most once per screen (T3).
 
-Carried over from the parked front end (Nov 24) and re-cut into slices. Shipped so far: **slice 2**.
+Carried over from the parked front end (Nov 24) and re-cut into slices. Shipped so far: **slice 3**.
 
 Screens: S1 batch list (`/scanner/`), NB New batch (`/scanner/new`), S2 batch screen (`/scanner/batch?id=…`), P1 phone camera (later).
 
@@ -26,9 +26,7 @@ Screens: S1 batch list (`/scanner/`), NB New batch (`/scanner/new`), S2 batch sc
 | `resume` | S1, your open batch row (top); NB, "You already have an open batch" panel | Opens your open batch | 2 |
 | `open-batch` | S1, other batch rows | Opens a finished / processed / other sorter's batch | 2 |
 | `open-drawer` | S2 live edge, drawer field | Opens the typed or scanned drawer | 2 |
-| `scan-label` | S2 live edge drawer field, while the camera can read barcodes | Reads a Code 128 label with the camera (a barcode reader already works by typing into the field) | 3 |
-| `cancel-drawer` | S2 drawer field, when the camera dock hides it | Keep the current drawer | 3 |
-| `new-drawer` | S2 camera dock | Shows the drawer field | 3 |
+| `scan-label` | S2 camera dock, while the camera is on and the browser can read barcodes | Reads a Code 128 drawer label with the camera (a barcode reader already works by typing into the drawer field) | 3 |
 | `retry-sync` | S2 sync label, after a sync problem | Try sending now | 2 |
 | `dismiss-rejected` | S2 row when the server refused a change | OK | 2 |
 | `back-to-batches` | S2 top; NB start panel or open-batch panel; "couldn't find that batch" row | To S1 | 2 |
@@ -36,13 +34,13 @@ Screens: S1 batch list (`/scanner/`), NB New batch (`/scanner/new`), S2 batch sc
 | `stop-camera` | S2 / P1 camera dock | Turns it off | 3 |
 | `torch` | S2 / P1 camera dock (only when the camera has a light) | Light on/off | 3 |
 | `shutter` | S2 / P1 camera dock | Take photo | 3 |
-| `upload` | S2 camera dock (desktop only) | Pick a photo from this computer | 3 |
-| `use-anyway` | S2 / P1 dock, dark or blurry photo row | Send the photo anyway | 3 |
+| `upload` | S2 camera dock (desktop only: a mouse or trackpad, never a phone) | Pick a photo from this computer | 3 |
+| `use-anyway` | S2 / P1 dock, dark or blurry photo row | Go on to the box check anyway | 3 |
 | `retake` | S2 / P1 dock, photo row and box check | Throw the photo away | 3 |
 | `looks-good` | S2 / P1 box check | Keep these boxes | 3 |
 | `delete-box` | S2 / P1 box check, the touched box | Delete it (Undo in the row) | 3 |
 | `undo-box` | S2 / P1 box check row after a delete | Bring the box back | 3 |
-| `setting-captureMode` | S1, Your settings | Photos first / one at a time | 3 |
+| `setting-captureMode` | S1, Your settings | Photos first / one at a time (it is about deciding cards, so it ships with cards) | 4 |
 | `approve` | Card (pending, or check by hand after a pick) | Approve | 4 |
 | `drop` | Card | Drop (instant; Undo in the row) | 4 |
 | `unknown` | Card | To the unknowns bin (left out of the file) | 4 |
@@ -71,6 +69,9 @@ Screens: S1 batch list (`/scanner/`), NB New batch (`/scanner/new`), S2 batch sc
 
 ## Banned (must never render)
 `find-parts`, `add-box`, `draw-box`, `split-box`, `undo-edit`, `start-fresh`, `zoom`, `close-drawer`, `drop-unreviewed`, `pair`, `add-phone`, `photo-fallback`, `switch-camera`, `toast`, `fab`.
+
+Slice 3 re-cut: `new-drawer` and `cancel-drawer` are gone. The drawer field never hides behind the camera dock (a barcode
+reader types into it at any time), so there is nothing to show or keep.
 
 Changes from the parked list: `photo-fallback` (phone library upload) is banned by Chris, Nov 23 2:42 PM ("no phone-library
 upload, no front/back switch"). `add-box` / `draw-box` / `split-box` are banned by Nov 24 10:12 and 10:28 AM (drag on empty photo
