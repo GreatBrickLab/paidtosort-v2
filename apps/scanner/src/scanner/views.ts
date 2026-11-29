@@ -55,12 +55,12 @@ export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: 
   }
   const colors = p && t === 'P' ? cat.validColors(p.part_no).slice(0, 3).map((id) => ({ color_id: id, name: cat.colorName(id), score: null })) : [];
   let minifig = null;
-  if (t === 'M' && p) {
+  if (t === 'M' && p && opts.seesValue) {
     const fig = cat.value(p.part_no, 0);
     const pieces = cat.figPieces(p.part_no);
     const vals = pieces.map((x) => cat.value(x.part_no, x.color_id));
     const partOut = pieces.length && vals.every((v) => v !== null) ? Math.round(pieces.reduce((n, x, i) => n + x.qty * (vals[i] as number), 0) * 100) / 100 : null;
-    minifig = { ...(opts.seesValue ? { fig_value_cents: toCents(fig), part_out_value_cents: toCents(partOut), currency: CURRENCY } : {}), suggestion: fig === null || partOut === null ? null : fig >= partOut ? 'keep' : 'part_out' };
+    minifig = { fig_value_cents: toCents(fig), part_out_value_cents: toCents(partOut), currency: CURRENCY, suggestion: fig === null || partOut === null ? null : fig >= partOut ? 'keep' : 'part_out' };
   }
   const photo = c.photo_id ? s.photos.find((x) => x.id === c.photo_id) : undefined;
   const identify: Record<string, unknown> = { status: c.identify.status };

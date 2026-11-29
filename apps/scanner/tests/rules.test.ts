@@ -290,24 +290,29 @@ describe('Cards', () => {
     expect((await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}/cards`)).json.data[0]).not.toHaveProperty('value_cents');
     const asked = conforms(await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}/cards?include[]=values`), 'GET', '/scanner/batches/{batch_id}/cards').json.data[0];
     expect(asked).not.toHaveProperty('value_cents'); expect(asked).not.toHaveProperty('currency');
+    const exp = conforms(await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}?expand[]=cards&include[]=values`), 'GET', '/scanner/batches/{batch_id}').json;
+    expect(exp.cards).toHaveLength(1); expect(exp.cards[0]).not.toHaveProperty('value_cents'); expect(exp.cards[0]).not.toHaveProperty('currency');
     for (const who of ['team', 'admin'] as const) {
+      expect(conforms(await h.call(who, 'GET', `/scanner/batches/${batch.id}?expand[]=cards&include[]=values`), 'GET', '/scanner/batches/{batch_id}').json.cards[0], who).toMatchObject({ value_cents: 120, currency: 'USD' });
       expect(conforms(await h.call(who, 'GET', `/scanner/cards/${c.json.id}?include[]=values`), 'GET', '/scanner/cards/{card_id}').json, who).toMatchObject({ value_cents: 120, currency: 'USD' });
       expect((await h.call(who, 'GET', `/scanner/cards/${c.json.id}`)).json, who).not.toHaveProperty('value_cents');
     }
     expect(c.json.badges).toContain('rare_1');
   });
-  test('LOCK minifig values: team and admin see the fig and part-out values; sorters get only the keep or part-out suggestion', async () => {
+  test('LOCK minifig values: fig value, part-out value and the keep or part-out suggestion for team and admin only; sorters get minifig null', async () => {
     const { batch } = await batchWithDrawer(h);
     const fig = conforms(await addCard(h, batch.id, 'fig'), 'POST', '/scanner/batches/{batch_id}/cards');
-    expect(fig.json.minifig).toEqual({ suggestion: 'part_out' });
+    expect(fig.json.item_type).toBe('M'); expect(fig.json.minifig).toBeNull();
     const mine = conforms(await h.call('sorterA', 'GET', `/scanner/cards/${fig.json.id}?include[]=values`), 'GET', '/scanner/cards/{card_id}').json;
-    expect(JSON.stringify(mine)).not.toMatch(/value_cents|currency|"USD"/);
+    expect(JSON.stringify(mine)).not.toMatch(/value_cents|currency|"USD"|suggestion|part_out"/); expect(mine.minifig).toBeNull();
+    const expanded = conforms(await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}?expand[]=cards&include[]=values`), 'GET', '/scanner/batches/{batch_id}').json;
+    expect(expanded.cards).toHaveLength(1); expect(JSON.stringify(expanded)).not.toMatch(/value_cents|currency|"USD"|suggestion/);
     for (const who of ['team', 'admin'] as const) {
       expect(conforms(await h.call(who, 'GET', `/scanner/cards/${fig.json.id}`), 'GET', '/scanner/cards/{card_id}').json.minifig, who)
         .toEqual({ fig_value_cents: 450, part_out_value_cents: 830, currency: 'USD', suggestion: 'part_out' });
     }
     const out = await h.call('sorterA', 'POST', `/scanner/cards/${fig.json.id}/part-out`, { body: {} });
-    expect(JSON.stringify(out.json)).not.toMatch(/value_cents|currency|"USD"/);
+    expect(JSON.stringify(out.json)).not.toMatch(/value_cents|currency|"USD"|suggestion/);
   });
   test('LOCK hold-and-part-out-only-for-minifigs', async () => {
     const { batch } = await batchWithDrawer(h);

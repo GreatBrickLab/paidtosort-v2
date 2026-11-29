@@ -103,8 +103,8 @@ describe('sorter flow', () => {
   });
   test('minifig: part out → pieces right under the fig', async () => {
     const fig = await addCard(h, ids.batch, 'fig');
-    expect(fig.json).toMatchObject({ item_type: 'M', minifig: { suggestion: 'part_out' } });
-    expect((await h.call('admin', 'GET', `/scanner/cards/${fig.json.id}`)).json.minifig).toMatchObject({ fig_value_cents: 450, part_out_value_cents: 830, currency: 'USD' });
+    expect(fig.json).toMatchObject({ item_type: 'M', minifig: null });
+    expect((await h.call('admin', 'GET', `/scanner/cards/${fig.json.id}`)).json.minifig).toEqual({ fig_value_cents: 450, part_out_value_cents: 830, currency: 'USD', suggestion: 'part_out' });
     const r = conforms(await h.call('sorterA', 'POST', `/scanner/cards/${fig.json.id}/part-out`, { body: {} }), 'POST', '/scanner/cards/{card_id}/part-out');
     expect(r.status).toBe(201); expect(r.json.fig.state).toBe('parted_out'); expect(r.json.pieces).toHaveLength(3);
     for (const p of r.json.pieces) { expect(p.parent_card_id).toBe(fig.json.id); await h.call('sorterA', 'POST', `/scanner/cards/${p.id}/decision`, { body: { state: 'approved' } }); }

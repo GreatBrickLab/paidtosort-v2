@@ -719,22 +719,19 @@
                 "type": [
                   "integer",
                   "null"
-                ],
-                "description": "Team and admin only: omitted for sorters, who never see prices."
+                ]
               },
               "part_out_value_cents": {
                 "type": [
                   "integer",
                   "null"
-                ],
-                "description": "Team and admin only: omitted for sorters."
+                ]
               },
               "currency": {
                 "type": "string",
                 "enum": [
                   "USD"
-                ],
-                "description": "Sent with the values (team and admin only)."
+                ]
               },
               "suggestion": {
                 "type": [
@@ -745,14 +742,16 @@
                   "keep",
                   "part_out",
                   null
-                ],
-                "description": "Keep whole or part out; shown to everyone, with no price."
+                ]
               }
             },
             "required": [
+              "fig_value_cents",
+              "part_out_value_cents",
+              "currency",
               "suggestion"
             ],
-            "description": "null for parts."
+            "description": "Minifig values and the keep / part-out suggestion, for the team and admin roles only. null for parts, and always null for sorters, who never see prices."
           },
           "value_cents": {
             "type": [

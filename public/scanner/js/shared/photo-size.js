@@ -6,11 +6,50 @@ export const MAX_PIXELS = 100e6;
 /** How much of a file is read for its header (size and color profile). */
 export const HEAD_BYTES = 262144;
 
-/** {w, h} from a JPEG or PNG header, or null when the header doesn't say (other formats, or a JPEG frame past HEAD_BYTES). */
+const tag = (b, i) => String.fromCharCode(b[i], b[i + 1], b[i + 2], b[i + 3]);
+const be32 = (b, i) => ((b[i] << 24) >>> 0) + (b[i + 1] << 16) + (b[i + 2] << 8) + b[i + 3];
+
+function webpSize(b) {
+  const le = (i, n) => { let v = 0; for (let k = n - 1; k >= 0; k--) v = v * 256 + b[i + k]; return v; };
+  const chunk = tag(b, 12);
+  if (chunk === 'VP8X' && b.length >= 30) return {w: le(24, 3) + 1, h: le(27, 3) + 1};
+  if (chunk === 'VP8L' && b.length >= 25 && b[20] === 0x2f) return {w: 1 + (((b[22] & 0x3f) << 8) | b[21]), h: 1 + (((b[24] & 0x0f) << 10) | (b[23] << 2) | (b[22] >> 6))};
+  if (chunk === 'VP8 ' && b.length >= 30 && b[23] === 0x9d && b[24] === 0x01 && b[25] === 0x2a) return {w: le(26, 2) & 0x3fff, h: le(28, 2) & 0x3fff};
+  return null;
+}
+
+/** Child boxes of an ISO media file (HEIC, AVIF) between start and end, as {type, body, end}; stops at a box cut short. */
+function* boxes(b, start, end) {
+  for (let i = start; i + 8 <= end;) {
+    let size = be32(b, i); let head = 8;
+    if (size === 1) { if (i + 16 > end || be32(b, i + 8) !== 0) return; size = be32(b, i + 12); head = 16; }
+    if (size === 0) size = end - i;
+    if (size < head || i + size > end) return;
+    yield {type: tag(b, i + 4), body: i + head, end: i + size};
+    i += size;
+  }
+}
+/** The largest image extent ('ispe') in meta > iprp > ipco: the full picture, not a tile or the thumbnail. */
+function heifSize(b) {
+  const meta = [...boxes(b, 0, b.length)].find(x => x.type === 'meta'); if (!meta) return null;
+  const iprp = [...boxes(b, meta.body + 4, meta.end)].find(x => x.type === 'iprp'); if (!iprp) return null;
+  const ipco = [...boxes(b, iprp.body, iprp.end)].find(x => x.type === 'ipco'); if (!ipco) return null;
+  let best = null;
+  for (const x of boxes(b, ipco.body, ipco.end)) {
+    if (x.type !== 'ispe' || x.body + 12 > x.end) continue;
+    const s = {w: be32(b, x.body + 4), h: be32(b, x.body + 8)};
+    if (!best || s.w * s.h > best.w * best.h) best = s;
+  }
+  return best;
+}
+
+/** {w, h} from a JPEG, PNG, WebP or HEIC/AVIF header, or null when the header doesn't say (other formats, or past HEAD_BYTES). */
 export function imageSize(b) {
   const u16 = i => (b[i] << 8) | b[i + 1];
-  const u32 = i => ((b[i] << 24) >>> 0) + (b[i + 1] << 16) + (b[i + 2] << 8) + b[i + 3];
+  const u32 = i => be32(b, i);
   if (b.length >= 24 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return {w: u32(16), h: u32(20)};
+  if (b.length >= 16 && tag(b, 0) === 'RIFF' && tag(b, 8) === 'WEBP') return webpSize(b);
+  if (b.length >= 12 && tag(b, 4) === 'ftyp') return heifSize(b);
   if (b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8) return null;
   for (let i = 2; i + 9 < b.length;) {
     if (b[i] !== 0xff) return null;
