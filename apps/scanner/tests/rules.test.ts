@@ -144,6 +144,36 @@ describe('Naming (server side, stub recognizer)', () => {
     const replay = await h.call('sorterA', 'POST', `/scanner/batches/${batch.id}/cards`, { form: cardForm({}, 'timeout'), key: 'k-same-0001' });
     expect(replay.status).toBe(again.status); expect(replay.json.card_id).toBe(again.json.card_id);
   });
+  test('LOCK fig-search-once: no match or a top score under 0.30 tries the minifig search once; only a fig that clears L-10 is kept', async () => {
+    const { batch } = await batchWithDrawer(h);
+    const before = h.recognizer.calls;
+    const hit = await addCard(h, batch.id, 'parts-none');
+    expect(hit.status).toBe(201);
+    expect(hit.json).toMatchObject({ item_type: 'M', state: 'pending', chosen: { part_no: 'cty0001' } });
+    expect(hit.json.minifig).toBeNull();
+    expect(h.recognizer.kinds.slice(before)).toEqual(['part', 'fig']);
+    const again = await h.call('sorterA', 'POST', `/scanner/batches/${batch.id}/cards`, { form: cardForm({}, 'parts-none'), key: 'fig-retry-0001' });
+    const replay = await h.call('sorterA', 'POST', `/scanner/batches/${batch.id}/cards`, { form: cardForm({}, 'parts-none'), key: 'fig-retry-0001' });
+    expect(replay.json.id).toBe(again.json.id);
+    expect(h.recognizer.calls).toBe(before + 4); // the replay does not search again
+    const weak = await addCard(h, batch.id, 'parts-weak');
+    expect(weak.json).toMatchObject({ item_type: 'M', chosen: { part_no: 'cty0001' } });
+    const low = await addCard(h, batch.id, 'parts-lowfig');
+    expect(low.json).toMatchObject({ state: 'no_match', item_type: 'P' });
+    const close = await addCard(h, batch.id, 'parts-closefig');
+    expect(close.json.state).toBe('no_match');
+    const stood = await addCard(h, batch.id, 'part=3001,score=0.4');
+    expect(stood.json.state).toBe('check_by_hand');
+    expect(h.recognizer.kinds.at(-1)).toBe('part'); // 0.40 is not under 0.30, so no fig search
+    const err = await addCard(h, batch.id, 'parts-figerr');
+    expect(err.status).toBe(502); expect(err.json.code).toBe('id_service_error');
+    const saved = await h.call('sorterA', 'GET', `/scanner/cards/${err.json.card_id}`);
+    expect(saved.json.state).toBe('error');
+    const hand = await addCard(h, batch.id);
+    const named = conforms(await h.call('sorterA', 'POST', `/scanner/cards/${hand.json.id}/as-fig`, { form: crop('fig') }), 'POST', '/scanner/cards/{card_id}/as-fig');
+    expect(named.status).toBe(200);
+    expect(named.json).toMatchObject({ item_type: 'M', state: 'pending', chosen: { part_no: 'cty0001' }, minifig: null });
+  });
   test('LOCK retry-only-for-errors: 409 retry_not_needed on a named card', async () => {
     const { batch } = await batchWithDrawer(h);
     const c = await addCard(h, batch.id);

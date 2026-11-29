@@ -2067,7 +2067,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the two naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2331,7 +2331,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the two naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2473,7 +2473,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the two naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2615,7 +2615,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the two naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2757,7 +2757,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the two naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3010,7 +3010,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the two naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3283,7 +3283,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the two naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3435,7 +3435,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the two naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3615,7 +3615,7 @@
           "scanner-cards"
         ],
         "summary": "Send one crop; the server names it and makes a card",
-        "description": "The crop (max 300 KB) is named by the free recognizer tier on the server, held in memory for that one call and never stored. Top score below 0.70, or the top two within 0.05, gives `check_by_hand` with no pre-pick. Recognizer trouble is never turned into \"no match\": the card is saved as `error` (so Retry works) and the answer is a real error (429 / 502 / 504) carrying `card_id`. Our own cap (100 per hour per person) gives 429 `rate_limited` and makes no card.",
+        "description": "The crop (max 300 KB) is named by the free recognizer tier on the server, held in memory for that one call and never stored. A parts search that finds nothing, or whose top score is under 0.30, tries the minifig search once on that same crop. The fig answer is kept only when it would be auto-picked (top score at least 0.70, and not within 0.05 of the next) and the top match is a minifig; otherwise the card is `no_match`. Top score below 0.70, or the top two within 0.05, gives `check_by_hand` with no pre-pick. Recognizer trouble is never turned into \"no match\": the card is saved as `error` (so Retry works) and the answer is a real error (429 / 502 / 504) carrying `card_id`. Our own cap (100 per hour per person) gives 429 `rate_limited` and makes no card.",
         "parameters": [
           {
             "schema": {
@@ -4024,7 +4024,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the two naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4089,6 +4089,197 @@
         "responses": {
           "200": {
             "description": "Named",
+            "headers": {
+              "Idempotent-Replayed": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                },
+                "description": "`true` when this answer replays an earlier request with the same Idempotency-Key"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScannerCard"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request` (with `errors[]`), `idempotency_key_missing`, `ambiguous_credentials` (session cookie and API key on one request) or `too_many_crops`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found` (also for batches the key may not see, so ids do not leak)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A state rule refused the write (see `code`), including `batch_event_limit` when a batch is full, or `write_conflict` (other changes to this batch landed first; nothing saved; `Retry-After`; retry with the same Idempotency-Key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`crop_too_large` (crop over 300 KB or over 1024 px on its long side) or `body_too_large`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`idempotency_mismatch` (this key was used with a different request) or `constraint_violation` (a value broke a storage rule; nothing saved)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`id_service_busy` (the namer said wait; card saved as `error`, with `card_id`) or `rate_limited` (per-person per-minute or hourly cap, or the shared cap for everyone; `limit` says which; no card made)",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`id_service_error`: the namer failed. The card is saved with state `error` (see `card_id`); Retry works.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`recognizer_not_configured`: part naming is not switched on in this environment. Nothing is saved.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "`id_service_timeout`: the namer took too long. The card is saved with state `error` (see `card_id`); Retry works.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scanner/cards/{card_id}/as-fig": {
+      "post": {
+        "operationId": "scannerNameAsFig",
+        "tags": [
+          "scanner-minifigs"
+        ],
+        "summary": "Name this box as a minifig",
+        "description": "The sorter says this part or no-match box is a minifig. Send the same crop again; it is searched once as a minifig and the card is updated. The crop is not stored. 409 `decision_not_allowed` for a decided card, a piece, or a card that is already a minifig.",
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/ScannerCardId"
+            },
+            "required": true,
+            "name": "card_id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+              "description": "Unique per logical write (UUID v4 is fine). Reuse it to retry safely.",
+              "example": "4b0c5e2a-1f7e-4c1a-9d3b-2b8f0a6c7d11"
+            },
+            "required": true,
+            "description": "Unique per logical write (UUID v4 is fine). Reuse it to retry safely.",
+            "name": "idempotency-key",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ScannerRetryIdentifyForm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Named as a minifig",
             "headers": {
               "Idempotent-Replayed": {
                 "schema": {
@@ -4367,7 +4558,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the two naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4509,7 +4700,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the two naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4661,7 +4852,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the two naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4813,7 +5004,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the two naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4965,7 +5156,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the two naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5117,7 +5308,7 @@
             }
           },
           "415": {
-            "description": "`unsupported_media_type` / `image_data_refused`: only the two naming routes accept image data",
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data",
             "content": {
               "application/problem+json": {
                 "schema": {

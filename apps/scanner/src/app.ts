@@ -70,7 +70,7 @@ export function createApp(over: AppOverrides = {}) {
   // Shipped default: A&S's PreviewVerifier, which is fail-closed (every caller 401, same as DenyAllVerifier) unless
   // AUTH_MODE=preview, both preview secrets and a *.pts-v2.pages.dev preview host all hold. Tests may inject a fake one.
   const getVerifier = (c: { env: unknown }): AuthVerifier => over.verifier ?? new PreviewVerifier(c.env as Env, over.previewAuth?.now);
-  const isIdRoute = (m: string, p: string) => m === 'POST' && (/^\/api\/v1\/scanner\/batches\/[^/]+\/cards$/.test(p) || /^\/api\/v1\/scanner\/cards\/[^/]+\/identify$/.test(p));
+  const isIdRoute = (m: string, p: string) => m === 'POST' && (/^\/api\/v1\/scanner\/batches\/[^/]+\/cards$/.test(p) || /^\/api\/v1\/scanner\/cards\/[^/]+\/(?:identify|as-fig)$/.test(p));
   // 1) header-only guards (one credential, then the cookie same-site check), 2) auth, 3) only then read the body (A&S M1).
   app.use(`${API_BASE}/*`, oneCredentialOnly);
   app.use(`${API_BASE}/*`, sameSiteForCookies);

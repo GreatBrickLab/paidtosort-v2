@@ -135,7 +135,8 @@ async function cardStates(page, request, size, theme) {
   await request.post('/__test/recognizer', {data: {next: Array(6).fill('error')}});
   await upload(page, TWO_PARTS); await page.click('[data-action="looks-good"]');
   await expect(page.locator('.card[data-state="error"]')).toHaveCount(2);
-  await expect.poll(async () => (await (await request.get('/__test/recognizer')).json()).seen.length, {timeout: 10000}).toBe(10);
+  // 4 boxes, plus one minifig search for the "none" box, plus 6 error tries.
+  await expect.poll(async () => (await (await request.get('/__test/recognizer')).json()).seen.length, {timeout: 10000}).toBe(11);
   await page.locator('.card[data-state="error"] [data-action="expand"]').first().click();
   await expect(page.locator('[data-action="retry-identify"]')).toHaveCount(1, {timeout: 10000});
   await expect(async () => { await page.locator('.card-next').scrollIntoViewIfNeeded({timeout: 1000}); }).toPass(); await audit(page, tag('naming failed, retry'));

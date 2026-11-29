@@ -44,6 +44,7 @@ const ROUTES: Record<string, Req> = {
   scannerGetCard: { method: 'GET', tpl: '/scanner/cards/{card_id}', path: () => `/scanner/cards/${f.card}` },
   scannerUpdateCard: { method: 'PATCH', tpl: '/scanner/cards/{card_id}', path: () => `/scanner/cards/${f.card}`, body: () => ({ qty: 2 }) },
   scannerRetryIdentify: { method: 'POST', tpl: '/scanner/cards/{card_id}/identify', path: () => `/scanner/cards/${f.card}/identify`, form: () => crop() },
+  scannerNameAsFig: { method: 'POST', tpl: '/scanner/cards/{card_id}/as-fig', path: () => `/scanner/cards/${f.card}/as-fig`, form: () => crop('fig') },
   scannerDecideCard: { method: 'POST', tpl: '/scanner/cards/{card_id}/decision', path: () => `/scanner/cards/${f.card}/decision`, body: () => ({ state: 'dropped' }) },
   scannerReopenCard: { method: 'POST', tpl: '/scanner/cards/{card_id}/reopen', path: () => `/scanner/cards/${f.card}/reopen` },
   scannerPartOutFig: { method: 'POST', tpl: '/scanner/cards/{card_id}/part-out', path: () => `/scanner/cards/${f.fig}/part-out`, body: () => ({}) },
@@ -56,7 +57,7 @@ const ROUTES: Record<string, Req> = {
   scannerGetSpec: { method: 'GET', tpl: '/scanner/openapi.json', path: () => '/scanner/openapi.json' },
 };
 const send = (who: Who | null, r: Req, headers?: Record<string, string>) => h.call(who, r.method, r.path(), { body: r.body?.(), form: r.form?.(), headers });
-const ID_ROUTES = ['scannerCreateCard', 'scannerRetryIdentify'];
+const ID_ROUTES = ['scannerCreateCard', 'scannerRetryIdentify', 'scannerNameAsFig'];
 const NO_DATA = (j: any) => { for (const k of ['data', 'id', 'name', 'batch', 'cards', 'user']) expect(j).not.toHaveProperty(k); };
 
 test('the security table covers every operation in the contract', () => {

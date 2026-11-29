@@ -162,7 +162,7 @@ test('check by hand, no match and Parts We Need: pick a guess to approve; no mat
   await picked.locator('[data-action="approve"]').click();
   await expect(none).toHaveClass(/card-next/);
   await expect(none.locator('[data-slot="card-state"]')).toHaveText('Naming found no match. Drop it, or put it with the unknowns.');
-  await expect(none.locator('.card-actions [data-action]')).toHaveText(['Drop', 'Unknown']);
+  await expect(none.locator('.card-actions [data-action]')).toHaveText(['This is a minifig', 'Drop', 'Unknown']);
   await none.locator('[data-action="unknown"]').click();
   await expect(page.locator('.card-thin[data-state="unknown"]')).toContainText('Unknown');
   await force(request, ['wanted', 'wanted']);

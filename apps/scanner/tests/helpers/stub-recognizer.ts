@@ -6,13 +6,23 @@ import type { Candidate, Recognizer, RecognizerResult } from '../../src/scanner/
  * A crop whose header comment holds "STUB:" picks the answer: busy[=s] | error | timeout | none | low | close | fig | formula | part=<no>[,score=<n>]
  * Anything else → Plate 1 x 2 (3023) at 0.91.
  */
+const FIG = (score: number): Candidate => ({ part_no: 'cty0001', name: 'Town Figure (test)', item_type: 'M', score });
+
 export class StubRecognizer implements Recognizer {
   public calls = 0;
-  async identify(crop: Blob): Promise<RecognizerResult> {
+  public kinds: ('part' | 'fig')[] = [];
+  async identify(crop: Blob, opts?: { kind?: 'part' | 'fig' }): Promise<RecognizerResult> {
     this.calls++;
+    const kind = opts?.kind === 'fig' ? 'fig' : 'part';
+    this.kinds.push(kind);
     const head = new TextDecoder('latin1').decode(new Uint8Array(await crop.slice(0, 200).arrayBuffer()));
     const at = head.indexOf('STUB:'); const d = at >= 0 ? head.slice(at + 5).split(/\s/)[0] : '';
     const ok = (cands: Candidate[]): RecognizerResult => ({ status: 'ok', candidates: cands });
+    if (d === 'parts-none') return kind === 'fig' ? ok([FIG(0.93)]) : { status: 'none' };
+    if (d === 'parts-weak') return kind === 'fig' ? ok([FIG(0.82)]) : ok([{ part_no: '3001', name: 'Brick 2 x 4', item_type: 'P', score: 0.22 }]);
+    if (d === 'parts-lowfig') return kind === 'fig' ? ok([FIG(0.4)]) : { status: 'none' };
+    if (d === 'parts-closefig') return kind === 'fig' ? ok([FIG(0.82), { part_no: 'cty0002', name: 'Other figure', item_type: 'M', score: 0.8 }]) : { status: 'none' };
+    if (d === 'parts-figerr') return kind === 'fig' ? { status: 'error', kind: 'error', upstream_status: 502 } : { status: 'none' };
     if (d.startsWith('busy')) return { status: 'error', kind: 'busy', retry_after_s: Number(d.split('=')[1] ?? 30) || 30, upstream_status: 429 };
     if (d === 'error') return { status: 'error', kind: 'error', upstream_status: 502 };
     if (d === 'timeout') return { status: 'error', kind: 'timeout', upstream_status: 504 };

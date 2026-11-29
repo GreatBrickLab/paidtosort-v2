@@ -5,7 +5,7 @@ import { nowIso } from '../platform/conventions';
 import { newId, sha256Hex } from '../platform/ids';
 import { REPLAY_HEADER, requestHash } from '../platform/idempotency';
 import { decodeCursor, encodeCursor } from '../platform/paging';
-import { problem, registerProblemTitles } from '../platform/problem';
+import { ApiError, problem, registerProblemTitles } from '../platform/problem';
 import { newSectionRouter } from '../platform/base';
 import { requireSameOriginRead } from '../platform/security';
 import { type RateLimitHook, allowAll } from '../platform/ratelimit';
@@ -21,6 +21,7 @@ import {
 import { Conflict, type NewEvent, Store } from './store';
 import { CROP_MAX_PX, jpegSize } from './crop';
 import { type BatchRow, batchView, cardView, drawerViews, finishSummary, summaryOf } from './views';
+import { figClearsCutoff, partsWorthAFigSearch } from './fig-search';
 import { R } from './routes';
 
 registerProblemTitles({
@@ -444,9 +445,25 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
     };
     const already = (await e.store.events(batch_id)).some((x) => x.client_event_id === key);
     let ident: Identify | null = null;
-    if (!already) { drawerOf(pre); roomFor(c, pre, 1); recognizerReady(c); ident = identifyFrom(await nameOnce(c, p, key, body.crop_sha256, () => e.recognizer.identify(crop, { kind: m.data.kind ?? 'part' })), e.catalog); }
+    let kind: 'part' | 'fig' = m.data.kind === 'fig' ? 'fig' : 'part';
+    if (!already) {
+      drawerOf(pre); roomFor(c, pre, 1); recognizerReady(c);
+      const named = (idKey: string, ask: 'part' | 'fig') => nameOnce(c, p, idKey, body.crop_sha256, () => e.recognizer.identify(crop, { kind: ask })).then((r) => identifyFrom(r, e.catalog));
+      ident = await named(key, kind);
+      // Parts found nothing useful: one minifig search on this same crop, then stop. Never a third call, never parts again.
+      if (kind === 'part' && ident && partsWorthAFigSearch(ident)) {
+        try {
+          const fig = await named(`${key.slice(0, 124)}:fig`, 'fig');
+          if (fig.status === 'error' || figClearsCutoff(fig)) { ident = fig; kind = 'fig'; }
+          else ident = { status: 'none' };
+        } catch (err) {
+          // The cap runs before the outside call. When it is full, the parts answer stands and no second call goes out.
+          if (!(err instanceof ApiError) || err.code !== 'rate_limited') throw err;
+        }
+      }
+    }
     return write(c, batch_id, { body, status: () => (ident?.status === 'error' ? identifyProblem({ identify: ident } as Card).status : 201),
-      run: (s) => [{ type: 'card.added', payload: { card_id: newId('crd'), photo_id: m.data.photo_id ?? null, box: m.data.box ?? null, drawer_code: drawerOf(s), kind: m.data.kind ?? 'part', identify: ident, identify_call: 1 } }],
+      run: (s) => [{ type: 'card.added', payload: { card_id: newId('crd'), photo_id: m.data.photo_id ?? null, box: m.data.box ?? null, drawer_code: drawerOf(s), kind, identify: ident, identify_call: 1 } }],
       respond: (s, _r, f, replay) => {
         const card = findCard(s, f.card_id);
         if (f.response_status >= 400 && cardState(card) === 'error') throw identifyProblem(card);
@@ -512,6 +529,31 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
     }
     return write(c, row.id, { body, status: () => (ident?.status === 'error' ? identifyProblem({ identify: ident } as Card).status : 200),
       run: (s) => { openOnly(s); findCard(s, card_id); return [{ type: 'card.updated', payload: { card_id, identify: ident, identify_call: 1 } }]; },
+      respond: (s, _r, f, replay) => {
+        const card = findCard(s, card_id);
+        if (f.response_status >= 400 && cardState(card) === 'error') throw identifyProblem(card);
+        return json(c, cardOut(c, s, card), 200, replay);
+      } });
+  });
+
+  add(R.nameAsFig, async (c) => {
+    const e = env(c); const { card_id } = valid(c, 'param');
+    const { row, p } = await cardBatch(c, card_id, 'write');
+    const crop = await cropFrom(c);
+    const key = valid(c, 'header')['idempotency-key'];
+    const body = { crop_sha256: await sha256Hex(await crop.arrayBuffer()) };
+    const events = await e.store.events(row.id);
+    let ident: Identify | null = null;
+    if (!events.some((x) => x.client_event_id === key)) {
+      const s = reduce(row.id, events); openOnly(s);
+      const card = findCard(s, card_id);
+      if (card.parent_card_id || !isUndecided(card) || !['no_match', 'pending', 'check_by_hand'].includes(cardState(card)) || itemType(card) === 'M')
+        throw problem(409, 'decision_not_allowed', { detail: 'Only a part or a no-match card can be named as a minifig.' });
+      roomFor(c, s, 1); recognizerReady(c);
+      ident = identifyFrom(await nameOnce(c, p, key, body.crop_sha256, () => e.recognizer.identify(crop, { kind: 'fig' })), e.catalog);
+    }
+    return write(c, row.id, { body, status: () => (ident?.status === 'error' ? identifyProblem({ identify: ident } as Card).status : 200),
+      run: (s) => { openOnly(s); findCard(s, card_id); return [{ type: 'card.updated', payload: { card_id, identify: ident, kind: 'fig', identify_call: 1 } }]; },
       respond: (s, _r, f, replay) => {
         const card = findCard(s, card_id);
         if (f.response_status >= 400 && cardState(card) === 'error') throw identifyProblem(card);
