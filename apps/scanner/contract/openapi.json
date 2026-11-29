@@ -1364,7 +1364,7 @@
           "crop": {
             "type": "string",
             "format": "binary",
-            "description": "One cropped part, max 300 KB. Held in memory for one call, never stored."
+            "description": "One cropped part: a JPEG, max 300 KB and 1024 px on its long side. Held in memory for one call, never stored."
           },
           "meta": {
             "type": "string",
@@ -1412,7 +1412,7 @@
           "crop": {
             "type": "string",
             "format": "binary",
-            "description": "One cropped part, max 300 KB. Held in memory for one call, never stored."
+            "description": "One cropped part: a JPEG, max 300 KB and 1024 px on its long side. Held in memory for one call, never stored."
           }
         },
         "required": [
@@ -2056,7 +2056,7 @@
             }
           },
           "413": {
-            "description": "`crop_too_large` (crop over 300 KB) or `body_too_large`",
+            "description": "`crop_too_large` (crop over 300 KB or over 1024 px on its long side) or `body_too_large`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2320,7 +2320,7 @@
             }
           },
           "413": {
-            "description": "`crop_too_large` (crop over 300 KB) or `body_too_large`",
+            "description": "`crop_too_large` (crop over 300 KB or over 1024 px on its long side) or `body_too_large`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2462,7 +2462,7 @@
             }
           },
           "413": {
-            "description": "`crop_too_large` (crop over 300 KB) or `body_too_large`",
+            "description": "`crop_too_large` (crop over 300 KB or over 1024 px on its long side) or `body_too_large`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2604,7 +2604,7 @@
             }
           },
           "413": {
-            "description": "`crop_too_large` (crop over 300 KB) or `body_too_large`",
+            "description": "`crop_too_large` (crop over 300 KB or over 1024 px on its long side) or `body_too_large`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2746,7 +2746,7 @@
             }
           },
           "413": {
-            "description": "`crop_too_large` (crop over 300 KB) or `body_too_large`",
+            "description": "`crop_too_large` (crop over 300 KB or over 1024 px on its long side) or `body_too_large`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2999,7 +2999,7 @@
             }
           },
           "413": {
-            "description": "`crop_too_large` (crop over 300 KB) or `body_too_large`",
+            "description": "`crop_too_large` (crop over 300 KB or over 1024 px on its long side) or `body_too_large`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3272,7 +3272,7 @@
             }
           },
           "413": {
-            "description": "`crop_too_large` (crop over 300 KB) or `body_too_large`",
+            "description": "`crop_too_large` (crop over 300 KB or over 1024 px on its long side) or `body_too_large`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3424,7 +3424,7 @@
             }
           },
           "413": {
-            "description": "`crop_too_large` (crop over 300 KB) or `body_too_large`",
+            "description": "`crop_too_large` (crop over 300 KB or over 1024 px on its long side) or `body_too_large`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3727,7 +3727,7 @@
             }
           },
           "413": {
-            "description": "`crop_too_large` (crop over 300 KB) or `body_too_large`",
+            "description": "`crop_too_large` (crop over 300 KB or over 1024 px on its long side) or `body_too_large`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4013,7 +4013,7 @@
             }
           },
           "413": {
-            "description": "`crop_too_large` (crop over 300 KB) or `body_too_large`",
+            "description": "`crop_too_large` (crop over 300 KB or over 1024 px on its long side) or `body_too_large`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4165,7 +4165,7 @@
             }
           },
           "413": {
-            "description": "`crop_too_large` (crop over 300 KB) or `body_too_large`",
+            "description": "`crop_too_large` (crop over 300 KB or over 1024 px on its long side) or `body_too_large`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4356,7 +4356,7 @@
             }
           },
           "413": {
-            "description": "`crop_too_large` (crop over 300 KB) or `body_too_large`",
+            "description": "`crop_too_large` (crop over 300 KB or over 1024 px on its long side) or `body_too_large`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4498,7 +4498,7 @@
             }
           },
           "413": {
-            "description": "`crop_too_large` (crop over 300 KB) or `body_too_large`",
+            "description": "`crop_too_large` (crop over 300 KB or over 1024 px on its long side) or `body_too_large`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4650,7 +4650,7 @@
             }
           },
           "413": {
-            "description": "`crop_too_large` (crop over 300 KB) or `body_too_large`",
+            "description": "`crop_too_large` (crop over 300 KB or over 1024 px on its long side) or `body_too_large`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4802,7 +4802,7 @@
             }
           },
           "413": {
-            "description": "`crop_too_large` (crop over 300 KB) or `body_too_large`",
+            "description": "`crop_too_large` (crop over 300 KB or over 1024 px on its long side) or `body_too_large`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4954,7 +4954,7 @@
             }
           },
           "413": {
-            "description": "`crop_too_large` (crop over 300 KB) or `body_too_large`",
+            "description": "`crop_too_large` (crop over 300 KB or over 1024 px on its long side) or `body_too_large`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5106,7 +5106,7 @@
             }
           },
           "413": {
-            "description": "`crop_too_large` (crop over 300 KB) or `body_too_large`",
+            "description": "`crop_too_large` (crop over 300 KB or over 1024 px on its long side) or `body_too_large`",
             "content": {
               "application/problem+json": {
                 "schema": {

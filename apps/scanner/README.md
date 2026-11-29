@@ -45,7 +45,7 @@ A&S rules (12:01 PM CT) for `POST /scanner/batches/{batch_id}/cards` and `POST /
 | Platform rate-limit hook (per user + key) | placeholder allows all; A&S plugs in | 429 `rate_limited`, `Retry-After` |
 | No recognizer configured | `RECOGNIZER` unset → | 503 `recognizer_not_configured` |
 | Whole request body (bytes actually received, after auth) | **400 KB** | 413 `body_too_large` |
-| One crop file | **300 KB**, image types only | 413 `crop_too_large` / 400 |
+| One crop file | **300 KB** and **1024 px** on the long side, JPEG only (read from the file header) | 413 `crop_too_large` / 400 |
 | Crops per request | **1** | 400 `too_many_crops` |
 | Every other route: JSON body (bytes received) | **256 KB**, no image data | 413 `body_too_large` / 415 |
 | Events per batch | **5,000** | 409 `batch_event_limit` (sync: rejected) |

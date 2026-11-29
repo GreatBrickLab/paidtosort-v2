@@ -11,7 +11,7 @@ const PROBLEM_TEXT: Record<number, string> = {
   403: '`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site',
   404: '`not_found` (also for batches the key may not see, so ids do not leak)',
   409: 'A state rule refused the write (see `code`), including `batch_event_limit` when a batch is full, or `write_conflict` (other changes to this batch landed first; nothing saved; `Retry-After`; retry with the same Idempotency-Key)',
-  413: '`crop_too_large` (crop over 300 KB) or `body_too_large`',
+  413: '`crop_too_large` (crop over 300 KB or over 1024 px on its long side) or `body_too_large`',
   415: '`unsupported_media_type` / `image_data_refused`: only the two naming routes accept image data',
   422: '`idempotency_mismatch` (this key was used with a different request) or `constraint_violation` (a value broke a storage rule; nothing saved)',
   429: '`id_service_busy` (the namer said wait; card saved as `error`, with `card_id`) or `rate_limited` (per-person per-minute or hourly cap, or the shared cap for everyone; `limit` says which; no card made)',
