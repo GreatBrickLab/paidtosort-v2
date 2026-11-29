@@ -85,14 +85,22 @@ export const reopenBatch = (id, o) => call('POST', inBatch(id, '/reopen'), o);
 export const markProcessed = (id, o) => call('POST', inBatch(id, '/processed'), o);
 /** format: 'bsx' | 'csv'. Each call makes a new file; the server never overwrites an earlier export. */
 export const createExport = (id, format, o) => call('POST', inBatch(id, '/exports'), {...o, body: {format}});
+const EXPORT_TYPES = ['application/xml', 'text/xml', 'text/csv', 'application/json'];
 /** An export file as a Blob, from its download_url: {ok: true, status, blob} or {ok: false, status, problem}, like call(). */
 export async function downloadFile(url, {fetchImpl = globalThis.fetch} = {}) {
   let res;
   try { res = await fetchImpl(url, {credentials: 'same-origin', headers: {accept: '*/*'}}); }
   catch { return {ok: false, status: 0, problem: {code: 'offline', detail: 'No connection to the server.'}, retryAfterS: null}; }
   if (res.ok) {
-    try { return {ok: true, status: res.status, blob: await res.blob()}; }
+    let blob;
+    try { blob = await res.blob(); }
     catch { return {ok: false, status: 0, problem: {code: 'offline', detail: 'The connection dropped during the download.'}, retryAfterS: null}; }
+    // A captive portal or proxy can answer 200 with its own page: save only what the server says an export is.
+    const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+    const xml = type === 'application/xml' || type === 'text/xml';
+    const looksRight = EXPORT_TYPES.includes(type) && (!xml || (await blob.slice(0, 5).text()) === '<?xml');
+    if (!looksRight) return {ok: false, status: res.status, problem: {code: 'not_an_export', title: 'That was not the export file'}, retryAfterS: null};
+    return {ok: true, status: res.status, blob};
   }
   let data = null; try { data = await res.json(); } catch { /* not JSON */ }
   return {ok: false, status: res.status, problem: data && typeof data.code === 'string' ? data : {code: `http_${res.status}`, title: res.statusText || 'Server error'}, retryAfterS: null};

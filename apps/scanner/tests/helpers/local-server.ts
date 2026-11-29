@@ -11,6 +11,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { createApp } from '../../src/app';
+import { FixtureCatalog } from '../../src/scanner/adapters/catalog';
 import type { Principal } from '../../src/platform/auth';
 import { rand } from '../../src/platform/ids';
 import { SESSION_COOKIE } from '../../src/platform/security';
@@ -34,7 +35,7 @@ await resetDb();
 const tokens: Record<string, Principal> = {}; const tokenOf = {} as Record<Who, string>;
 for (const [k, v] of Object.entries(PEOPLE)) { const t = `pts_test_${rand(32).replace(/[^A-Za-z0-9]/g, 'x')}`; tokens[t] = v; tokenOf[k as Who] = t; }
 const recognizer = new SwitchRecognizer();
-const app = createApp({ verifier: new FakeLocalVerifier(tokens), log: () => {}, deps: { recognizer } });
+const app = createApp({ verifier: new FakeLocalVerifier(tokens), log: () => {}, deps: { recognizer, catalog: new FixtureCatalog() } });
 
 const HEADERS = loadHeaders(join(PUBLIC, '_headers'));
 async function staticFile(path: string): Promise<Response> {

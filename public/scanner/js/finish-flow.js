@@ -10,6 +10,7 @@ const PROBLEM = {
   open_batch_exists: () => 'You already have another open batch. Finish it first, then reopen this one.',
   batch_processed: () => 'This batch is Processed, so it can\'t be changed any more.',
   not_finished: () => 'This batch is not finished yet.',
+  not_an_export: () => 'The download was not the inventory file (a sign-in or network page may have answered). Check your connection, then download it again.',
   download_not_same_origin: () => 'The server refused the download. Reload this page, then download it again.',
 };
 const say = (r, what) => (r.status === 401 ? 'You are signed out. Sign in again, then try again.' : PROBLEM[r.problem?.code]?.(r.problem) ?? `${what} didn't work. ${reason(r)}`);

@@ -1,12 +1,13 @@
 // Composition: the platform shell (src/platform) + the scanner section (src/scanner), mounted at /api/v1.
 import { API_BASE } from './platform/conventions';
 import { type AuthVerifier, requireAuth, requireRole } from './platform/auth';
+import { problem } from './platform/problem';
 import { PREVIEW_HOST_RE, PreviewVerifier, type PreviewAuthEnv, SignInLimiter, mountPreviewAuth } from './platform/preview-auth';
 import { bodyCap, noImagesExcept, oneCredentialOnly, sameSiteForCookies } from './platform/security';
 import { ID_LIMITS, MAX_JSON_BODY_BYTES, cropCountGuard } from './scanner/limits';
 import { createPlatformApp, newSectionRouter } from './platform/base';
 import { createScannerRouter, type ScannerDeps } from './scanner/api';
-import { FixtureCatalog } from './scanner/adapters/catalog';
+import { type Catalog, FixtureCatalog, NotConfiguredCatalog } from './scanner/adapters/catalog';
 import { BrickognizeRecognizer, NotConfiguredRecognizer, type Recognizer } from './scanner/adapters/recognizer';
 import { SampleRecognizer } from './scanner/adapters/sample-recognizer';
 import { R } from './scanner/routes';
@@ -31,6 +32,7 @@ export const SPEC_DOC = {
       'Every request needs exactly one credential: the platform session cookie (browsers, sent by the sign-in page) or an API key (`Authorization: Bearer …`, scripts). Both on one request is 400 `ambiguous_credentials`. Identity, roles and keys belong to Accounts and Security; the scanner only reads the scopes A&S gives it.',
       'Every POST/PATCH needs `Idempotency-Key`. Errors are RFC 9457 `application/problem+json` with `code` and `request_id`. Lists use `limit` + `cursor`. snake_case, UTC ISO 8601, money in integer cents with `currency`.',
       'Photos are never uploaded or stored; one small crop per part is named on the server by the free recognizer tier and held in memory for that call only.',
+      'Until the Parts and Orders catalog feed exists, a deployment without the stand-in catalog (everything except preview) answers every `/scanner/*` call except this document with 503 `catalog_not_configured` (problem+json) and saves nothing.',
     ].join('\n\n'),
   },
   servers: [{ url: '/api/v1', description: 'Platform API base' }],
@@ -74,13 +76,20 @@ export function createApp(over: AppOverrides = {}) {
   app.use(`${API_BASE}/*`, sameSiteForCookies);
   app.use(`${API_BASE}/scanner/*`, requireAuth(getVerifier));
   app.use(`${API_BASE}/scanner/*`, requireRole);
+  // Production has no catalog feed yet (see pickCatalog): refuse every scanner call clearly, after auth, never on made-up data.
+  const catalogFor = (c: { env: unknown; req: { url: string } }): Catalog => over.deps?.catalog ?? pickCatalog(c.env as Env | undefined, c.req.url);
+  app.use(`${API_BASE}/scanner/*`, async (c, next) => {
+    if (c.req.path !== `${API_BASE}/scanner/openapi.json` && catalogFor(c).notConfigured)
+      throw problem(503, 'catalog_not_configured', { detail: 'The part catalog is not connected in this environment yet. Nothing is saved.' });
+    await next();
+  });
   app.use(`${API_BASE}/scanner/*`, bodyCap((m, p) => (isIdRoute(m, p) ? ID_LIMITS.maxIdBodyBytes : MAX_JSON_BODY_BYTES)));
   app.use(`${API_BASE}/scanner/*`, noImagesExcept(isIdRoute));
   app.use(`${API_BASE}/scanner/*`, cropCountGuard(isIdRoute));
   const scanner = buildScannerRouter((c) => {
     const env = c.env as Env;
     return {
-      db: env.DB, catalog: new FixtureCatalog(),
+      db: env.DB, catalog: pickCatalog(env, c.req.url),
       recognizer: pickRecognizer(env, c.req.url),
       identifyHourlyLimit: env.IDENTIFY_HOURLY_LIMIT ? Number(env.IDENTIFY_HOURLY_LIMIT) : ID_LIMITS.perHour,
       identifyPerMinuteLimit: env.IDENTIFY_PER_MINUTE_LIMIT ? Number(env.IDENTIFY_PER_MINUTE_LIMIT) : ID_LIMITS.perMinute,
@@ -107,6 +116,18 @@ export function pickRecognizer(env: Pick<Env, 'RECOGNIZER' | 'AUTH_MODE'> | unde
   if (env?.RECOGNIZER === 'sample' && env.AUTH_MODE === 'preview' && isPreviewHost(requestUrl)) return new SampleRecognizer();
   return new NotConfiguredRecognizer();
 }
+/**
+ * The stand-in fixture catalog (made-up values, a handful of parts) only on a preview deployment: AUTH_MODE=preview AND a preview
+ * host, the same rule as the sample recognizer. Everywhere else, production included, the catalog is not configured and the
+ * scanner refuses (503 `catalog_not_configured`) until Parts and Orders' feed exists. Tests and local dev inject FixtureCatalog.
+ * The fixture is still inside the bundle (one bundle serves preview and production); this keeps it from ever being used.
+ * Exported for tests.
+ */
+export function pickCatalog(env: Pick<Env, 'AUTH_MODE'> | undefined, requestUrl: string): Catalog {
+  if (env?.AUTH_MODE === 'preview' && isPreviewHost(requestUrl)) return new FixtureCatalog();
+  return new NotConfiguredCatalog();
+}
+
 function isPreviewHost(url: string): boolean {
   try { return PREVIEW_HOST_RE.test(new URL(url).hostname.toLowerCase()); } catch { return false; }
 }

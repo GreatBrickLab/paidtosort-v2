@@ -68,13 +68,23 @@ describe('api client', () => {
   });
   it('downloads an export file as a Blob with the session cookie, and turns a refusal into a plain problem', async () => {
     const seen = [];
-    const ok = await downloadFile('/api/v1/scanner/exports/exp_1/file', {fetchImpl: async (url, init) => { seen.push([url, init.credentials]); return new Response('<BrickStoreXML/>', {status: 200}); }});
-    expect(ok.ok).toBe(true); expect(await ok.blob.text()).toBe('<BrickStoreXML/>');
+    const ok = await downloadFile('/api/v1/scanner/exports/exp_1/file', {fetchImpl: async (url, init) => { seen.push([url, init.credentials]); return new Response('<?xml version="1.0"?><BrickStoreXML/>', {status: 200, headers: {'content-type': 'application/xml; charset=utf-8'}}); }});
+    expect(ok.ok).toBe(true); expect(await ok.blob.text()).toBe('<?xml version="1.0"?><BrickStoreXML/>');
     expect(seen).toEqual([['/api/v1/scanner/exports/exp_1/file', 'same-origin']]);
     const no = await downloadFile('/x', {fetchImpl: async () => reply(403, {code: 'download_not_same_origin', title: 'Download this file from the scanner page', status: 403})});
     expect(no).toMatchObject({ok: false, status: 403, problem: {code: 'download_not_same_origin'}});
     const html = await downloadFile('/x', {fetchImpl: async () => new Response('<html>', {status: 500, statusText: 'Internal Server Error'})});
     expect(html).toMatchObject({ok: false, status: 500, problem: {code: 'http_500'}}); expect(reason(html)).toBe('Internal Server Error (500).');
     expect(await downloadFile('/x', {fetchImpl: async () => { throw new TypeError('offline'); }})).toMatchObject({ok: false, status: 0});
+  });
+  it('saves only what looks like an export: a captive-portal page answered 200 is refused', async () => {
+    const answer = (body, type) => async () => new Response(body, {status: 200, headers: type ? {'content-type': type} : {}});
+    for (const [name, body, type] of [['an HTML page', '<html>Sign in to the Wi-Fi</html>', 'text/html; charset=utf-8'], ['no type', '<?xml version="1.0"?>', null],
+      ['XML type but not XML', '<html>portal</html>', 'application/xml'], ['XML with a leading space', ' <?xml version="1.0"?>', 'application/xml'], ['a plain page', 'hello', 'text/plain'], ['an image', 'GIF89a', 'image/gif']]) {
+      const r = await downloadFile('/x', {fetchImpl: answer(body, type)});
+      expect(r, name).toMatchObject({ok: false, status: 200, problem: {code: 'not_an_export'}}); expect(r.blob, name).toBeUndefined();
+    }
+    for (const [body, type] of [['Drawer,Type\r\n', 'text/csv; charset=utf-8'], ['{"lots":[]}', 'application/json'], ['<?xml version="1.0"?>', 'text/xml']])
+      expect(await downloadFile('/x', {fetchImpl: answer(body, type)}), type).toMatchObject({ok: true});
   });
 });

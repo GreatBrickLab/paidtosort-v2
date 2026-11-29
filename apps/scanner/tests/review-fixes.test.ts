@@ -1,10 +1,11 @@
 // Locks the fixes from the A&S review (M1, M1b, G1–G8, Nov 24 12:17 PM CT) and the Web Boss review (12:19 PM CT).
-import { pickRecognizer } from '../src/app';
+import { pickCatalog, pickRecognizer } from '../src/app';
 import { pagesLog } from '../src/pages';
 import { BrickognizeRecognizer } from '../src/scanner/adapters/recognizer';
 import { SampleRecognizer, sampleAnswer } from '../src/scanner/adapters/sample-recognizer';
 import { jpegHeader } from '../src/scanner/crop';
 import fixtureCatalog from '../fixtures/catalog.json';
+import { FixtureCatalog } from '../src/scanner/adapters/catalog';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -175,6 +176,38 @@ describe('G6 + Web Boss #2: shipped defaults are fail-closed, fakes only via tes
     }
     expect((await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}/cards`)).json.data).toHaveLength(0);
     expect((await h.db.prepare('SELECT COUNT(*) AS n FROM scan_identify_calls').first<{ n: number }>())!.n).toBe(0);
+  });
+  test('LOCK catalog-gate: the fixture catalog loads only on a preview host with AUTH_MODE=preview; production gets a not-configured catalog', () => {
+    const off = (env: Parameters<typeof pickCatalog>[0], url: string) => (pickCatalog(env, url) as { notConfigured?: boolean }).notConfigured === true;
+    const PREVIEW = 'https://feat-x.pts-v2.pages.dev/api/v1/scanner/batches';
+    expect(pickCatalog({ AUTH_MODE: 'preview' }, PREVIEW)).toBeInstanceOf(FixtureCatalog);
+    expect(pickCatalog({ AUTH_MODE: 'preview' }, PREVIEW).part('3063b')?.name).toBeTruthy();
+    for (const url of ['https://pts-v2.pages.dev/x', 'https://v2.paidtosort.com/x', 'https://paidtosort.com/api/v1/scanner/me', 'https://a.b.pts-v2.pages.dev/x',
+      'https://feat-x.pts-v2.pages.dev.evil.test/x', 'http://localhost/x', 'not a url']) expect(off({ AUTH_MODE: 'preview' }, url), url).toBe(true);
+    for (const mode of [undefined, '', 'production', 'prod', 'Preview', 'local', 'ci']) expect(off({ AUTH_MODE: mode }, PREVIEW), String(mode)).toBe(true);
+    expect(off(undefined, PREVIEW)).toBe(true);
+    for (const m of ['part', 'mainNumber', 'colorName', 'validColors', 'value', 'inStock', 'isWanted', 'figPieces'] as const) expect(() => (pickCatalog(undefined, PREVIEW) as any)[m]('3001', 5), m).toThrow('catalog not configured');
+    expect(readFileSync('src/app.ts', 'utf8').match(/new FixtureCatalog\(\)/g)).toHaveLength(1);
+    expect(readFileSync('src/app.ts', 'utf8')).toMatch(/if \(env\?\.AUTH_MODE === 'preview' && isPreviewHost\(requestUrl\)\) return new FixtureCatalog\(\);/);
+  });
+  test('LOCK catalog-gate: shipped defaults on production hosts refuse every scanner call with 503 catalog_not_configured (problem+json), before any write; preview is unaffected', async () => {
+    h = await setup({ defaultCatalog: true });
+    for (const host of [undefined, 'v2.paidtosort.com', 'pts-v2.pages.dev', 'localhost']) {
+      for (const [method, path, body] of [['GET', '/scanner/me', undefined], ['POST', '/scanner/batches', { condition: 'U' }], ['GET', '/scanner/batches', undefined], ['GET', '/scanner/finds?type=held', undefined]] as const) {
+        const r = await h.call('admin', method, path, { body, host });
+        expect(r.status, `${host} ${method} ${path}`).toBe(503); expect(r.json.code).toBe('catalog_not_configured');
+        expect(r.headers.get('content-type')).toMatch(/application\/problem\+json/); expect(r.json.title).toBe('The part catalog is not connected here');
+        expect(JSON.stringify(r.json)).not.toMatch(/fixture|3001|Brick/i);
+      }
+    }
+    expect((await h.db.prepare('SELECT COUNT(*) AS n FROM scan_events').first<{ n: number }>())!.n).toBe(0);
+    expect((await h.call('admin', 'GET', '/scanner/openapi.json')).status).toBe(200);
+    expect((await h.call('admin', 'GET', '/scanner/me', { host: 'feat-x.pts-v2.pages.dev' })).status).toBe(503); // a preview host alone is not enough: AUTH_MODE=preview too
+  });
+  test('LOCK catalog-gate: with the preview env (AUTH_MODE=preview on a preview host) the shipped app serves the fixture catalog', async () => {
+    h = await setup({ defaultCatalog: true, env: { AUTH_MODE: 'preview' } });
+    const r = await h.call('admin', 'GET', '/scanner/me', { host: 'feat-x.pts-v2.pages.dev' });
+    expect(r.status, r.text).toBe(200);
   });
   test('RECOGNIZER picks naming: "brickognize" anywhere; "sample" only with AUTH_MODE=preview on a preview host; same crop same answer, names marked', async () => {
     const PREVIEW = 'https://feat-x.pts-v2.pages.dev/api/v1/scanner/batches/b/cards';

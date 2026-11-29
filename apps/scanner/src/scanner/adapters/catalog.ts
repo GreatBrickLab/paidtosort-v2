@@ -5,6 +5,8 @@ import fixture from '../../../fixtures/catalog.json';
 
 export interface CatalogPart { name: string; colors: number[]; mold_variants?: string[]; pieces?: { part_no: string; color_id: number; qty: number }[] }
 export interface Catalog {
+  /** True for the production default: no catalog feed exists yet, so every scanner route refuses (503 `catalog_not_configured`). */
+  readonly notConfigured?: boolean;
   part(partNo: string): CatalogPart | null;
   /** Alternate id → main number ("Edit part number" maps alternates). */
   mainNumber(partNo: string): string;
@@ -32,4 +34,21 @@ export class FixtureCatalog implements Catalog {
   inStock(p: string, c: number | null) { return this.stock.has(`${p}|${c ?? 0}`); }
   isWanted(p: string, c: number | null) { return c !== null && this.wanted.has(`${p}|${c}`); }
   figPieces(f: string) { return this.f.parts[f]?.pieces ?? []; }
+}
+
+/**
+ * Shipped default for production until Parts and Orders' catalog feed exists. app.ts refuses every scanner route (503
+ * `catalog_not_configured`) while this is in use; the methods throw as a backstop so nothing can quietly run on made-up data.
+ */
+export class NotConfiguredCatalog implements Catalog {
+  readonly notConfigured = true;
+  private no(): never { throw new Error('catalog not configured'); }
+  part(): never { return this.no(); }
+  mainNumber(): never { return this.no(); }
+  colorName(): never { return this.no(); }
+  validColors(): never { return this.no(); }
+  value(): never { return this.no(); }
+  inStock(): never { return this.no(); }
+  isWanted(): never { return this.no(); }
+  figPieces(): never { return this.no(); }
 }
