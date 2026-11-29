@@ -1,7 +1,7 @@
 // The Brickognize adapter with a FAKE fetch. No test ever calls the real service (tests/helpers/no-network.ts blocks it).
 import { existsSync, readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { BrickognizeRecognizer, mapBrickognize } from '../src/scanner/adapters/recognizer';
+import { BrickognizeRecognizer, mapBrickognize, readCapped } from '../src/scanner/adapters/recognizer';
 
 const blob = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])], { type: 'image/jpeg' });
 type Answer = Response | Error;
@@ -67,6 +67,32 @@ test('only a JPEG crop of at most 300 KB is ever sent', async () => {
     expect(await f.r.identify(bad, { kind: 'part' })).toEqual({ status: 'error', kind: 'error' });
     expect(f.calls).toHaveLength(0);
   }
+});
+const items = (n: number) => ({ items: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: 'x'.repeat(100), type: 'part', score: 0.5 })) });
+test('an oversized answer is refused as a generic naming error: by Content-Length, and while streaming when no length is sent', async () => {
+  const big = JSON.stringify(items(3000)); expect(big.length).toBeGreaterThan(256 * 1024);
+  const declared = fakes(new Response(big, { headers: { 'Content-Length': String(big.length), 'Content-Type': 'application/json' } }));
+  expect(await declared.r.identify(blob, { kind: 'part' })).toEqual({ status: 'error', kind: 'error', upstream_status: 200 });
+  let pulled = 0; const chunk = new TextEncoder().encode(' '.repeat(64 * 1024));
+  const endless = new ReadableStream<Uint8Array>({ pull(c) { pulled++; c.enqueue(chunk); } });
+  const streamed = fakes(new Response(endless));
+  expect(await streamed.r.identify(blob, { kind: 'part' })).toEqual({ status: 'error', kind: 'error', upstream_status: 200 });
+  expect(pulled).toBeLessThan(10);
+  const lying = new Response(big, { headers: { 'Content-Length': '10' } });
+  expect(await readCapped(lying)).toBeNull();
+});
+test('an answer under the cap is read in full', async () => {
+  const ok = JSON.stringify(items(5));
+  expect(await readCapped(new Response(ok))).toBe(ok);
+  const f = fakes(new Response(ok, { headers: { 'Content-Length': String(ok.length) } }));
+  expect(await f.r.identify(blob, { kind: 'part' })).toMatchObject({ status: 'ok' });
+});
+test('redirects are refused; Retry-After is capped at 300 s', async () => {
+  const f = fakes(Response.json({ items: [] }));
+  await f.r.identify(blob, { kind: 'part' });
+  expect(f.calls[0].init.redirect).toBe('error');
+  const g = fakes(new Response('', { status: 429, headers: { 'Retry-After': '3600' } }));
+  expect(await g.r.identify(blob, { kind: 'part' })).toMatchObject({ kind: 'busy', retry_after_s: 300 });
 });
 test('the test network guard blocks the real namer', async () => {
   await expect(fetch('https://api.brickognize.com/predict/parts/', { method: 'POST' })).rejects.toThrow(/blocked outside network call/);

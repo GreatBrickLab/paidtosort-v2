@@ -1,8 +1,9 @@
 // Part naming, server side only, behind one interface. The browser never calls a recognizer.
 // - BrickognizeRecognizer: RECOGNIZER=brickognize, the free public API (Chris picked it, G-20, Nov 28). No key, no account,
 //   no paid features. It gets one JPEG crop (never the photo), passed through in memory for this one call and never written
-//   anywhere. Our per-sorter and shared caps run before it (api.ts rateCap); each try has a timeout, and only a dropped
-//   connection or a 502/503 is tried once more here. A 429 is never retried here: its Retry-After goes back to the card.
+//   anywhere. Redirects are refused, and the answer is read with a 256 KB cap. Our per-sorter and shared caps run before
+//   it (api.ts rateCap); each try has a timeout, and only a dropped connection or a 502/503 is tried once more here.
+//   A 429 is never retried here: its Retry-After (at most 300 s) goes back to the card.
 // - NotConfiguredRecognizer: used when RECOGNIZER is unset or unknown, or `sample` off a preview host (see pickRecognizer);
 //   every naming call answers 503 `recognizer_not_configured`.
 // - SampleRecognizer (sample-recognizer.ts): free offline stand-in, only with RECOGNIZER=sample, AUTH_MODE=preview and a preview host.
@@ -34,6 +35,26 @@ export function mapBrickognize(json: unknown): RecognizerResult {
 const MAX_CROP_BYTES = 300 * 1024;
 const isJpeg = (b: Uint8Array) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
 const RETRY_STATUS = new Set([502, 503]);
+const MAX_ANSWER_BYTES = 256 * 1024;
+const MAX_RETRY_AFTER_S = 300;
+
+/** The answer body as text, refused (null) past `max` bytes: by Content-Length when sent, else while streaming. */
+export async function readCapped(res: Response, max = MAX_ANSWER_BYTES): Promise<string | null> {
+  const declared = Number(res.headers.get('Content-Length'));
+  if (Number.isFinite(declared) && declared > max) { void res.body?.cancel().catch(() => {}); return null; }
+  if (!res.body) return '';
+  const reader = res.body.getReader(); const parts: Uint8Array[] = []; let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) { void reader.cancel().catch(() => {}); return null; }
+    parts.push(value);
+  }
+  const all = new Uint8Array(total); let at = 0;
+  for (const p of parts) { all.set(p, at); at += p.byteLength; }
+  return new TextDecoder().decode(all);
+}
 
 export interface BrickognizeOptions { base?: string; timeoutMs?: number; tries?: number; retryDelayMs?: number; fetchFn?: typeof fetch; sleep?: (ms: number) => Promise<void> }
 
@@ -62,23 +83,30 @@ export class BrickognizeRecognizer implements Recognizer {
     form.append('query_image', new Blob([crop], { type: 'image/jpeg' }), 'crop.jpg');
     let res: Response;
     try {
-      res = await this.fetchFn(`${this.base}/predict/${kind === 'fig' ? 'figs' : 'parts'}/`, { method: 'POST', body: form, signal: AbortSignal.timeout(this.timeoutMs) });
+      res = await this.fetchFn(`${this.base}/predict/${kind === 'fig' ? 'figs' : 'parts'}/`, { method: 'POST', body: form, redirect: 'error', signal: AbortSignal.timeout(this.timeoutMs) });
     } catch (e) {
       const name = (e as Error)?.name;
       if (name === 'TimeoutError' || name === 'AbortError') return { result: { status: 'error', kind: 'timeout' }, retry: false };
       return { result: { status: 'error', kind: 'error' }, retry: true };
     }
-    if (RETRY_STATUS.has(res.status)) return { result: { status: 'error', kind: 'error', upstream_status: res.status }, retry: true };
+    if (RETRY_STATUS.has(res.status)) { void res.body?.cancel().catch(() => {}); return { result: { status: 'error', kind: 'error', upstream_status: res.status }, retry: true }; }
     return { result: await this.read(res), retry: false };
   }
   private async read(res: Response): Promise<RecognizerResult> {
+    if (!res.ok) void res.body?.cancel().catch(() => {});
     if (res.status === 429) {
       const h = res.headers.get('Retry-After'); const ra = h === null || h.trim() === '' ? NaN : Number(h);
-      return { status: 'error', kind: 'busy', retry_after_s: Number.isFinite(ra) && ra >= 0 ? Math.min(3600, Math.round(ra)) : 30, upstream_status: 429 };
+      return { status: 'error', kind: 'busy', retry_after_s: Number.isFinite(ra) && ra >= 0 ? Math.min(MAX_RETRY_AFTER_S, Math.round(ra)) : 30, upstream_status: 429 };
     }
     if (res.status === 504) return { status: 'error', kind: 'timeout', upstream_status: 504 };
     if (!res.ok) return { status: 'error', kind: 'error', upstream_status: res.status };
-    try { return mapBrickognize(await res.json()); } catch { return { status: 'error', kind: 'error', upstream_status: res.status }; }
+    try {
+      const text = await readCapped(res);
+      return text === null ? { status: 'error', kind: 'error', upstream_status: res.status } : mapBrickognize(JSON.parse(text));
+    } catch (e) {
+      const name = (e as Error)?.name;
+      return { status: 'error', kind: name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'error', upstream_status: res.status };
+    }
   }
 }
 

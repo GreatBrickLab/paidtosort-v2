@@ -277,6 +277,17 @@ describe('G6 + Web Boss #2: shipped defaults are fail-closed, fakes only via tes
       expect(cards.map((c: { identify: { error_code: string } }) => c.identify.error_code).sort()).toEqual(['id_service_busy', 'id_service_error', 'id_service_timeout']);
     } finally { namer.restore(); }
   });
+  test('LOCK brickognize-answer-cap: an answer over 256 KB → 502 id_service_error with the card kept, nothing parsed', async () => {
+    const big = JSON.stringify({ items: Array.from({ length: 3000 }, (_, i) => ({ id: `p${i}`, name: 'x'.repeat(100), type: 'part', score: 0.9 })) });
+    const namer = fakeNamer(() => new Response(big, { headers: { 'Content-Type': 'application/json' } }));
+    try {
+      h = await setup({ defaultRecognizer: true, env: { RECOGNIZER: 'brickognize' } });
+      const { batch } = await batchWithDrawer(h);
+      const r = await h.call('sorterA', 'POST', `/scanner/batches/${batch.id}/cards`, { form: cardForm({}) });
+      expect(r.status).toBe(502); expect(r.json.code).toBe('id_service_error'); expect(r.json.card_id).toBeTruthy();
+      expect(namer.calls).toHaveLength(1);
+    } finally { namer.restore(); }
+  });
   test('no local-test switch or test fakes in shipped source or in the Pages bundle', () => {
     const files: string[] = [];
     const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else files.push(p); } };
