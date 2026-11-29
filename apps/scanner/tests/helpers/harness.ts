@@ -29,7 +29,7 @@ export async function setup(opts: { limit?: number; perMinute?: number; globalPe
   for (const [k, v] of Object.entries(PEOPLE)) { const t = `pts_test_${rand(32).replace(/[^A-Za-z0-9]/g, 'x')}`; tokens[t] = v; tokenOf[k as Who] = t; }
   const recognizer = new StubRecognizer();
   const logs: Record<string, unknown>[] = [];
-  // `defaults: true` builds the app exactly as shipped (DenyAllVerifier, no recognizer configured): nothing injected.
+  // `defaults: true` builds the app exactly as shipped (PreviewVerifier with no preview env = refuse all, no recognizer configured): nothing injected.
   const verifier = new FakeLocalVerifier(tokens);
   const make = () => (opts.defaults ? createApp({ log: (l) => logs.push(l) }) : createApp({ verifier, deps: { ...(opts.defaultRecognizer ? {} : { recognizer }), identifyHourlyLimit: opts.limit ?? 100, identifyPerMinuteLimit: opts.perMinute ?? 20,
     identifyGlobalPerMinute: opts.globalPerMinute, identifyGlobalPerHour: opts.globalPerHour, eventsPerBatch: opts.eventsPerBatch, writeAttempts: opts.writeAttempts, identifyPurgeChance: opts.purgeChance ?? 0,

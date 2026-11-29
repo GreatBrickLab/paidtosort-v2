@@ -1,6 +1,7 @@
 // Composition: the platform shell (src/platform) + the scanner section (src/scanner), mounted at /api/v1.
 import { API_BASE } from './platform/conventions';
-import { type AuthVerifier, DenyAllVerifier, requireAuth, requireRole } from './platform/auth';
+import { type AuthVerifier, requireAuth, requireRole } from './platform/auth';
+import { PreviewVerifier, type PreviewAuthEnv, SignInLimiter, mountPreviewAuth } from './platform/preview-auth';
 import { bodyCap, noImagesExcept, oneCredentialOnly, sameSiteForCookies } from './platform/security';
 import { ID_LIMITS, MAX_JSON_BODY_BYTES, cropCountGuard } from './scanner/limits';
 import { createPlatformApp, newSectionRouter } from './platform/base';
@@ -10,9 +11,13 @@ import { BrickognizeRecognizer, NotConfiguredRecognizer } from './scanner/adapte
 import { R } from './scanner/routes';
 import spec from '../contract/openapi.json';
 
-export interface Env { DB: D1Database; RECOGNIZER?: string; IDENTIFY_HOURLY_LIMIT?: string; IDENTIFY_PER_MINUTE_LIMIT?: string }
+export interface Env extends PreviewAuthEnv { DB: D1Database; RECOGNIZER?: string; IDENTIFY_HOURLY_LIMIT?: string; IDENTIFY_PER_MINUTE_LIMIT?: string }
 
-export interface AppOverrides { verifier?: AuthVerifier; deps?: Partial<ScannerDeps>; log?: (l: Record<string, unknown>) => void }
+export interface AppOverrides {
+  verifier?: AuthVerifier; deps?: Partial<ScannerDeps>; log?: (l: Record<string, unknown>) => void;
+  /** Tests only: a clock (seconds) and limiter for the A&S preview sign-in. */
+  previewAuth?: { now?: () => number; limiter?: SignInLimiter };
+}
 
 export const SPEC_DOC = {
   openapi: '3.1.0',
@@ -59,13 +64,14 @@ export function generateSpec() {
 export function createApp(over: AppOverrides = {}) {
   const knownPaths = Object.values(R).map((x: any) => `${API_BASE}${x.path}`);
   const app = createPlatformApp({ log: over.log, knownPaths: () => knownPaths });
-  // Shipped default is fail-closed: every caller gets 401 until A&S's verifier is passed in. Tests inject a fake one.
-  const verifier = over.verifier ?? new DenyAllVerifier();
+  // Shipped default: A&S's PreviewVerifier, which is fail-closed (every caller 401, same as DenyAllVerifier) unless
+  // AUTH_MODE=preview, both preview secrets and a *.pts-v2.pages.dev preview host all hold. Tests may inject a fake one.
+  const getVerifier = (c: { env: unknown }): AuthVerifier => over.verifier ?? new PreviewVerifier(c.env as Env, over.previewAuth?.now);
   const isIdRoute = (m: string, p: string) => m === 'POST' && (/^\/api\/v1\/scanner\/batches\/[^/]+\/cards$/.test(p) || /^\/api\/v1\/scanner\/cards\/[^/]+\/identify$/.test(p));
   // 1) header-only guards (one credential, then the cookie same-site check), 2) auth, 3) only then read the body (A&S M1).
   app.use(`${API_BASE}/*`, oneCredentialOnly);
   app.use(`${API_BASE}/*`, sameSiteForCookies);
-  app.use(`${API_BASE}/scanner/*`, requireAuth(() => verifier));
+  app.use(`${API_BASE}/scanner/*`, requireAuth(getVerifier));
   app.use(`${API_BASE}/scanner/*`, requireRole);
   app.use(`${API_BASE}/scanner/*`, bodyCap((m, p) => (isIdRoute(m, p) ? ID_LIMITS.maxIdBodyBytes : MAX_JSON_BODY_BYTES)));
   app.use(`${API_BASE}/scanner/*`, noImagesExcept(isIdRoute));
@@ -80,6 +86,8 @@ export function createApp(over: AppOverrides = {}) {
       spec, ...over.deps,
     } as ScannerDeps;
   });
+  // A&S preview-only sign-in / sign-out (404 everywhere else). Not part of the scanner OpenAPI section.
+  mountPreviewAuth(app as never, API_BASE, over.previewAuth);
   app.route(API_BASE, scanner);
   return app;
 }
