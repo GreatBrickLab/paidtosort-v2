@@ -1,0 +1,130 @@
+// One card in the batch list, in one fixed template (DESIGN-ROUND2 #16): the whole crop on a mat beside the info, the picture
+// column exactly as tall as the info, badges and chips in rows that fill the width. Three sizes (Concept A): the next card is
+// big, other undecided cards are compact rows (tap to make one next), decided cards are thin rows with Undo or Reopen.
+// No prices, no vendor names (the part page link is an icon), no urgency words. Each card renders inside a guard.
+import {h} from './dom.js';
+
+const STATE = {identifying: 'Naming…', error: 'Not named yet', no_match: 'No match', check_by_hand: 'Check by hand', pending: 'Ready to check',
+  approved: 'Approved', dropped: 'Dropped', set_aside: 'Set aside', unknown: 'Unknown', parted_out: 'Parted out'};
+const BADGE = {parts_we_need: 'Parts We Need', new_lot: 'New lot', check_color: 'Check color', check_mold: 'Check mold', rare_1: 'Rare', rare_5: 'Very rare', rare_20: 'Rarest'};
+const ID_ERROR = {id_service_busy: 'Naming was busy.', id_service_error: 'Naming failed.', id_service_timeout: 'Naming took too long.'};
+const pct = s => (typeof s === 'number' ? `${Math.round(s * 100)}% sure` : null);
+const PART_PAGE = p => `https://www.bricklink.com/v2/catalog/catalogitem.page?${new URLSearchParams({P: p})}`;
+
+/** Copies an in-memory crop canvas (a canvas can only sit in one place), or says the picture isn't on this device. */
+export function picture(thumb, cls = 'card-pic') {
+  if (!thumb) return h('div', {class: `${cls} mat mat-none`}, h('span', {class: 'mat-label'}, 'No picture on this device'));
+  const cv = document.createElement('canvas'); cv.width = thumb.width; cv.height = thumb.height;
+  cv.getContext('2d')?.drawImage(thumb, 0, 0);
+  cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'The part as photographed');
+  return h('div', {class: `${cls} mat`}, cv);
+}
+
+/** Always ringed (DESIGN-ROUND2 #15), so black shows in dark mode and white in light mode. */
+export const swatch = id => h('span', {class: `swatch${id === null || id === undefined ? ' swatch-none' : ` part-${id}`}`, 'aria-hidden': 'true'});
+
+function title(c) {
+  if (!c.chosen) return STATE[c.state] ?? 'Part';
+  return [h('span', {class: 'mono part-no'}, c.chosen.part_no), ' ', h('span', {class: 'part-name'}, c.chosen.name)];
+}
+const where = c => [c.photo_number ? `Photo ${c.photo_number}` : null, c.box ? `Box ${c.box}` : null, c.drawer_code ? `Drawer ${c.drawer_code}` : null].filter(Boolean).join(' · ');
+
+function stateRow(c, job) {
+  const a = (text, ...kids) => h('div', {class: 'row-note tone-warn', 'data-slot': 'card-state'}, h('p', {}, text), kids);
+  if (c.state === 'identifying') return h('p', {class: 'muted', 'data-slot': 'card-state'}, 'Naming this part…');
+  if (c.state === 'error') {
+    const why = job?.reason ?? ID_ERROR[c.identify?.error_code] ?? 'Naming failed.';
+    if (job?.state === 'retrying' || job?.state === 'sending') return a(`${why} Trying again…`);
+    return job?.hasCrop
+      ? a(`${why} `, h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'retry-identify', 'data-card': c.id}, 'Try naming again'))
+      : a(`${why} The picture isn't on this device any more, so drop it or put it with the unknowns.`);
+  }
+  if (c.state === 'no_match') return a('Naming found no match. Drop it, or put it with the unknowns.');
+  if (c.state === 'check_by_hand') return a('Not sure which part this is. Pick the right one below, or drop it.');
+  return null;
+}
+
+function picks(c) {
+  const list = c.identify?.candidates ?? [];
+  if (c.state !== 'check_by_hand' || !list.length) return null;
+  return h('ul', {class: 'plain picks', 'aria-label': 'Which part is it?'}, list.map((x, i) => h('li', {},
+    h('button', {type: 'button', class: 'btn btn-line pick', 'data-action': 'pick', 'data-card': c.id, 'data-index': i, 'aria-pressed': String(c.pick === i)},
+      h('span', {class: 'mono'}, x.part_no), h('span', {class: 'pick-name'}, x.name), h('span', {class: 'muted'}, pct(x.score))))));
+}
+
+function colors(c) {
+  if (c.item_type !== 'P' || !c.chosen) return null;
+  if (!c.colors.length) return h('p', {class: 'muted'}, 'Colors load once this is saved.');
+  return h('div', {class: 'chips', role: 'group', 'aria-label': 'Color'}, c.colors.map(x =>
+    h('button', {type: 'button', class: 'chip', 'data-action': 'color', 'data-card': c.id, 'data-color': x.color_id, 'aria-pressed': String(c.color_id === x.color_id)},
+      swatch(x.color_id), x.name)));
+}
+
+function qty(c) {
+  return h('div', {class: 'qty', role: 'group', 'aria-label': 'How many'},
+    h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'qty-minus', 'data-card': c.id, disabled: c.qty <= 1, 'aria-label': 'One fewer'}, '−'),
+    h('output', {class: 'qty-n', 'aria-live': 'polite', 'aria-label': `${c.qty} of this part`}, `× ${c.qty}`),
+    h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'qty-plus', 'data-card': c.id, disabled: c.qty >= 9999, 'aria-label': 'One more'}, '+'));
+}
+
+function decisions(c) {
+  const can = d => c.allowed_decisions.includes(d);
+  return h('div', {class: 'row-inline card-actions'},
+    can('approved') ? h('button', {type: 'button', class: 'btn btn-gold', 'data-action': 'approve', 'data-card': c.id}, 'Approve') : null,
+    can('set_aside') ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'set-aside', 'data-card': c.id}, 'Set aside') : null,
+    can('dropped') ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'drop', 'data-card': c.id}, 'Drop') : null,
+    can('unknown') ? h('button', {type: 'button', class: 'btn btn-quiet', 'data-action': 'unknown', 'data-card': c.id}, 'Unknown') : null,
+    c.chosen && c.item_type === 'P' ? h('a', {class: 'btn btn-line icon-link', href: PART_PAGE(c.chosen.part_no), target: '_blank', rel: 'noopener noreferrer',
+      'data-action': 'part-page', 'aria-label': 'Open part page', title: 'Open part page'}, h('span', {'aria-hidden': 'true'}, '↗')) : null);
+}
+
+/** The next card: everything needed to decide it, nothing else. */
+export function bigCard(c, {thumb, job, ro} = {}) {
+  const sure = c.chosen && c.state === 'pending' ? pct(c.chosen.score) : null;
+  return h('article', {class: 'card card-next', 'data-card': c.id, 'data-state': c.state, 'aria-labelledby': `card-h-${c.id}`},
+    picture(thumb),
+    h('div', {class: 'card-info'},
+      h('h3', {id: `card-h-${c.id}`, class: 'card-title', tabindex: '-1'}, title(c)),
+      h('p', {class: 'muted card-where'}, [where(c), sure].filter(Boolean).join(' · ')),
+      stateRow(c, job),
+      c.badges.length ? h('ul', {class: 'plain badges', 'aria-label': 'Notes'}, c.badges.map(b => h('li', {class: `badge badge-${b}`}, BADGE[b] ?? b))) : null,
+      c.merges_into ? h('p', {class: 'muted'}, 'Same part and color as an earlier card in this drawer: they count as one lot.') : null,
+      ro ? h('p', {class: 'muted'}, `× ${c.qty}`) : [picks(c), colors(c), c.chosen ? qty(c) : null, decisions(c)]));
+}
+
+/** An undecided card that isn't next: tap to open it in place. */
+export function compactCard(c, {thumb} = {}) {
+  return h('div', {class: 'card card-compact', 'data-card': c.id, 'data-state': c.state},
+    h('button', {type: 'button', class: 'card-open', 'data-action': 'expand', 'data-card': c.id, 'aria-label': `Open ${c.chosen ? c.chosen.part_no : 'card'}, ${where(c)}, ${STATE[c.state]}`},
+      picture(thumb, 'card-pic-sm'),
+      h('span', {class: 'card-line'}, h('span', {class: 'card-title-sm'}, title(c)), h('span', {class: 'muted'}, `${where(c)} · ${STATE[c.state]}`))));
+}
+
+/** A decided card: picture, qty, swatch, part, and its way back. */
+export function thinCard(c, {thumb, ro} = {}) {
+  const muted = c.state !== 'approved';
+  return h('div', {class: `card card-thin${muted ? ' is-muted' : ''}`, 'data-card': c.id, 'data-state': c.state},
+    picture(thumb, 'card-pic-xs'),
+    h('p', {class: 'card-line'},
+      h('span', {class: 'card-title-sm'}, c.chosen ? [swatch(c.color_id), ' ', title(c)] : where(c)),
+      h('span', {class: 'muted'}, [`× ${c.qty}`, STATE[c.state], c.badges.includes('new_lot') && c.state === 'approved' ? 'New lot' : null].filter(Boolean).join(' · '))),
+    ro ? null : c.state === 'approved'
+      ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'reopen', 'data-card': c.id, 'aria-label': `Reopen ${c.chosen?.part_no ?? 'card'}`}, 'Reopen')
+      : h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'undo', 'data-card': c.id, 'aria-label': `Undo ${STATE[c.state].toLowerCase()}`}, 'Undo'));
+}
+
+/** A kept box with no card yet (waiting, naming, or stopped before the server made a card). */
+export function jobRow(job, {thumb} = {}) {
+  const text = job.state === 'failed' ? job.reason : job.state === 'retrying' ? `${job.reason ?? 'Waiting'} Trying again soon…` : job.state === 'sending' ? 'Naming…' : 'Waiting to send…';
+  return h('div', {class: `card card-thin${job.state === 'failed' ? ' is-failed' : ''}`, 'data-job': job.id},
+    picture(thumb, 'card-pic-xs'),
+    h('p', {class: 'card-line'}, h('span', {class: 'card-title-sm'}, `Box ${job.box}`), h('span', {class: 'muted'}, text)),
+    job.state === 'failed' && job.hasCrop ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'retry-identify', 'data-job': job.id}, 'Try naming again') : null);
+}
+
+/** One bad card shows an error row; the rest of the list still renders (DESIGN-ROUND2 #13). */
+export function guarded(render, c, ctx) {
+  try { return render(c, ctx); } catch {
+    return h('div', {class: 'row-note tone-bad', 'data-card': c?.id ?? null}, h('p', {}, 'This card couldn\'t be shown. Reload the page to try again.'));
+  }
+}

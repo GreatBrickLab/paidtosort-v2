@@ -5,7 +5,7 @@ one place it lives and the slice that ships it. `web/tests/unit/structure.test.j
 not in this table, if an action marked for a shipped slice is missing from the code, or if a banned action shows up.
 Card actions repeat once per card; every other action appears at most once per screen (T3).
 
-Carried over from the parked front end (Nov 24) and re-cut into slices. Shipped so far: **slice 3**.
+Carried over from the parked front end (Nov 24) and re-cut into slices. Shipped so far: **slice 4**.
 
 Screens: S1 batch list (`/scanner/`), NB New batch (`/scanner/new`), S2 batch screen (`/scanner/batch?id=…`), P1 phone camera (later), SI preview test sign-in (`/scanner/sign-in`, A&S HANDOFF 0005: preview hosts only, linked from nowhere).
 
@@ -51,12 +51,12 @@ Screens: S1 batch list (`/scanner/`), NB New batch (`/scanner/new`), S2 batch sc
 | `expand` | Undecided compact row | Opens that card in place | 4 |
 | `pick` | Check-by-hand card | Picks one of the top candidates | 4 |
 | `color` | Card color chips (top 3) | Sets the color | 4 |
-| `more-colors` | Card | Any other color the part comes in | 4 |
+| `more-colors` | Card | Any other color the part comes in | 6 |
 | `qty-minus` | Card | One fewer | 4 |
 | `qty-plus` | Card | One more | 4 |
-| `retry-identify` | Error card (while the crop is still in memory) | Try naming it again | 4 |
+| `retry-identify` | Error card, or a box whose naming stopped before it got a card (while the crop is still in memory) | Try naming it again | 4 |
 | `part-page` | Card (icon only, label "Open part page") | Opens the outside part page in a new tab | 4 |
-| `setting-showPartValues` | S1, Your settings | Part values on cards (off by default) | 4 |
+| `setting-showPartValues` | S1, Your settings | Part values on cards (off by default) | 6 |
 | `next-card` | S2 live edge status row | Jumps to the first undecided card | 5 |
 | `next-hand` | S2 side column | Jumps to the first check-by-hand card | 5 |
 | `finish` | S2 live edge, **only** when every card is decided | Finish batch | 5 |
@@ -65,7 +65,7 @@ Screens: S1 batch list (`/scanner/`), NB New batch (`/scanner/new`), S2 batch sc
 | `export-csv` | same as export-bsx | Download the spreadsheet | 5 |
 | `mark-processed` | S1 finished rows (admin), S2 export panel (admin) | Mark Processed | 5 |
 | `processed-not-now` | S2 export panel, after an export (admin) | Keep it Finished for now | 5 |
-| `set-aside` | Card (Parts We Need cards, instead of Approve) | Set aside, left out of the file | 6 |
+| `set-aside` | Card (Parts We Need cards, instead of Approve) | Set aside, left out of the file | 4 |
 | `use-phone` | S2 camera dock (desktop) | Shows the code that opens P1 on a phone | 6 |
 | `expand-drawer` | S2 timeline, a finished drawer's divider | Shows its cards again | 6 |
 
@@ -78,3 +78,8 @@ reader types into it at any time), so there is nothing to show or keep.
 Changes from the parked list: `photo-fallback` (phone library upload) is banned by Chris, Nov 23 2:42 PM ("no phone-library
 upload, no front/back switch"). `add-box` / `draw-box` / `split-box` are banned by Nov 24 10:12 and 10:28 AM (drag on empty photo
 draws a box; no split). `looks-good`, `delete-box`, `undo-box` are new for the box check (Nov 24, 9:45 to 10:28 AM).
+
+Slice 4 re-cut: `set-aside` ships with cards, because the server already lets a Parts We Need card only be set aside, so a
+card without it could not be decided. `more-colors` moves to slice 6: the card shows the part's first 3 valid colors, and
+"any other color" needs a catalog colors route that doesn't exist yet. `setting-showPartValues` moves to slice 6: cards show
+no prices in this slice, so the setting would change nothing (v1 failure #9).

@@ -155,6 +155,13 @@ export async function openBatchLog(batchId, {user, onChange = () => {}, outbox, 
     batchId, deviceId: device,
     state() { if (!cached) cached = reduce([...server, ...waiting]); return cached; },
     status: () => ({...st, pending: waiting.length, rejected: refused.map(r => ({client_event_id: r.client_event_id, reason: r.rejected.reason, event: r}))}),
+    /** This device's events not yet taken by the server, oldest first (card screens lay them over the server's cards). */
+    waitingEvents: () => waiting.slice(),
+    /** True once the server has taken this event (a photo's crops are only sent after its photo.taken is). */
+    isSent: id => !waiting.some(e => e.client_event_id === id) && !refused.some(e => e.client_event_id === id),
+    lastSeq: () => lastSeq,
+    /** Server events after seq (cards fetched at seq don't show them yet). */
+    eventsAfter: seq => server.filter(e => e.seq > seq),
     /** Records one event on this device at once (it survives a reload), then sends it. */
     async append(type, payload) {
       const ev = {client_event_id: `ce-${crypto.randomUUID()}`, batch_id: batchId, user_id: user.id, device_id: device, type, payload, at: now().toISOString(), n: counter++};

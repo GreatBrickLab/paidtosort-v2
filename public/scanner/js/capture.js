@@ -98,7 +98,7 @@ export async function cropBoxes(frame, boxes) {
       blob = await jpeg(c); side = Math.floor(side * CROP.shrink);
     }
     const empty = await inWorker('empty', pixels(c, 256).img);
-    const tk = Math.min(1, 160 / Math.max(c.width, c.height));
+    const tk = Math.min(1, 320 / Math.max(c.width, c.height));
     const thumb = canvas(c.width * tk, c.height * tk); thumb.getContext('2d').drawImage(c, 0, 0, thumb.width, thumb.height);
     release(c);
     out.push({blob, thumb, empty});

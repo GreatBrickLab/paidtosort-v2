@@ -1,7 +1,7 @@
 // The camera dock on the batch screen's live edge: camera or upload, the photo check, then the box check (Chris, Nov 23 2:42 PM
 // and Nov 24 9:45 AM). In flow, never floating; only the camera view and the photo use .viewer positioning.
-// Crops stay in this dock's memory (never storage, never the network in this slice); the batch gets a photo.taken event
-// with counts only.
+// Crops stay in this dock's memory (never storage); the batch gets a photo.taken event with counts only, and onPhoto hands
+// the crops to the naming queue, which sends each real crop once that event has reached the server.
 import {h, clear, put} from './dom.js';
 import {startCamera, stopCamera, setTorch, focusAt, grabFrame, frameFromFile, checkQuality, findParts, cropBoxes, release, readLabel, labelReaderAvailable} from '../capture.js';
 import {twoPartsHint} from '../shared/finder.js';
@@ -14,8 +14,8 @@ const ALNUM = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 const photoId = () => `pho_${[...crypto.getRandomValues(new Uint8Array(16))].map(b => ALNUM[b % 62]).join('')}`;
 const btn = (attrs, label, cls = 'btn-line') => h('button', {type: 'button', class: `btn ${cls}`, ...attrs}, label);
 
-/** opts: {log, blocked(): string | null (why photos can't be taken now), onLabel(code), desktop: boolean} */
-export function createDock({log, blocked, onLabel, desktop = globalThis.matchMedia?.('(pointer: fine)').matches ?? true}) {
+/** opts: {log, blocked(): string | null (why photos can't be taken now), onLabel(code), onPhoto({photoId, eventId, drawer, crops}), desktop} */
+export function createDock({log, blocked, onLabel, onPhoto = () => {}, desktop = globalThis.matchMedia?.('(pointer: fine)').matches ?? true}) {
   let cam = null; let mode = 'idle'; let frame = null; let drawer = null; let editor = null; let note = null; let torchOn = false; let reading = false;
   const kept = new Map();
   const video = h('video', {class: 'viewer-video', playsinline: true, muted: true, 'aria-label': 'Camera view. Tap to focus.'});
@@ -56,10 +56,11 @@ export function createDock({log, blocked, onLabel, desktop = globalThis.matchMed
       const crops = await cropBoxes(frame, boxes);
       const id = photoId(); kept.set(id, crops);
       drop(); back();
-      await log.append('photo.taken', {photo_id: id, boxes: boxes.length, drawer_code: drawer});
+      const ev = await log.append('photo.taken', {photo_id: id, boxes: boxes.length, drawer_code: drawer});
+      onPhoto({photoId: id, eventId: ev.client_event_id, drawer, crops});
       const n = log.state().photo_list.find(p => p.id === id)?.number;
       const empty = crops.filter(c => c.empty).length;
-      note = {tone: 'ok', text: `Photo ${n} in drawer ${drawer}: ${plural(boxes.length, 'box', 'boxes')} kept${empty ? `, ${empty} ${empty === 1 ? 'looks' : 'look'} empty and won't be sent` : ''}. Naming the parts comes in the next update.`};
+      note = {tone: 'ok', text: `Photo ${n} in drawer ${drawer}: ${plural(boxes.length, 'box', 'boxes')} kept${empty ? `, ${empty} ${empty === 1 ? 'looks' : 'look'} empty and won't be sent` : ''}. Each part's card shows up in the list as it is named.`};
     } catch (e) { drop(); back(); note = {tone: 'bad', text: `Couldn't keep this photo: ${e.message}`}; }
     render();
   }
