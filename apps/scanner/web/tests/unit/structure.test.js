@@ -132,4 +132,16 @@ describe('LOCKED.md points at real tests', () => {
     const missing = names.filter(([file, title]) => { const f = files.find(p => p.endsWith(`/${file}`)); return !f || !read(f).replace(/\\(['"])/g, '$1').includes(title); });
     expect(missing).toEqual([]);
   });
+  it('every guard named in LOCKED.md really runs: a plain test()/it()/describe() title, no skip, only, or todo in its file', () => {
+    const names = [...read(join(WEB, 'LOCKED.md')).matchAll(/`(\w[\w.-]*\.(?:test|spec)\.[jt]s) › ([^`]+)`/g)].map(m => [m[1], m[2]]);
+    const files = [...walk(join(WEB, 'tests')), ...walk(join(REPO, 'apps/scanner/tests'))];
+    const bad = [];
+    for (const [file, title] of names) {
+      const f = files.find(p => p.endsWith(`/${file}`)); if (!f) continue;
+      const text = read(f).replace(/\\(['"])/g, '$1'); const at = text.indexOf(title); if (at < 0) continue;
+      if (!/\b(?:test|it|describe)\(\s*(?:['"]|`[^`]*)$/.test(text.slice(Math.max(0, at - 80), at))) bad.push(`${file} › ${title}: not a plain test()/it()/describe() title`);
+      if (/\b(?:describe|test|it)\.(?:skip|only|todo|skipIf|runIf|fixme)\b|\bx(?:it|test|describe)\(/.test(text)) bad.push(`${file}: has skip, only, or todo`);
+    }
+    expect([...new Set(bad)]).toEqual([]);
+  });
 });
