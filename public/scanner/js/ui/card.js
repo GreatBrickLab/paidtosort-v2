@@ -87,9 +87,17 @@ function figDecisions(c, busy) {
     can('unknown') ? h('button', {type: 'button', class: 'btn btn-quiet', 'data-action': 'unknown', 'data-card': c.id, disabled: off}, 'Unknown') : null);
 }
 
-function decisions(c) {
+/** A part or a no-match box, while its crop is still on this device: the sorter can send that same crop to the minifig search. A Parts We Need card can only be set aside. */
+function nameAsFig(c, hasCrop, busy) {
+  if (!hasCrop || c.item_type === 'M' || c.parent_card_id || c.badges?.includes('parts_we_need')) return null;
+  if (!['no_match', 'pending', 'check_by_hand'].includes(c.state)) return null;
+  return h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'name-as-fig', 'data-card': c.id, disabled: Boolean(busy)}, 'This is a minifig');
+}
+
+function decisions(c, hasCrop, busy) {
   const can = d => c.allowed_decisions.includes(d);
   return h('div', {class: 'row-inline card-actions'},
+    nameAsFig(c, hasCrop, busy),
     can('approved') ? h('button', {type: 'button', class: 'btn btn-gold', 'data-action': 'approve', 'data-card': c.id}, 'Approve') : null,
     can('set_aside') ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'set-aside', 'data-card': c.id}, 'Set aside') : null,
     can('dropped') ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'drop', 'data-card': c.id}, 'Drop') : null,
@@ -99,7 +107,7 @@ function decisions(c) {
 }
 
 /** The next card: everything needed to decide it, nothing else. */
-export function bigCard(c, {thumb, piece, job, ro, busy, figNote} = {}) {
+export function bigCard(c, {thumb, piece, job, ro, busy, figNote, hasCrop} = {}) {
   const sure = c.state === 'pending' || unsure(c) ? pct(shown(c)?.score) : null;
   return h('article', {class: 'card card-next', 'data-card': c.id, 'data-state': c.state, 'aria-labelledby': `card-h-${c.id}`},
     picture(thumb, 'card-pic', piece),
@@ -112,7 +120,7 @@ export function bigCard(c, {thumb, piece, job, ro, busy, figNote} = {}) {
       c.item_type === 'M' ? figValues(c) : null,
       figNote ? h('p', {class: 'row-note tone-bad', role: 'status', 'data-slot': 'fig-status'}, figNote) : null,
       ro ? h('p', {class: 'muted'}, `× ${c.qty}`)
-        : [picks(c), colors(c), c.chosen ? qty(c) : null, c.item_type === 'M' && c.chosen ? figDecisions(c, busy) : decisions(c)]));
+        : [picks(c), colors(c), c.chosen ? qty(c) : null, c.item_type === 'M' && c.chosen ? figDecisions(c, busy) : decisions(c, hasCrop, busy)]));
 }
 
 /** An undecided card that isn't next: tap to open it in place. */
@@ -137,7 +145,7 @@ export function thinCard(c, {thumb, piece, ro} = {}) {
   return h('div', {class: `card card-thin${muted ? ' is-muted' : ''}`, 'data-card': c.id, 'data-state': c.state},
     picture(thumb, 'card-pic-xs', piece),
     h('p', {class: 'card-line'},
-      h('span', {class: 'card-title-sm'}, c.chosen ? [swatch(c.color_id), ' ', title(c)] : shown(c) ? title(c) : where(c)),
+      h('span', {class: 'card-title-sm'}, c.chosen ? [c.item_type === 'M' ? null : swatch(c.color_id), ' ', title(c)] : shown(c) ? title(c) : where(c)),
       h('span', {class: 'muted'}, [`× ${c.qty}`, thinState(c), c.badges.includes('new_lot') && c.state === 'approved' ? 'New lot' : null].filter(Boolean).join(' · '))),
     ro || c.state === 'parted_out' ? null : c.state === 'approved'
       ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'reopen', 'data-card': c.id, 'aria-label': `Reopen ${c.chosen?.part_no ?? 'card'}`}, 'Reopen')

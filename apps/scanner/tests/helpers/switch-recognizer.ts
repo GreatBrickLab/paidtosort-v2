@@ -4,7 +4,7 @@ import type { Recognizer, RecognizerResult } from '../../src/scanner/adapters/re
 import { SampleRecognizer } from '../../src/scanner/adapters/sample-recognizer';
 import { jpegSize } from '../../src/scanner/crop';
 
-export type Forced = 'busy' | 'error' | 'timeout' | 'none' | 'hang' | 'sure' | 'unsure' | 'low' | 'longname' | 'wanted' | 'fig';
+export type Forced = 'busy' | 'error' | 'timeout' | 'none' | 'hang' | 'sure' | 'unsure' | 'low' | 'longname' | 'wanted' | 'fig' | 'weak' | 'figlow' | 'figclose';
 // A 200-character name with an unbroken 60-character run: the longest name the namer can send, and the worst case for wrapping.
 const LONG = `Very long part name with many words ${'W'.repeat(60)} and then more words to fill the line`.padEnd(200, '.').slice(0, 200);
 const ANSWER: Record<Exclude<Forced, 'hang'>, RecognizerResult> = {
@@ -18,15 +18,19 @@ const ANSWER: Record<Exclude<Forced, 'hang'>, RecognizerResult> = {
   low: { status: 'ok', candidates: [{ part_no: '3022', name: 'Plate 2 x 2', item_type: 'P', score: 0.67 }] },
   wanted: { status: 'ok', candidates: [{ part_no: '3005', name: 'Brick 1 x 1', item_type: 'P', score: 0.91 }] },
   fig: { status: 'ok', candidates: [{ part_no: 'cty0001', name: 'Town Figure (test)', item_type: 'M', score: 0.93 }] },
+  weak: { status: 'ok', candidates: [{ part_no: '3001', name: 'Brick 2 x 4', item_type: 'P', score: 0.22 }] },
+  figlow: { status: 'ok', candidates: [{ part_no: 'cty0001', name: 'Town Figure (test)', item_type: 'M', score: 0.4 }] },
+  figclose: { status: 'ok', candidates: [{ part_no: 'cty0001', name: 'Town Figure (test)', item_type: 'M', score: 0.82 }, { part_no: 'cty0002', name: 'Other figure', item_type: 'M', score: 0.8 }] },
 };
 
 export class SwitchRecognizer implements Recognizer {
-  queue: Forced[] = []; seen: { bytes: number; w: number; h: number }[] = [];
+  queue: Forced[] = []; seen: { bytes: number; w: number; h: number; kind: 'part' | 'fig' }[] = [];
   private sample = new SampleRecognizer();
   reset() { this.queue = []; this.seen = []; }
-  async identify(crop: Blob): Promise<RecognizerResult> {
+  async identify(crop: Blob, opts?: { kind?: 'part' | 'fig' }): Promise<RecognizerResult> {
     const size = jpegSize(new Uint8Array(await crop.arrayBuffer()));
-    this.seen.push({ bytes: crop.size, w: size?.w ?? 0, h: size?.h ?? 0 });
+    const kind = opts?.kind === 'fig' ? 'fig' : 'part';
+    this.seen.push({ bytes: crop.size, w: size?.w ?? 0, h: size?.h ?? 0, kind });
     const next = this.queue.shift();
     if (next === 'hang') { await new Promise((r) => setTimeout(r, 1500)); return ANSWER.timeout; }
     return next ? ANSWER[next] : this.sample.identify(crop);

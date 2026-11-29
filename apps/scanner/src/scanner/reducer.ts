@@ -74,7 +74,11 @@ export function reduce(batchId: string, events: StoredEvent[]): BatchState {
           order: s.cards.length, created_at: e.at, updated_at: e.at };
         byId.set(c.id, c); s.cards.push(c); break;
       }
-      case 'card.updated': if (card && p.identify) { card.identify = p.identify; card.pick = null; } break;
+      case 'card.updated':
+        if (!card) break;
+        if (p.identify) { card.identify = p.identify; card.pick = null; }
+        if (p.kind === 'fig') { card.kind = 'fig'; card.override = null; card.color_id = null; card.color_edited = false; }
+        break;
       case 'card.edited': {
         if (!card) break;
         if (p.field === 'qty') card.qty = Math.max(1, Math.min(9999, p.to | 0));

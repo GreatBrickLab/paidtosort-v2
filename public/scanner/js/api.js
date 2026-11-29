@@ -153,6 +153,11 @@ export function retryIdentify(cardId, crop, key, o) {
   const form = new FormData(); form.append('crop', crop, 'crop.jpg');
   return call('POST', `/cards/${encodeURIComponent(cardId)}/identify`, {...o, form, key, tries: 1});
 }
+/** The same crop, searched once as a minifig. The crop is still only in memory on this device. */
+export function nameAsFig(cardId, crop, key, o) {
+  const form = new FormData(); form.append('crop', crop, 'crop.jpg');
+  return call('POST', `/cards/${encodeURIComponent(cardId)}/as-fig`, {...o, form, key, tries: 1});
+}
 export function listEvents(id, {afterSeq = 0, cursor} = {}, o) {
   const q = new URLSearchParams({after_seq: String(afterSeq), limit: '500'});
   if (cursor) q.set('cursor', cursor);

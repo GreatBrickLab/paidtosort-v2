@@ -117,6 +117,13 @@ describe('sorter flow', () => {
     const r = conforms(await h.call('sorterA', 'POST', `/scanner/cards/${fig.json.id}/hold`, { body: { reason: 'missing_piece' } }), 'POST', '/scanner/cards/{card_id}/hold');
     expect(r.json).toMatchObject({ state: 'set_aside', held: true, hold_reason: 'missing_piece' });
   });
+  test('name a no-match box as a minifig', async () => {
+    const c = await addCard(h, ids.batch, 'parts-lowfig');
+    expect(c.json.state).toBe('no_match');
+    const r = conforms(await h.call('sorterA', 'POST', `/scanner/cards/${c.json.id}/as-fig`, { form: crop('fig') }), 'POST', '/scanner/cards/{card_id}/as-fig');
+    expect(r.status).toBe(200); expect(r.json).toMatchObject({ item_type: 'M', chosen: { part_no: 'cty0001' } });
+    await h.call('sorterA', 'POST', `/scanner/cards/${r.json.id}/decision`, { body: { state: 'approved' } });
+  });
   test('unknown → need help', async () => {
     const c = await addCard(h, ids.batch, 'none');
     expect(c.json.state).toBe('no_match'); expect(c.json.allowed_decisions).toEqual(['dropped', 'unknown']);

@@ -2,7 +2,7 @@
 // The batch is reduce(server events + this device's outbox) from batch-log.js; cards are the server's card views with this
 // device's waiting card events laid on top (shared/cards.js). Card taps are events in the same outbox, so they work offline.
 import {h, clear, put} from '../ui/dom.js';
-import {getBatch, holdFig, partOutFig, reason} from '../api.js';
+import {getBatch, holdFig, nameAsFig, newKey, partOutFig, reason} from '../api.js';
 import {openBatchLog} from '../batch-log.js';
 import {normDrawer} from '../shared/reducer.js';
 import {gatePanel, whoAmI} from '../ui/gate.js';
@@ -149,6 +149,22 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     if (a === 'color') edit('color_id', Number(el.dataset.color));
     if (a === 'pick') edit('pick', Number(el.dataset.index));
     if (a === 'expand') { openId = c.id; render(); focusCard(c.id); }
+    if (a === 'name-as-fig') askFig(c);
+  }
+  async function askFig(c) {
+    if (figBusy) return;
+    const blob = dock.cropsFor(c.photo_id)?.[c.box - 1]?.blob;
+    if (!blob) { figNotes[c.id] = 'The picture isn\'t on this device any more, so this box can\'t be named again.'; render(); return; }
+    if (!log.status().online) { figNotes[c.id] = 'Naming this as a minifig needs the server. Try again when you are back online.'; render(); return; }
+    figBusy = c.id; delete figNotes[c.id]; render();
+    const r = await nameAsFig(c.id, blob, newKey());
+    figBusy = null;
+    if (!r.ok) {
+      figNotes[c.id] = r.problem?.code === 'timeout' ? 'Slow connection, still saving. Try again.'
+        : r.status === 0 ? 'Naming this as a minifig needs the server. Try again when you are back online.' : figSay(r);
+      render(); return;
+    }
+    await store.refresh(); log.sync(); openId = c.id; render(); focusCard(c.id);
   }
 
   // Part out and Hold are their own routes: the event log refuses a decision that carries held, or that makes new cards (route_only).

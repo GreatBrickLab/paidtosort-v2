@@ -55,6 +55,7 @@ Screens: S1 batch list (`/scanner/`), NB New batch (`/scanner/new`), S2 batch sc
 | `qty-minus` | Card | One fewer | 4 |
 | `qty-plus` | Card | One more | 4 |
 | `retry-identify` | Error card, or a box whose naming stopped before it got a card (while the crop is still in memory) | Try naming it again | 4 |
+| `name-as-fig` | A part or no-match card, while its crop is still on this device | Name that box as a minifig | 6a |
 | `part-page` | Card (icon only, label "Open part page") | Opens the outside part page in a new tab | 4 |
 | `setting-showPartValues` | S1, Your settings | Part values on cards (off by default) | 6 |
 | `next-card` | S2 live edge status row | Jumps to the first undecided card | 5 |
