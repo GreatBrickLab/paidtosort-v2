@@ -25,9 +25,15 @@ describe('LOCK csp-no-inline-style', () => {
     for (const f of htmlFiles) expect(readFileSync(f, 'utf8'), rel(f)).not.toMatch(/<style[\s>]|\sstyle\s*=/i);
   });
   it('no script builds a style attribute, a <style> element or markup: only CSSOM writes, and only in the box editor', () => {
+    // `{style:` and `, style:` are inline styles too. The one allowed lookalike is Intl.NumberFormat's {style: 'currency'} in team-value.js.
+    const forbidden = /setAttribute\(\s*['"`]style|cssText|insertAdjacentHTML|innerHTML|outerHTML|createElement\(\s*['"`]style|adoptedStyleSheets|insertRule|new CSSStyleSheet|'style'\s*:|[{,]\s*style\s*:/;
+    const currencyCall = /new Intl\.NumberFormat\(\s*'en-US'\s*,\s*\{\s*style:\s*'currency'\s*,\s*currency\s*\}/;
+    expect('{style: "x"}').toMatch(forbidden); expect('fn(a, { color: 1, style: 2 })').toMatch(forbidden);
+    expect("new Intl.NumberFormat('en-US', {style: 'currency', currency})".replace(currencyCall, 'new Intl.NumberFormat(')).not.toMatch(forbidden);
     for (const f of jsFiles) {
-      const src = strip(readFileSync(f, 'utf8'));
-      expect(src, rel(f)).not.toMatch(/setAttribute\(\s*['"`]style|cssText|insertAdjacentHTML|innerHTML|outerHTML|createElement\(\s*['"`]style|adoptedStyleSheets|insertRule|new CSSStyleSheet|'style'\s*:/);
+      let src = strip(readFileSync(f, 'utf8'));
+      if (f.endsWith('ui/team-value.js')) { expect(src).toMatch(currencyCall); src = src.replace(currencyCall, 'new Intl.NumberFormat('); }
+      expect(src, rel(f)).not.toMatch(forbidden);
       if (!f.endsWith('ui/box-editor.js')) expect(src, rel(f)).not.toMatch(/\.style\b(?!\s*:)/);
     }
   });

@@ -31,3 +31,8 @@ scanner in WebKit under the shipped CSP and expects no console messages. With `-
 once per `page.screenshot()` / `locator.screenshot()` call, because Playwright adds a `<style>` for the shot and WebKit applies the page's
 `style-src` to it. It is Playwright's, not the app's, so the CSP is not loosened. A unit test (`csp-inline-style.test.js`) keeps the app free of
 inline styles.
+
+WebKit r2370 (the build Playwright ships today) also logs that same "Refused to apply a stylesheet" message once per `<select>` on the page.
+That one is a WebKit bug, a false positive: Playwright [#43416](https://github.com/microsoft/playwright/issues/43416), [#43497](https://github.com/microsoft/playwright/issues/43497)
+and [#43617](https://github.com/microsoft/playwright/issues/43617), fixed in WebKit r2383. The settings `<select>` elements are ordinary and have no inline style.
+Web Boss is running the real-preview WebKit check with cookies.
