@@ -121,12 +121,17 @@ async function cardStates(page, request, size, theme) {
     await card.screenshot({path: `${SHOTS}/${size}-${theme}-card-picture-fill.png`});
     await page.locator('.cards').evaluate(el => { el.dataset.picture = 'mat'; });
   }
-  // The list re-renders when the server answers; read and scroll the next card only once that settles.
-  const nextCard = async () => { let id = null; await expect(async () => { id = await page.locator('.card-next').getAttribute('data-card', {timeout: 1000}); expect(id).toBeTruthy(); }).toPass(); return id; };
-  const first = await nextCard();
-  await page.click('.card-next [data-action="approve"]'); await expect(page.locator(`.card-thin[data-card="${first}"]`)).toBeVisible(); await audit(page, tag('card approved, check by hand next'));
-  const hand = await nextCard();
-  await page.click('.card-next [data-action="drop"]'); await expect(page.locator(`.card-thin[data-card="${hand}"]`)).toBeVisible(); await audit(page, tag('card dropped with undo'));
+  // Forced answers go to crops in the order they reach the server, and up to 3 are named at once, so which box got
+  // "sure" varies: find each card by what it is, and open it if it isn't the next card.
+  const bringUp = async card => {
+    const id = await card.getAttribute('data-card'); const big = page.locator(`.card-next[data-card="${id}"]`);
+    if (!(await big.count())) await page.locator(`[data-card="${id}"] [data-action="expand"]`).click();
+    await expect(big).toBeVisible(); return id;
+  };
+  const sure = await bringUp(page.locator('.card[data-state="pending"]', {hasText: 'Brick 2 x 4'}));
+  await page.click(`.card-next[data-card="${sure}"] [data-action="approve"]`); await expect(page.locator(`.card-thin[data-card="${sure}"]`)).toBeVisible(); await audit(page, tag('card approved, check by hand next'));
+  const hand = await bringUp(page.locator('.card[data-state="check_by_hand"]'));
+  await page.click(`.card-next[data-card="${hand}"] [data-action="drop"]`); await expect(page.locator(`.card-thin[data-card="${hand}"]`)).toBeVisible(); await audit(page, tag('card dropped with undo'));
   await request.post('/__test/recognizer', {data: {next: Array(6).fill('error')}});
   await upload(page, TWO_PARTS); await page.click('[data-action="looks-good"]');
   await expect(page.locator('.card[data-state="error"]')).toHaveCount(2);
