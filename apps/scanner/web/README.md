@@ -22,3 +22,12 @@ npm run serve:local               # http://localhost:4791/__test/sign-in?as=sort
 ```
 The local server's sign-in route and fake sessions exist only in `tests/helpers/`. Nothing in `public/` or `src/` knows
 about them, and no env var turns them on.
+
+## WebKit and the CSP
+
+The e2e suite runs in Chromium. `npm run webkit:csp` (optional, not in CI; needs `npx playwright install webkit` and its system libraries) walks the
+scanner in WebKit under the shipped CSP and expects no console messages. With `--screenshot` it also shows the one WebKit-only warning,
+"Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive": it appears
+once per `page.screenshot()` / `locator.screenshot()` call, because Playwright adds a `<style>` for the shot and WebKit applies the page's
+`style-src` to it. It is Playwright's, not the app's, so the CSP is not loosened. A unit test (`csp-inline-style.test.js`) keeps the app free of
+inline styles.

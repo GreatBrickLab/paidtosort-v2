@@ -204,6 +204,23 @@ describe('G6 + Web Boss #2: shipped defaults are fail-closed, fakes only via tes
     expect((await h.call('admin', 'GET', '/scanner/openapi.json')).status).toBe(200);
     expect((await h.call('admin', 'GET', '/scanner/me', { host: 'feat-x.pts-v2.pages.dev' })).status).toBe(503); // a preview host alone is not enough: AUTH_MODE=preview too
   });
+  test('LOCK catalog-gate: a catalog refusal leaves scan_identify_calls, the rate counters and the event log untouched, and never reaches the recognizer or the rate-limit hook', async () => {
+    const checked: string[] = [];
+    h = await setup({ defaultCatalog: true, rateLimit: { async check(caller, bucket) { checked.push(`${caller}/${bucket}`); return { ok: true }; } } });
+    const count = async (t: string) => (await h!.db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).first<{ n: number }>())!.n;
+    const before = { calls: await count('scan_identify_calls'), events: await count('scan_events'), batches: await count('scan_batches') };
+    const seenBefore = h.recognizer.calls;
+    for (const host of ['v2.paidtosort.com', 'pts-v2.pages.dev']) {
+      for (let i = 0; i < 30; i++) {
+        const made = await h.call('sorterA', 'POST', '/scanner/batches/bat_nothing/cards', { form: cardForm({}, 'part=3001,score=0.9'), host });
+        expect(made.status).toBe(503); expect(made.json.code).toBe('catalog_not_configured');
+        const again = await h.call('sorterA', 'POST', '/scanner/cards/crd_nothing/identify', { form: cardForm({}), host });
+        expect(again.status).toBe(503); expect(again.json.code).toBe('catalog_not_configured');
+      }
+    }
+    expect({ calls: await count('scan_identify_calls'), events: await count('scan_events'), batches: await count('scan_batches') }).toEqual(before);
+    expect(h.recognizer.calls).toBe(seenBefore); expect(checked).toEqual([]);
+  });
   test('LOCK catalog-gate: with the preview env (AUTH_MODE=preview on a preview host) the shipped app serves the fixture catalog', async () => {
     h = await setup({ defaultCatalog: true, env: { AUTH_MODE: 'preview' } });
     const r = await h.call('admin', 'GET', '/scanner/me', { host: 'feat-x.pts-v2.pages.dev' });

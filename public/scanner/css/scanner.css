@@ -132,10 +132,15 @@ a{color:var(--teal-ink);font-weight:700}
 .chips{display:flex;flex-wrap:wrap;gap:var(--sp2)}
 .chip{display:inline-flex;align-items:center;gap:var(--sp2);min-height:var(--tap);padding:0 var(--sp3);border:2px solid var(--line);border-radius:var(--r-pill);background:var(--white);color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
 .chip[aria-pressed="true"]{border-color:var(--navy);background:var(--navy-50)}
-.swatch{display:inline-block;flex:none;width:18px;height:18px;border-radius:var(--r-pill);box-shadow:0 0 0 2px var(--hairline),0 0 0 3px var(--ink-2);vertical-align:middle}
+.swatch{display:inline-block;flex:none;width:18px;height:18px;border-radius:var(--r-pill);background:var(--wash);box-shadow:0 0 0 2px var(--hairline),0 0 0 3px var(--ink-2);vertical-align:middle}
 .swatch-none{background:var(--wash)}
 .part-1{background:var(--part-1)}.part-3{background:var(--part-3)}.part-5{background:var(--part-5)}.part-7{background:var(--part-7)}
-.part-11{background:var(--part-11)}.part-85{background:var(--part-85)}.part-86{background:var(--part-86)}
+.part-2{background:var(--part-2)}.part-6{background:var(--part-6)}.part-9{background:var(--part-9)}.part-11{background:var(--part-11)}
+.part-85{background:var(--part-85)}.part-86{background:var(--part-86)}
+.part-153{background:var(--part-153)}.part-156{background:var(--part-156)}
+/* See-through colors: diagonal stripes of the color and white, so they never look like a plain white or empty dot. */
+.part-12{background:repeating-linear-gradient(135deg,var(--part-12) 0 3px,var(--part-1) 3px 6px)}
+.part-15{background:repeating-linear-gradient(135deg,var(--part-15) 0 3px,var(--part-1) 3px 6px)}
 .qty{display:flex;align-items:center;gap:var(--sp2)}
 .qty-n{min-width:48px;text-align:center;font-weight:900;font-size:var(--fs-lg)}
 .picks{gap:var(--sp2)}
