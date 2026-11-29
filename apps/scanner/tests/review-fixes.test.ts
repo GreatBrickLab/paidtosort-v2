@@ -1,5 +1,6 @@
 // Locks the fixes from the A&S review (M1, M1b, G1–G8, Nov 24 12:17 PM CT) and the Web Boss review (12:19 PM CT).
 import { pickRecognizer } from '../src/app';
+import { pagesLog } from '../src/pages';
 import { BrickognizeRecognizer } from '../src/scanner/adapters/recognizer';
 import { SampleRecognizer, sampleAnswer } from '../src/scanner/adapters/sample-recognizer';
 import { jpegHeader } from '../src/scanner/crop';
@@ -297,6 +298,13 @@ describe('G6 + Web Boss #2: shipped defaults are fail-closed, fakes only via tes
       expect(naming.map((l) => [l.status, l.naming_error, l.upstream_status])).toEqual([[502, 'redirect', 302], [502, 'fetch_refused', undefined]]);
       const all = JSON.stringify(h.logs);
       expect(all).not.toMatch(/moved|elsewhere|Invalid redirect|Bearer|pts_test_|authorization|cookie/i);
+      // On Pages (src/pages.ts) only these naming lines reach Cloudflare's logs; every other line is the pts-v2 router's.
+      const written: string[] = [];
+      for (const l of h.logs) pagesLog(l, (s) => written.push(s));
+      expect(written.map((s) => JSON.parse(s)).map((l) => [l.status, l.naming_error, l.upstream_status, l.route])).toEqual([[502, 'redirect', 302, '/api/v1/scanner/batches/:batch_id/cards'], [502, 'fetch_refused', undefined, '/api/v1/scanner/batches/:batch_id/cards']]);
+      for (const s of written) expect(Object.keys(JSON.parse(s)).sort()).toEqual(expect.arrayContaining(['method', 'naming_error', 'path', 'request_id', 'route', 'status']));
+      for (const s of written) expect(Object.keys(JSON.parse(s)).filter((k) => !['level', 'service', 'request_id', 'method', 'path', 'route', 'status', 'ms', 'naming_error', 'upstream_status'].includes(k))).toEqual([]);
+      expect(written.join('\n')).not.toMatch(/moved|elsewhere|Invalid redirect|Bearer|pts_test_|authorization|cookie/i);
     } finally { namer.restore(); }
   });
   test('LOCK brickognize-answer-cap: an answer over 256 KB → 502 id_service_error with the card kept, nothing parsed', async () => {
@@ -365,4 +373,12 @@ describe('Web Boss #3, #4 and M1b', () => {
   test('no vendor or tool names in the public spec', () => {
     expect(JSON.stringify(SPEC)).not.toMatch(/bricqer|brickognize|bricklink|brickstore|cloudflare|better.?auth|wrangler|pts-v2/i);
   });
+});
+test('LOCK pages-naming-log: on Pages the scanner writes its own log line only when naming failed', () => {
+  const written: string[] = [];
+  pagesLog({ level: 'info', request_id: 'req_x', method: 'GET', path: '/api/v1/scanner/batches', route: '/api/v1/scanner/batches', status: 200, ms: 3 }, (s) => written.push(s));
+  expect(written).toEqual([]);
+  pagesLog({ level: 'error', request_id: 'req_y', method: 'POST', path: '/api/v1/scanner/batches/bat_x/cards', route: '/api/v1/scanner/batches/:batch_id/cards', status: 502, ms: 9, naming_error: 'network' }, (s) => written.push(s));
+  expect(written.map((s) => JSON.parse(s))).toEqual([expect.objectContaining({ request_id: 'req_y', status: 502, naming_error: 'network' })]);
+  expect(readFileSync('src/pages.ts', 'utf8')).toMatch(/createApp\(\{ log: \(line\) => pagesLog\(line\) \}\)/);
 });
