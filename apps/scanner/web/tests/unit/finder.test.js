@@ -24,6 +24,24 @@ describe('findBoxes', () => {
     expect(boxes).toHaveLength(1);
   });
   it('an empty mat has no boxes', () => expect(findBoxes(picture(200, 150))).toEqual([]));
+  it('an unevenly lit mat is still empty, and a part on it is still found', () => {
+    const img = picture(320, 240, [{x: 150, y: 100, w: 30, h: 30, rgb: [40, 170, 210]}], [60, 80, 78]);
+    for (let y = 0; y < 240; y++) for (let x = 0; x < 320; x++) {
+      const o = (y * 320 + x) * 4; if (x >= 150 && x < 180 && y >= 100 && y < 130) continue;
+      const lift = 40 * (x / 320) - 25 * (y / 240) ** 2;
+      for (let c = 0; c < 3; c++) img.data[o + c] += lift;
+    }
+    expect(findBoxes(img)).toEqual([{x: 150, y: 100, w: 30, h: 30}]);
+  });
+  it('a clear part (only thin bright edges, mat showing through) is one box', () => {
+    const edges = [{x: 60, y: 60, w: 80, h: 3}, {x: 60, y: 137, w: 80, h: 3}, {x: 60, y: 60, w: 3, h: 80}, {x: 137, y: 60, w: 3, h: 80}]
+      .map(r => ({...r, rgb: [120, 140, 140]}));
+    expect(findBoxes(picture(320, 240, edges, [70, 90, 88]))).toEqual([{x: 60, y: 60, w: 80, h: 80}]);
+  });
+  it('a dark corner off the edge of the mat is not a part', () => {
+    expect(findBoxes(picture(320, 240, [{x: 0, y: 0, w: 40, h: 50, rgb: [15, 15, 15]}, {x: 150, y: 100, w: 30, h: 30}], [70, 90, 88])))
+      .toEqual([{x: 150, y: 100, w: 30, h: 30}]);
+  });
 });
 
 describe('reading order and the two-parts hint', () => {
