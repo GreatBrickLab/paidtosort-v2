@@ -3,7 +3,7 @@
 // Crops stay in this dock's memory (never storage); the batch gets a photo.taken event with counts only, and onPhoto hands
 // the crops to the naming queue, which sends each real crop once that event has reached the server.
 import {h, clear, put} from './dom.js';
-import {startCamera, stopCamera, setTorch, focusAt, grabFrame, frameFromFile, checkQuality, findParts, cropBoxes, release, readLabel, labelReaderAvailable} from '../capture.js';
+import {startCamera, stopCamera, setTorch, focusAt, grabFrame, frameFromFile, checkQuality, findParts, cropBoxes, release, readLabel, labelReaderAvailable, PhotoError} from '../capture.js';
 import {twoPartsHint} from '../shared/finder.js';
 import {boxEditor} from './box-editor.js';
 
@@ -72,7 +72,10 @@ export function createDock({log, blocked, onLabel, onPhoto = () => {}, desktop =
     }
     if (a === 'stop-camera') { stopCamera(cam, video); cam = null; if (mode === 'live') mode = 'idle'; render(); return; }
     if (a === 'torch' && cam) { if (await setTorch(cam, !torchOn)) torchOn = !torchOn; render(); return; }
-    if (a === 'shutter' && cam && !blocked()) { await shoot(grabFrame(video)); return; }
+    if (a === 'shutter' && cam && !blocked()) {
+      let f; try { f = grabFrame(video); } catch (e) { note = {tone: 'bad', text: e.message}; render(); return; }
+      await shoot(f); return;
+    }
     if (a === 'upload' && !blocked()) { fileInput.click(); return; }
     if (a === 'use-anyway' && frame) { await find(); return; }
     if (a === 'retake') { drop(); back(); note = {tone: 'info', text: 'Photo thrown away. Nothing was kept.'}; render(); return; }
@@ -95,7 +98,8 @@ export function createDock({log, blocked, onLabel, onPhoto = () => {}, desktop =
   fileInput.addEventListener('change', async () => {
     const f = fileInput.files[0]; fileInput.value = '';
     if (!f || blocked()) return;
-    try { await shoot(await frameFromFile(f)); } catch { note = {tone: 'bad', text: 'That file isn\'t a photo this browser can open.'}; render(); }
+    try { await shoot(await frameFromFile(f)); }
+    catch (e) { note = {tone: 'bad', text: e instanceof PhotoError ? e.message : 'That file isn\'t a photo this browser can open.'}; render(); }
   });
 
   let lastSig = '';
