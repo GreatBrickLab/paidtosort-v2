@@ -93,7 +93,7 @@ export async function openBatchLog(batchId, {user, onChange = () => {}, outbox, 
   const unsaved = new Set();
   const known = () => taken.length ? [...server, ...taken].sort((a, b) => a.seq - b.seq) : server;
   const st = {loaded: false, gone: false, signedOut: false, otherUser: null, online: isOnline(), sending: false, error: null, lastSyncAt: null, held};
-  let lastSeq = 0; let retryTimer = null; let pollTimer = null; let attempt = 0; let busy = false; let again = false; let cached = null; let closed = false;
+  let lastSeq = 0; let retryTimer = null; let pollTimer = null; let attempt = 0; let again = false; let cached = null; let closed = false; let running = null;
   const changed = () => { cached = null; onChange(); };
 
   function addServer(events) {
@@ -155,17 +155,29 @@ export async function openBatchLog(batchId, {user, onChange = () => {}, outbox, 
     return true;
   }
   /** Sends the outbox, then pulls anything new (this device's own events come back with their seq). */
-  // A sync asked for while one runs (say the device comes back online mid-send) runs right after it, not at the next backoff.
-  async function sync() {
-    if (closed) return;
-    if (busy) { again = true; return; }
-    busy = true;
+  // A sync asked for while one runs (Finish tapped during a poll, or the device comes back online mid-send) waits for
+  // that sync and for the follow-up that sends what arrived during it. Returning at once let Finish see a stale
+  // outbox and stop, so the finished panel never appeared.
+  function sync() {
+    if (closed) return Promise.resolve();
+    again = true;
+    if (!running) running = drain();
+    return running;
+  }
+  async function drain() {
     try {
-      const sent = await send();
-      const pulled = !st.gone && !st.otherUser && await pull();
-      if (sent && pulled) { attempt = 0; Object.assign(st, {error: null, online: true, signedOut: false}); if (!waiting.length) st.lastSyncAt = now().toISOString(); }
-    } finally { busy = false; changed(); }
-    if (again) { again = false; return sync(); }
+      while (again && !closed) {
+        again = false;
+        try {
+          const sent = await send();
+          const pulled = !st.gone && !st.otherUser && await pull();
+          if (sent && pulled) { attempt = 0; Object.assign(st, {error: null, online: true, signedOut: false}); if (!waiting.length) st.lastSyncAt = now().toISOString(); }
+        } finally { changed(); }
+      }
+    } finally {
+      running = null;
+      if (again && !closed) return sync();
+    }
   }
   function poll() {
     if (closed) return;

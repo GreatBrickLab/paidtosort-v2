@@ -85,3 +85,14 @@ test('stand-in catalog: Chris\'s mat parts have named public colors and no value
   for (const c of card.json.colors as { color_id: number }[]) expect(cat.validColors('3063b')).toContain(c.color_id);
   expect(card.json.allowed_decisions).toContain('approved');
 });
+
+test('stand-in catalog: the test minifig lists color 0, its pieces, a fig value and a part-out value', () => {
+  const cat = new FixtureCatalog();
+  const pieces = cat.figPieces('cty0001');
+  expect(cat.part('cty0001')?.name).toBe('Town Figure (test)');
+  expect(cat.validColors('cty0001')).toEqual([0]);
+  expect(cat.colorName(0)).toBe('(Not Applicable)');
+  expect(cat.value('cty0001', 0)).toBe(4.5);
+  expect(pieces).toEqual([{ part_no: '973', color_id: 1, qty: 1 }, { part_no: '970c00', color_id: 11, qty: 1 }, { part_no: '3626', color_id: 3, qty: 1 }]);
+  expect(pieces.reduce((n, p) => n + p.qty * (cat.value(p.part_no, p.color_id) ?? NaN), 0)).toBe(8.3);
+});

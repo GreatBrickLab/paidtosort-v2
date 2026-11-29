@@ -1,5 +1,5 @@
 {
-  "_note": "Stand-in test data for local, CI and preview only. Not Parts and Orders data. Part, color and name ids are public catalog ids; values are fake and the mat parts (3022, 3003, 3063b, 85080, 32566, 60581) have none.",
+  "_note": "Stand-in test data for local, CI and preview only. Not Parts and Orders data. Part, color and name ids are public catalog ids; values are fake and the mat parts (3022, 3003, 3063b, 85080, 32566, 60581) have none. The test minifig cty0001 lists color 0, the color its fig value is stored under, plus known pieces so a part-out value can be checked on preview.",
   "colors": { "0": "(Not Applicable)", "1": "White", "2": "Tan", "3": "Yellow", "5": "Red", "6": "Green", "7": "Blue", "9": "Light Gray", "11": "Black", "12": "Trans-Clear", "15": "Trans-Light Blue", "85": "Dark Bluish Gray", "86": "Light Bluish Gray", "153": "Dark Azure", "156": "Medium Azure" },
   "parts": {
     "3001": { "name": "Brick 2 x 4", "colors": [5, 11, 1, 7] },
@@ -16,7 +16,7 @@
     "85080": { "name": "Brick, Round Corner 2 x 2 Macaroni with Stud Notch and Reinforced Underside", "colors": [156, 153, 1, 86, 11, 5] },
     "32566": { "name": "Bionicle Mask Pakari", "colors": [11, 7, 6, 5, 1, 9] },
     "60581": { "name": "Panel 1 x 4 x 3 with Side Supports - Hollow Studs", "colors": [12, 15, 1, 86, 2] },
-    "cty0001": { "name": "Town Figure (test)", "colors": [], "pieces": [ { "part_no": "973", "color_id": 1, "qty": 1 }, { "part_no": "970c00", "color_id": 11, "qty": 1 }, { "part_no": "3626", "color_id": 3, "qty": 1 } ] }
+    "cty0001": { "name": "Town Figure (test)", "colors": [0], "pieces": [ { "part_no": "973", "color_id": 1, "qty": 1 }, { "part_no": "970c00", "color_id": 11, "qty": 1 }, { "part_no": "3626", "color_id": 3, "qty": 1 } ] }
   },
   "alternates": { "3794": "15573" },
   "values": { "3001|5": 0.25, "3001|11": 0.2, "3023|11": 0.04, "3005|3": 0.06, "3024|5": 0.03, "15573|86": 1.2, "973|1": 1.5, "970c00|11": 0.8, "3626|3": 6.0, "cty0001|0": 4.5 },
