@@ -1,5 +1,6 @@
 // Locks the fixes from the A&S review (M1, M1b, G1–G8, Nov 24 12:17 PM CT) and the Web Boss review (12:19 PM CT).
 import { pickRecognizer } from '../src/app';
+import { BrickognizeRecognizer } from '../src/scanner/adapters/recognizer';
 import { SampleRecognizer, sampleAnswer } from '../src/scanner/adapters/sample-recognizer';
 import { jpegHeader } from '../src/scanner/crop';
 import fixtureCatalog from '../fixtures/catalog.json';
@@ -24,6 +25,20 @@ function stream(total: number) {
   return { body: s, pulled: () => sent };
 }
 const MB = 1024 * 1024;
+
+/** Stands in for the outside namer: answers calls to api.brickognize.com and records exactly what was sent. */
+function fakeNamer(answer: () => Response) {
+  const before = globalThis.fetch;
+  const calls: { url: string; body: FormData | null; headers: [string, string][] }[] = [];
+  globalThis.fetch = (async (...a: Parameters<typeof fetch>) => {
+    const url = typeof a[0] === 'string' ? a[0] : a[0] instanceof URL ? a[0].href : a[0].url;
+    if (new URL(url).hostname !== 'api.brickognize.com') return before(...a);
+    const init = a[1] ?? {};
+    calls.push({ url, body: init.body instanceof FormData ? init.body : null, headers: [...new Headers(init.headers).entries()] });
+    return answer();
+  }) as typeof fetch;
+  return { calls, restore: () => { globalThis.fetch = before; } };
+}
 
 describe('M1: auth runs before anything reads the body', () => {
   test('signed-out 5 MB streamed POST (no Content-Length) → 401, body not read', async () => {
@@ -160,10 +175,12 @@ describe('G6 + Web Boss #2: shipped defaults are fail-closed, fakes only via tes
     expect((await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}/cards`)).json.data).toHaveLength(0);
     expect((await h.db.prepare('SELECT COUNT(*) AS n FROM scan_identify_calls').first<{ n: number }>())!.n).toBe(0);
   });
-  test('RECOGNIZER picks naming: only "sample", only with AUTH_MODE=preview on a preview host; same crop same answer, names marked', async () => {
+  test('RECOGNIZER picks naming: "brickognize" anywhere; "sample" only with AUTH_MODE=preview on a preview host; same crop same answer, names marked', async () => {
     const PREVIEW = 'https://feat-x.pts-v2.pages.dev/api/v1/scanner/batches/b/cards';
     const off = (env: Parameters<typeof pickRecognizer>[0], url: string) => (pickRecognizer(env, url) as { notConfigured?: boolean }).notConfigured;
-    for (const v of [undefined, '', 'Sample', 'stub', 'paid', 'brickognize']) expect(off({ RECOGNIZER: v, AUTH_MODE: 'preview' }, PREVIEW), String(v)).toBe(true);
+    for (const url of [PREVIEW, 'https://pts-v2.pages.dev/x', 'https://v2.paidtosort.com/x'])
+      for (const mode of [undefined, 'preview']) expect(pickRecognizer({ RECOGNIZER: 'brickognize', AUTH_MODE: mode }, url), url).toBeInstanceOf(BrickognizeRecognizer);
+    for (const v of [undefined, '', 'Sample', 'stub', 'paid', 'Brickognize', 'brickognize-paid']) expect(off({ RECOGNIZER: v, AUTH_MODE: 'preview' }, PREVIEW), String(v)).toBe(true);
     expect(off(undefined, PREVIEW)).toBe(true);
     for (const mode of [undefined, '', 'production', 'Preview']) expect(off({ RECOGNIZER: 'sample', AUTH_MODE: mode }, PREVIEW), String(mode)).toBe(true);
     for (const url of ['https://pts-v2.pages.dev/x', 'https://v2.paidtosort.com/x', 'https://a.b.pts-v2.pages.dev/x', 'https://feat-x.pts-v2.pages.dev.evil.test/x', 'http://localhost/x', 'not a url'])
@@ -203,18 +220,73 @@ describe('G6 + Web Boss #2: shipped defaults are fail-closed, fakes only via tes
     expect(r.status).toBe(201); expect(r.json.object).toBe('card');
     for (const c of r.json.identify.candidates ?? []) expect(c.name).toMatch(/\(sample name\)$/);
   });
-  test('LOCK no-outside-namer: RECOGNIZER=brickognize → 503 on every host and no outside call is made', async () => {
-    const realFetch = globalThis.fetch; let outside = 0;
-    globalThis.fetch = (async (...a: Parameters<typeof fetch>) => { outside++; return realFetch(...a); }) as typeof fetch;
+  test('LOCK brickognize-crops-only: RECOGNIZER=brickognize sends only the crop, from the server, and names the card', async () => {
+    const namer = fakeNamer(() => Response.json({ items: [{ id: '3023', name: 'Plate 1 x 2', type: 'part', score: 0.93 }] }));
     try {
-      h = await setup({ defaultRecognizer: true, env: { RECOGNIZER: 'brickognize', AUTH_MODE: 'preview' } });
+      h = await setup({ defaultRecognizer: true, env: { RECOGNIZER: 'brickognize' } });
       const { batch } = await batchWithDrawer(h);
-      for (const host of [undefined, 'feat-x.pts-v2.pages.dev', 'pts-v2.pages.dev', 'v2.paidtosort.com']) {
-        const r = await h.call('sorterA', 'POST', `/scanner/batches/${batch.id}/cards`, { form: cardForm({}), host });
-        expect(r.status, String(host)).toBe(503); expect(r.json.code).toBe('recognizer_not_configured');
-      }
-      expect(outside).toBe(0);
-    } finally { globalThis.fetch = realFetch; }
+      const form = cardForm({}, '', 2048); const cropBytes = new Uint8Array(await (form.get('crop') as File).arrayBuffer());
+      const r = await h.call('sorterA', 'POST', `/scanner/batches/${batch.id}/cards`, { form });
+      expect(r.status, r.text).toBe(201);
+      expect(r.json.identify).toMatchObject({ status: 'ok', source: 'recognizer' }); expect(r.json.identify.candidates[0].part_no).toBe('3023');
+      expect(namer.calls).toHaveLength(1);
+      expect(namer.calls[0].url).toBe('https://api.brickognize.com/predict/parts/');
+      const body = namer.calls[0].body!;
+      expect([...body.keys()]).toEqual(['query_image']);
+      expect(new Uint8Array(await (body.get('query_image') as File).arrayBuffer())).toEqual(cropBytes);
+      expect(namer.calls[0].headers).toEqual([]);
+    } finally { namer.restore(); }
+  });
+  test('LOCK brickognize-limits: the per-sorter and shared caps run before any outside call', async () => {
+    const namer = fakeNamer(() => Response.json({ items: [] }));
+    try {
+      h = await setup({ defaultRecognizer: true, perMinute: 1, env: { RECOGNIZER: 'brickognize' } });
+      const { batch } = await batchWithDrawer(h);
+      expect((await h.call('sorterA', 'POST', `/scanner/batches/${batch.id}/cards`, { form: cardForm({}) })).status).toBe(201);
+      const over = await h.call('sorterA', 'POST', `/scanner/batches/${batch.id}/cards`, { form: cardForm({}) });
+      expect(over.status).toBe(429); expect(over.json).toMatchObject({ code: 'rate_limited', limit: 'minute' });
+      expect(namer.calls).toHaveLength(1);
+      await h.close();
+      h = await setup({ defaultRecognizer: true, globalPerMinute: 1, env: { RECOGNIZER: 'brickognize' } });
+      const a = await batchWithDrawer(h); const b = await batchWithDrawer(h, 'sorterB');
+      expect((await h.call('sorterA', 'POST', `/scanner/batches/${a.batch.id}/cards`, { form: cardForm({}) })).status).toBe(201);
+      const shared = await h.call('sorterB', 'POST', `/scanner/batches/${b.batch.id}/cards`, { form: cardForm({}) });
+      expect(shared.status).toBe(429); expect(shared.json).toMatchObject({ code: 'rate_limited', limit: 'global_minute' });
+      expect(namer.calls).toHaveLength(2);
+    } finally { namer.restore(); }
+  });
+  test('LOCK brickognize-real-reasons: namer busy, down, or slow → 429 id_service_busy, 502 id_service_error, 504 id_service_timeout; card kept as error', async () => {
+    const answers: (() => Response)[] = [
+      () => new Response('', { status: 429, headers: { 'Retry-After': '7' } }),
+      () => new Response('', { status: 503 }), () => new Response('', { status: 503 }),
+      () => { throw Object.assign(new Error('slow'), { name: 'TimeoutError' }); },
+    ];
+    const namer = fakeNamer(() => answers.shift()!());
+    try {
+      h = await setup({ defaultRecognizer: true, env: { RECOGNIZER: 'brickognize' } });
+      const { batch } = await batchWithDrawer(h);
+      const post = () => h!.call('sorterA', 'POST', `/scanner/batches/${batch.id}/cards`, { form: cardForm({}) });
+      const busy = await post();
+      expect(busy.status).toBe(429); expect(busy.json).toMatchObject({ code: 'id_service_busy', retry_after_s: 7 }); expect(busy.json.card_id).toBeTruthy();
+      const down = await post();
+      expect(down.status).toBe(502); expect(down.json.code).toBe('id_service_error'); expect(down.json.card_id).toBeTruthy();
+      const slow = await post();
+      expect(slow.status).toBe(504); expect(slow.json.code).toBe('id_service_timeout');
+      expect(namer.calls).toHaveLength(4);
+      const cards = (await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}/cards`)).json.data;
+      expect(cards.map((c: { identify: { error_code: string } }) => c.identify.error_code).sort()).toEqual(['id_service_busy', 'id_service_error', 'id_service_timeout']);
+    } finally { namer.restore(); }
+  });
+  test('LOCK brickognize-answer-cap: an answer over 256 KB → 502 id_service_error with the card kept, nothing parsed', async () => {
+    const big = JSON.stringify({ items: Array.from({ length: 3000 }, (_, i) => ({ id: `p${i}`, name: 'x'.repeat(100), type: 'part', score: 0.9 })) });
+    const namer = fakeNamer(() => new Response(big, { headers: { 'Content-Type': 'application/json' } }));
+    try {
+      h = await setup({ defaultRecognizer: true, env: { RECOGNIZER: 'brickognize' } });
+      const { batch } = await batchWithDrawer(h);
+      const r = await h.call('sorterA', 'POST', `/scanner/batches/${batch.id}/cards`, { form: cardForm({}) });
+      expect(r.status).toBe(502); expect(r.json.code).toBe('id_service_error'); expect(r.json.card_id).toBeTruthy();
+      expect(namer.calls).toHaveLength(1);
+    } finally { namer.restore(); }
   });
   test('no local-test switch or test fakes in shipped source or in the Pages bundle', () => {
     const files: string[] = [];

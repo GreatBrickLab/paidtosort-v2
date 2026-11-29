@@ -43,7 +43,8 @@ A&S rules (12:01 PM CT) for `POST /scanner/batches/{batch_id}/cards` and `POST /
 | Retry of the same request (same key + crop) | reuses the stored naming result: no 2nd recognizer call, no 2nd slot | |
 | Rate rows kept | **7 days**, purged in the app (≤ 500 rows on ~1 in 20 namings) | |
 | Platform rate-limit hook (per user + key) | placeholder allows all; A&S plugs in | 429 `rate_limited`, `Retry-After` |
-| No recognizer configured | `RECOGNIZER` unset, `brickognize` (off until Chris picks a namer), or `sample` anywhere but a preview host with `AUTH_MODE=preview` → | 503 `recognizer_not_configured` |
+| No recognizer configured | `RECOGNIZER` unset or unknown, or `sample` anywhere but a preview host with `AUTH_MODE=preview` (`brickognize` = the free public Brickognize API, Chris's pick) → | 503 `recognizer_not_configured` |
+| Namer timeouts and retries (`brickognize`) | 8 s per try; a dropped connection or 502/503 is tried once more after 0.5 s; a 429 is not retried (its Retry-After, at most 300 s, goes to the card); redirects refused; answer read with a 256 KB cap (over → 502) | 429 / 502 / 504 with `card_id` |
 | Whole request body (bytes actually received, after auth) | **400 KB** | 413 `body_too_large` |
 | One crop file | **300 KB** and **1024 px** on the long side, JPEG only (read from the file header) | 413 `crop_too_large` / 400 |
 | Crops per request | **1** | 400 `too_many_crops` |
@@ -68,7 +69,7 @@ Every route, including `POST /scanner/batches/{id}/cards` and `/cards/{id}/ident
 ## What the scanner needs that the base doesn't cover yet
 - A&S: the real key/session verifier + test key to replace `src/platform/auth.ts`; the shared security test helper to replace our mirror; the real rate-limit hook.
 - A&S: OK + migration for `scan_batches` / `scan_events` (BACKEND-REQUEST-AS-v2.md), Chris's typed OK.
-- A&S: the Brickognize call behind a server route if A&S wants to own vendor calls (contract §2.5); today the adapter calls the free public tier, no key.
+- A&S: the Brickognize call behind a server route if A&S wants to own vendor calls (contract §2.5); today our server calls the free public API with the crop only, no key (`RECOGNIZER=brickognize`).
 - Web Boss / Parts and Orders: shared parts/colors/values/stock/Parts-We-Need APIs (we use a fake fixture via `adapters/catalog.ts`).
 - Web Boss: ETag / If-Match (base #26) is not built; the event log uses per-event idempotency + `seq` instead. Needs a decision for PATCH routes.
 - Web Boss: multipart upload conventions (the crop routes are the only non-JSON bodies); webhook signing (#24) for a future Bricqer feed; generated client (#27).
