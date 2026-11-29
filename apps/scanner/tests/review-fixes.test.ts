@@ -275,6 +275,28 @@ describe('G6 + Web Boss #2: shipped defaults are fail-closed, fakes only via tes
       expect(namer.calls).toHaveLength(4);
       const cards = (await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}/cards`)).json.data;
       expect(cards.map((c: { identify: { error_code: string } }) => c.identify.error_code).sort()).toEqual(['id_service_busy', 'id_service_error', 'id_service_timeout']);
+      const naming = h.logs.filter((l) => l.method === 'POST' && l.route === '/api/v1/scanner/batches/:batch_id/cards');
+      expect(naming.map((l) => [l.status, l.naming_error, l.upstream_status])).toEqual([[429, 'busy', 429], [502, 'upstream_status', 503], [504, 'timeout', undefined]]);
+    } finally { namer.restore(); }
+  });
+  test('LOCK brickognize-no-redirects: a redirect or a fetch the runtime refuses → 502 id_service_error at once, not retried; the log line says why, with no body or headers', async () => {
+    const answers: (() => Response)[] = [
+      () => new Response('<html>moved</html>', { status: 302, headers: { Location: 'https://elsewhere.invalid/' } }),
+      () => { throw new TypeError('Invalid redirect value, must be one of "follow" or "manual"'); },
+    ];
+    const namer = fakeNamer(() => answers.shift()!());
+    try {
+      h = await setup({ defaultRecognizer: true, env: { RECOGNIZER: 'brickognize' } });
+      const { batch } = await batchWithDrawer(h);
+      for (const _ of [1, 2]) {
+        const r = await h.call('sorterA', 'POST', `/scanner/batches/${batch.id}/cards`, { form: cardForm({}) });
+        expect(r.status).toBe(502); expect(r.json.code).toBe('id_service_error'); expect(r.json.card_id).toBeTruthy();
+      }
+      expect(namer.calls).toHaveLength(2);
+      const naming = h.logs.filter((l) => l.method === 'POST' && l.route === '/api/v1/scanner/batches/:batch_id/cards');
+      expect(naming.map((l) => [l.status, l.naming_error, l.upstream_status])).toEqual([[502, 'redirect', 302], [502, 'fetch_refused', undefined]]);
+      const all = JSON.stringify(h.logs);
+      expect(all).not.toMatch(/moved|elsewhere|Invalid redirect|Bearer|pts_test_|authorization|cookie/i);
     } finally { namer.restore(); }
   });
   test('LOCK brickognize-answer-cap: an answer over 256 KB → 502 id_service_error with the card kept, nothing parsed', async () => {

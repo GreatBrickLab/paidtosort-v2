@@ -376,6 +376,7 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
     if (cached) return JSON.parse(cached) as RecognizerResult;
     const slot = await rateCap(c, p, key, cropSha256);
     const res = await call();
+    if (res.status === 'error') c.set('naming' as never, { upstream_status: res.upstream_status, error_class: res.error_class } as never);
     await e.store.saveIdentifyResult(slot, JSON.stringify(res));
     return res;
   }
