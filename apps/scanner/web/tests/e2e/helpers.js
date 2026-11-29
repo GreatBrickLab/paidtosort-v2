@@ -1,5 +1,8 @@
 // Shared e2e helpers. Sign-in goes through the test-only local server route (tests/helpers/local-server.ts).
-export async function reset(request) { await request.post('/__test/reset'); }
+export async function reset(request) {
+  const r = await request.post('/__test/reset');
+  if (!r.ok()) throw new Error(`test reset failed: ${r.status()} ${await r.text()}`);
+}
 export async function signIn(page, who) {
   await page.goto(`/__test/sign-in?as=${who}&next=/scanner/`);
   await page.waitForSelector('body[data-ready="true"]');
