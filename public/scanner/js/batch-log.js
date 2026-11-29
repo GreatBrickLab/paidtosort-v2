@@ -101,9 +101,11 @@ export async function openBatchLog(batchId, {user, onChange = () => {}, outbox, 
     server.sort((a, b) => a.seq - b.seq);
     taken = taken.filter(e => !seqs.has(e.seq));
   }
+  let sawTimeout = false;
   function failed(r) {
     st.sending = false;
-    if (r.status === 0) { st.online = false; st.error = null; }
+    if (r.problem?.code === 'timeout') { st.error = reason(r); sawTimeout = true; }
+    else if (r.status === 0) { st.online = false; st.error = null; }
     else if (r.status === 401) st.signedOut = true;
     else if (r.status === 403 || r.status === 404) { st.gone = true; return; }
     else st.error = reason(r);
@@ -157,7 +159,8 @@ export async function openBatchLog(batchId, {user, onChange = () => {}, outbox, 
   /** Sends the outbox, then pulls anything new (this device's own events come back with their seq). */
   // A sync asked for while one runs (Finish tapped during a poll, or the device comes back online mid-send) waits for
   // that sync and for the follow-up that sends what arrived during it. Returning at once let Finish see a stale
-  // outbox and stop, so the finished panel never appeared.
+  // outbox and stop, so the finished panel never appeared. A pass that timed out does not start that follow-up:
+  // another pass would wait out the same dead server again.
   function sync() {
     if (closed) return Promise.resolve();
     again = true;
@@ -165,18 +168,22 @@ export async function openBatchLog(batchId, {user, onChange = () => {}, outbox, 
     return running;
   }
   async function drain() {
+    let skipFollowUp = false;
     try {
-      while (again && !closed) {
+      while (again && !closed && !skipFollowUp) {
         again = false;
+        sawTimeout = false;
         try {
           const sent = await send();
-          const pulled = !st.gone && !st.otherUser && await pull();
+          // A timed-out send already waited out the deadline. Pulling, or a follow-up pass, would do it again.
+          const pulled = !sawTimeout && !st.gone && !st.otherUser && await pull();
           if (sent && pulled) { attempt = 0; Object.assign(st, {error: null, online: true, signedOut: false}); if (!waiting.length) st.lastSyncAt = now().toISOString(); }
+          else if (sawTimeout) skipFollowUp = true;
         } finally { changed(); }
       }
     } finally {
       running = null;
-      if (again && !closed) return sync();
+      if (again && !closed && !skipFollowUp) return sync();
     }
   }
   function poll() {
@@ -196,8 +203,10 @@ export async function openBatchLog(batchId, {user, onChange = () => {}, outbox, 
     /** Server events after seq (cards fetched at seq don't show them yet). */
     eventsAfter: seq => known().filter(e => e.seq > seq),
     /** Records one event on this device at once (it survives a reload), then sends it. */
-    async append(type, payload) {
-      const ev = {client_event_id: `ce-${crypto.randomUUID()}`, batch_id: batchId, user_id: user.id, device_id: device, type, payload, at: now().toISOString(), n: counter++};
+    async append(type, payload, client_event_id) {
+      const have = client_event_id && waiting.find(e => e.client_event_id === client_event_id);
+      if (have) { sync(); return have; }
+      const ev = {client_event_id: client_event_id || `ce-${crypto.randomUUID()}`, batch_id: batchId, user_id: user.id, device_id: device, type, payload, at: now().toISOString(), n: counter++};
       waiting.push(ev); changed();
       try { await box.put(ev); } catch { unsaved.add(ev.client_event_id); changed(); }
       sync();
@@ -208,6 +217,14 @@ export async function openBatchLog(batchId, {user, onChange = () => {}, outbox, 
     setOnline(on) { st.online = on; changed(); return on ? log.retryNow() : undefined; },
     /** Refused changes stay on the device until the sorter has seen them and taps OK. */
     async dismissRejected() { const ids = refused.map(r => r.client_event_id); refused = []; await quietly(box.remove(ids)); changed(); },
+    /** Drops one event the server already applied, so a retry after a timeout is not shown as refused. */
+    async forget(id) {
+      waiting = waiting.filter(e => e.client_event_id !== id);
+      refused = refused.filter(e => e.client_event_id !== id);
+      unsaved.delete(id);
+      await quietly(box.remove([id]));
+      changed();
+    },
     close() { closed = true; if (retryTimer) clearTimer(retryTimer); if (pollTimer) clearTimer(pollTimer); box.close?.(); },
   };
   await sync();
