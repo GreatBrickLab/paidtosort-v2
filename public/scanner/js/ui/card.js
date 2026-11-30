@@ -137,20 +137,34 @@ function decisions(c, hasCrop, busy) {
       'data-action': 'part-page', 'aria-label': 'Open part page', title: 'Open part page'}, h('span', {'aria-hidden': 'true'}, '↗')) : null);
 }
 
-/** The catalog picture, only when the API sends a same-origin `image_url` (CSP img-src stays 'self').
- * TODO(card-data 7c, BRIEF-image-url): the API has no image_url yet, so this collapses to nothing and the row closes up. */
+/** The catalog picture (openapi image_url, API-RULES §21.1), its URL used exactly as sent. CSP img-src stays 'self' (no CSP
+ * change), so it is drawn only from this origin's /img/ path; any backslash is refused (browsers read it as a slash).
+ * Anything refused collapses the box, the same as null or a picture that fails to load (review of #50 F2, A&S L1).
+ * TODO(card-data 7c, BRIEF-image-url): the API sends no image_url yet. */
+export function pictureUrl(url, origin = location.origin) {
+  if (typeof url !== 'string' || url.includes('\\')) return null;
+  let u; try { u = new URL(url, origin); } catch { return null; }
+  return u.origin === origin && u.pathname.startsWith('/img/') ? url : null;
+}
 function catalogPic(c, cls) {
-  const url = shown(c)?.image_url;
-  if (typeof url !== 'string' || !url.startsWith('/') || url.startsWith('//')) return null;
-  return h('div', {class: `${cls} mat`}, h('img', {src: url, alt: '', width: 56, height: 56, loading: 'lazy', decoding: 'async'}));
+  const url = pictureUrl(shown(c)?.image_url);
+  if (!url) return null;
+  const img = h('img', {src: url, alt: '', width: 56, height: 56, loading: 'lazy', decoding: 'async'});
+  const box = h('div', {class: `${cls} mat`, 'data-slot': 'catalog-pic'}, img);
+  img.addEventListener('error', () => box.remove(), {once: true});
+  return box;
 }
 const media = (c, thumb, piece, cls) => h('div', {class: 'c-media'}, picture(thumb, cls, piece), catalogPic(c, cls));
 
 /** The one badge a collapsed row has room for: the one that changes what the sorter does first. */
 const FIRST = ['wanted', 'parts_we_need', 'order_needs', 'held_fig', 'check_color', 'check_mold', 'rare_20', 'rare_5', 'rare_1', 'new_lot'];
 const mainBadge = c => { const b = FIRST.find(x => c.badges?.includes(x)) ?? c.badges?.[0]; return b ? h('span', {class: `badge badge-${b}`}, BADGE[b] ?? b) : null; };
-/** A collapsed row's quick Approve: a part that can be approved as it stands (not check by hand, not a fig, not a fig match). */
-const quick = c => c.item_type === 'P' && c.chosen && !c.fig_match && c.state === 'pending' && c.allowed_decisions.includes('approved');
+/** A collapsed row's quick Approve: a sure part that can be approved as it stands (not check by hand, not a fig, not a fig
+ * match). A card with Check color or Check mold has no quick Approve: the row shows one badge, so the sorter opens it to see
+ * the check (API-RULES §8.5.5, L-59, L-62; API Manager review of #50, F1). */
+const CHECKS = ['check_color', 'check_mold'];
+const quick = c => c.item_type === 'P' && c.chosen && !c.fig_match && c.state === 'pending' && c.allowed_decisions.includes('approved')
+  && !CHECKS.some(b => c.badges?.includes(b));
 
 /** The open card ("next"): the row on top, then everything needed to decide it in place. */
 export function bigCard(c, {thumb, piece, job, ro, busy, figNote, hasCrop, piecesOpen, moreOpen, holdPicked} = {}) {

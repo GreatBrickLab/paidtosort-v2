@@ -26,7 +26,12 @@ scrolling to see one part's info.
   filled. 1280 uses the width. The read-only check card says "Only the batch owner can pick the right part." (no "below"). Sign out
   is in the top bar of every signed-in scanner screen.
 - **API-first.** Cards render only from card fields the API already sends. `image_url` is not in the API yet: the catalog thumb is a
-  marked TODO (card-data 7c) that renders only for a same-origin URL and collapses when null, so the CSP stays `img-src 'self' data:`.
+  marked TODO (card-data 7c). It draws only when `new URL(image_url, location.origin)` is this origin and its path starts with `/img/`,
+  uses the string exactly as sent, and refuses any backslash. Anything else, null, or a picture that fails to load collapses the box,
+  so the CSP stays `img-src 'self' data:` (API-RULES rev 7.4 §21.1, image-url addendum 2; API Manager review F2, A&S L1).
+- **Review fixes (API Manager FAIL at 6211c136; A&S L1, L2).** F1/L2: a closed row has no quick Approve when the card has Check color
+  or Check mold, so the sorter opens it and sees the check (API-RULES §8.5.5, L-59). F2/L1: the picture rule above. N1: the top bar's
+  name slot is `role="status"`, so "Couldn't sign out" is announced.
 
 ## Not done, and why
 
@@ -44,3 +49,7 @@ scrolling to see one part's info.
   pill sizes (28/34) with 44 px taps, axe 0, 1280 two columns, read-only copy, Sign out, Finds tabs.
 - `checks.js › cardLayout` checks the new template (no overlaps, nothing sticks out, rows at most 80 px, no gap over 14 px in the open
   card). The T16 guard is renamed for the new template; L-22's behavior is unchanged.
+- Review fixes: `card-c.spec.js` F1 (Wanted + Check color, Check color alone, Check mold, Wanted + Check mold, both checks: no quick
+  Approve, the open card shows every badge; no check or Wanted alone keeps it) and F2 (same-origin `/img/` draws as sent, absolute or
+  path; null, backslash form, `//host`, another https host and a non-`/img/` path collapse; a 404 picture collapses). New unit
+  `web/tests/unit/picture-url.test.js` is addendum 2 cases C1-C14; C15 (404 collapses) is the e2e case. The Sign out test also checks `role="status"`.

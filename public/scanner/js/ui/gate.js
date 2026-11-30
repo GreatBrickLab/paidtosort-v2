@@ -18,6 +18,8 @@ function signOutButton() {
   const bar = document.querySelector('.topbar');
   if (!bar || bar.querySelector('[data-action="sign-out"]')) return;
   const who = bar.querySelector('[data-slot="who"]');
+  // A live region before any change, so "Couldn't sign out" is announced (API Manager review of #50, N1).
+  who?.setAttribute('role', 'status');
   const b = h('button', {type: 'button', class: 'btn btn-line btn-out', 'data-action': 'sign-out'}, 'Sign out');
   b.addEventListener('click', async () => {
     b.disabled = true; b.textContent = 'Signing out…';

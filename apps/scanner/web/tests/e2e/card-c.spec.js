@@ -80,13 +80,22 @@ for (const w of [390, 1280]) {
     await expect(page.locator(`.card-next[data-card="${second}"]`)).toBeVisible();
     await expect(page.locator(`#card-h-${second}`)).toBeFocused();
 
-    const quick = page.locator(`.card-compact[data-card="${third}"] [data-action="approve"]`);
+    // These mat parts come back with an unsure color guess (Check color), so a closed row has no quick Approve (review F1, A&S L2).
+    await expect(page.locator(`.card-compact[data-card="${third}"] .badge-check_color, .card-next[data-card="${second}"] .badge-check_color`)).toHaveCount(2);
+    await expect(page.locator(`.card-compact[data-card="${third}"] [data-action="approve"]`)).toHaveCount(0);
+    // The sorter confirms the second card's color in the open card, so it is sure; opening the third closes the second to a row.
+    await page.locator(`.card-next[data-card="${second}"] [data-action="color"]`).first().click();
+    await expect(page.locator(`.card-next[data-card="${second}"] .badge-check_color`)).toHaveCount(0);
+    await page.locator(`.card-compact[data-card="${third}"] [data-action="expand"]`).click();
+    await expect(page.locator(`.card-next[data-card="${third}"]`)).toBeVisible();
+
+    const quick = page.locator(`.card-compact[data-card="${second}"] [data-action="approve"]`);
     await expect(quick).toHaveAccessibleName('Approve 3001');
     expect(await pill(quick)).toBe(34);
     await quick.click();
-    await expect(page.locator(`.card-thin[data-card="${third}"]`)).toContainText('Approved');
-    await expect(page.locator(`.card-thin[data-card="${third}"] [data-action="reopen"]`)).toBeFocused();
-    await expect(page.locator(`.card-next[data-card="${second}"]`)).toBeVisible(); // the open card stays open
+    await expect(page.locator(`.card-thin[data-card="${second}"]`)).toContainText('Approved');
+    await expect(page.locator(`.card-thin[data-card="${second}"] [data-action="reopen"]`)).toBeFocused();
+    await expect(page.locator(`.card-next[data-card="${third}"]`)).toBeVisible(); // the open card stays open
     await expect(sync(page)).toHaveText(/^All changes synced/);
     await layoutOk(page, 'quick approved');
     await axe(page, `${w} after quick approve`);
@@ -123,6 +132,93 @@ for (const w of [390, 1280]) {
   });
 }
 
+// A function, not a glob: a glob's slash-star reads as a comment opener to the LOCKED title check (locked-runs.test.ts).
+const CARDS_GET = u => u.pathname.startsWith('/api/v1/scanner/batches/') && u.pathname.endsWith('/cards');
+/** Changes every card the batch screen reads (GET .../cards), so a test can show the screen a server answer it can't make yet. */
+async function editCards(page, edit) {
+  await page.unroute(CARDS_GET);
+  await page.route(CARDS_GET, async r => {
+    if (r.request().method() !== 'GET') return r.fallback();
+    const res = await r.fetch(); const body = await res.json();
+    for (const c of body.data ?? []) edit(c);
+    await r.fulfill({response: res, json: body});
+  });
+  await page.reload(); await page.waitForSelector('body[data-ready="true"]');
+}
+async function closedRow(page) {
+  const id = await cards(page).first().getAttribute('data-card');
+  const open = page.locator(`.card-next[data-card="${id}"] [data-action="collapse"]`);
+  if (await open.count()) await open.click();
+  return page.locator(`.card-compact[data-card="${id}"]`);
+}
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+
+test('6e.1 review F1 (A&S L2): a closed row has no quick Approve when the card shows Check color or Check mold, even behind a Wanted badge', async ({page, request}) => {
+  await ready(page, 390);
+  await force(request, ['sure']);
+  await shoot(page, await photo(page, ONE));
+  await expect(cards(page)).toHaveCount(1);
+  await expect(sync(page)).toHaveText(/^All changes synced/); // the card is on the server before any reload
+  let row = await closedRow(page);
+  await expect(row.locator('[data-action="approve"]'), 'a sure part with no check keeps its quick Approve').toHaveCount(1);
+  for (const badges of [['wanted', 'check_color'], ['check_color'], ['check_mold'], ['wanted', 'check_mold'], ['new_lot', 'check_color', 'check_mold']]) {
+    await editCards(page, c => { c.badges = badges; });
+    row = await closedRow(page);
+    await expect(row.locator('.c-l2 .badge'), `${badges}`).toHaveCount(1);
+    await expect(row.locator('[data-action="approve"]'), `${badges}: open the card to see the check`).toHaveCount(0);
+    await row.locator('[data-action="expand"]').click();
+    const open = page.locator('.card-next');
+    for (const b of badges) await expect(open.locator(`.badges .badge-${b}`), `${badges}: the open card shows ${b}`).toHaveCount(1);
+    await expect(open.locator('[data-action="approve"]')).toHaveCount(1);
+  }
+  await editCards(page, c => { c.badges = ['wanted']; });
+  row = await closedRow(page);
+  await expect(row.locator('[data-action="approve"]'), 'Wanted alone keeps the quick Approve').toHaveCount(1);
+  await axe(page, '390 checks need an open card');
+});
+
+test('6e.1 review F2 (A&S L1): the catalog picture draws only a same-origin /img/ image_url, as sent, and collapses on null, anything else and load failure', async ({page, request}) => {
+  await ready(page, 390);
+  await force(request, ['sure']);
+  await shoot(page, await photo(page, ONE));
+  await expect(cards(page)).toHaveCount(1);
+  await expect(sync(page)).toHaveText(/^All changes synced/); // the card is on the server before any reload
+  const origin = new URL(page.url()).origin;
+  const asked = [];
+  await page.route(u => u.pathname.startsWith('/img/'), r => { asked.push(new URL(r.request().url()).pathname); return /missing/.test(r.request().url()) ? r.fulfill({status: 404}) : r.fulfill({status: 200, contentType: 'image/png', body: PNG}); });
+  const setUrl = async url => {
+    await editCards(page, c => { if (c.chosen) c.chosen.image_url = url; for (const x of c.identify?.candidates ?? []) x.image_url = url; });
+    await (await closedRow(page)).locator('[data-action="expand"]').click(); // after a reload no card is open
+    await expect(page.locator('.card-next')).toHaveCount(1);
+  };
+  const pic = page.locator('.card-next [data-slot="catalog-pic"]');
+
+  const good = `${origin}/img/3001_5.webp?v=1`;
+  await setUrl(good);
+  await expect(pic.locator('img')).toHaveAttribute('src', good);
+  await expect.poll(() => pic.locator('img').evaluate(i => i.complete && i.naturalWidth)).toBe(1);
+  expect(asked).toContain('/img/3001_5.webp');
+  await layoutOk(page, 'with picture');
+
+  for (const ok of ['/img/3001_5.webp', '/img/fig/cty0001.webp', `${origin}/img/3001_5.webp?v=0a1b2c3d`]) {
+    await setUrl(ok);
+    await expect(pic.locator('img'), `${ok} is used exactly as sent`).toHaveAttribute('src', ok);
+  }
+  for (const bad of [null, '/\\evil.example/x.png', '//evil.example/img/3001_5.webp', 'https://evil.example/img/3001_5.webp', '/api/v1/me', '/img/../photo/x.webp']) {
+    await setUrl(bad);
+    await expect(page.locator('.card-next')).toHaveCount(1);
+    await expect(page.locator('[data-slot="catalog-pic"]'), String(bad)).toHaveCount(0);
+  }
+  await setUrl(`${origin}/img/missing_5.webp`); // C15 (addendum 2): a valid value whose fetch is a 404
+  await expect(page.locator('.card-next')).toHaveCount(1);
+  await expect(page.locator('[data-slot="catalog-pic"]'), 'a picture that fails to load collapses').toHaveCount(0);
+  expect(asked).toContain('/img/missing_5.webp');
+  await page.locator('.card-next [data-action="collapse"]').click();
+  await expect(page.locator('.card-compact [data-slot="catalog-pic"], .card-compact img[src*="/img/"]')).toHaveCount(0); // C15: no box, no broken-image icon, and the row stays slim (L-62)
+  for (const h of await heights(page)) expect(h).toBeLessThanOrEqual(80);
+  await layoutOk(page, 'picture failed');
+});
+
 test('6e.1 QA baseline: a read-only check card never says "below"; sign out is in the top bar; Finds tabs fit one line at 390 and show the chosen one', async ({page, request, browser}) => {
   const id = await ready(page, 390);
   await force(request, ['unsure']);
@@ -135,6 +231,7 @@ test('6e.1 QA baseline: a read-only check card never says "below"; sign out is i
   await page.route('**/api/v1/auth/sign-out', r => r.fulfill({status: 404, contentType: 'application/problem+json', body: JSON.stringify({code: 'not_found', title: 'Not found'})}));
   await out.click();
   await expect(page.locator('[data-slot="who"]')).toContainText("Couldn't sign out");
+  await expect(page.locator('[data-slot="who"]'), 'announced to screen readers (review N1)').toHaveAttribute('role', 'status');
   await page.unroute('**/api/v1/auth/sign-out');
   await page.route('**/api/v1/auth/sign-out', r => r.fulfill({status: 204}));
   await Promise.all([page.waitForURL(u => u.pathname === '/'), out.click()]);
