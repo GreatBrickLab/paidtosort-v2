@@ -3,7 +3,7 @@ import type { Catalog } from './adapters/catalog';
 import { CURRENCY, toCents } from '../platform/conventions';
 import { figSuggestion } from './fig-value';
 import {
-  type BatchState, type Card, allowedDecisions, batchValue, cardColorId, cardState, chosen, counts, finds, isWantedFind, itemType,
+  type BatchState, type Card, allowedDecisions, batchValue, cardColorId, cardState, chosen, counts, finds, itemType, wantedKind,
   lots, mergesInto,
 } from './reducer';
 
@@ -55,8 +55,10 @@ function minifigValues(s: BatchState, c: Card, figNo: string, pieces: { part_no:
 export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: boolean; seesValue?: boolean; seesFigValue?: boolean } = {}) {
   const p = chosen(c); const t = itemType(c); const color = cardColorId(c, cat);
   const badges: string[] = [];
+  const kind = p && t === 'P' ? wantedKind(c, cat) : null;
   if (p && t === 'P') {
-    if (isWantedFind(c, cat)) badges.push('parts_we_need');
+    if (kind === 'order') badges.push('order_needs');
+    else if (kind === 'parts_we_need') badges.push('parts_we_need');
     else {
       if (!cat.inStock(p.part_no, color) && !mergesInto(s, c, cat)) badges.push('new_lot');
       if (!c.color_edited) badges.push('check_color');
@@ -86,6 +88,11 @@ export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: 
     minifig, created_at: c.created_at, updated_at: c.updated_at,
   };
   if (opts.values && opts.seesValue) { out.value_cents = p ? toCents(cat.value(p.part_no, color)) : null; out.currency = CURRENCY; }
+  // Order refs are team and admin only (the same fail-closed gate as batch money). A sorter never gets the key.
+  if (kind === 'order' && opts.seesValue && p) {
+    const refs = cat.openOrdersNeeding(p.part_no, color).map((o) => o.order_ref);
+    if (refs.length) out.order_refs = refs;
+  }
   return out;
 }
 

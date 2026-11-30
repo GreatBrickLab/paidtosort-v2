@@ -13,6 +13,12 @@ const sync = page => page.locator('.live-edge [data-slot="sync"]');
 const cards = page => page.locator('.photo-row .card[data-card]');
 const force = (request, next) => request.post('/__test/recognizer', {data: {next}});
 const FIG_VALUES = 'As a fig: $4.50 · Parted out: $8.30 · Suggested: part out';
+// Page text once the fig card's own value slots are removed. '' means no '$' is left anywhere else (L-40).
+const moneyOutsideFigs = page => page.evaluate(() => {
+  const b = document.body.cloneNode(true);
+  for (const e of b.querySelectorAll('[data-slot="fig-values"], [data-slot="piece-value"]')) e.remove();
+  return b.textContent.includes('$') ? b.textContent.replace(/\s+/g, ' ').trim() : '';
+});
 const FOUR = {parts: [{x: 40, y: 220, w: 130, h: 140}, {x: 230, y: 220, w: 130, h: 140, color: '#2050b0'}, {x: 420, y: 220, w: 130, h: 140, color: '#208040'}, {x: 610, y: 220, w: 130, h: 140, color: '#806020'}]};
 
 async function ready(page) {
@@ -48,6 +54,7 @@ test('a minifig card: Keep as fig, Part out (its pieces appear under it) or Hold
   await expect(fig.locator('[data-action="approve"], [data-action="set-aside"]')).toHaveCount(0);
   await expect(fig.locator('[data-slot="fig-values"]')).toHaveText(FIG_VALUES);
   await expect(page.locator('[data-slot="team-value"]')).toHaveCount(0);
+  expect(await moneyOutsideFigs(page)).toEqual('');
 
   await page.context().setOffline(true);
   await fig.locator('[data-action="part-out"]').click();
@@ -65,6 +72,7 @@ test('a minifig card: Keep as fig, Part out (its pieces appear under it) or Hold
   await expect(pieces.nth(1)).toContainText('970c00');
   await expect(pieces.nth(2)).toContainText('3626');
   await expect(pieces.locator('.mat-label')).toHaveText(['Fig piece', 'Fig piece', 'Fig piece']);
+  expect(await moneyOutsideFigs(page)).toEqual('');
 
   const held = await open(page, ids[1]);
   await held.locator('[data-action="hold-fig"]').click();
@@ -193,9 +201,24 @@ test('the piece list opens inline on a minifig card for a sorter with names, col
   await expect(toggle).toHaveAttribute('aria-expanded', 'true'); await expect(toggle).toBeFocused();
   const rows = fig.locator('.piece-row');
   await expect(rows).toHaveCount(3);
-  await expect(rows.nth(0)).toContainText('973 Torso · White · × 1'); await expect(rows.nth(1)).toContainText('970c00 Hips and Legs · Black · × 1');
-  await expect(rows.nth(2)).toContainText('3626 Minifigure, Head · Yellow · × 1');
+  await expect(rows.nth(0).locator('.piece-name')).toHaveText('973 Torso'); await expect(rows.nth(0).locator('.piece-meta')).toContainText('White · × 1');
+  await expect(rows.nth(1).locator('.piece-name')).toHaveText('970c00 Hips and Legs'); await expect(rows.nth(1).locator('.piece-meta')).toContainText('Black · × 1');
+  await expect(rows.nth(2).locator('.piece-name')).toHaveText('3626 Minifigure, Head'); await expect(rows.nth(2).locator('.piece-meta')).toContainText('Yellow · × 1');
   await expect(fig.locator('[data-slot="piece-value"]')).toHaveText(['$1.50', '$0.80', '$6.00']);
+  expect(await moneyOutsideFigs(page)).toEqual('');
+  await page.setViewportSize({width: 390, height: 844});
+  const layout = await rows.nth(0).evaluate(el => {
+    const sw = el.querySelector('.swatch').getBoundingClientRect();
+    const name = el.querySelector('.piece-name').getBoundingClientRect();
+    const meta = el.querySelector('.piece-meta').getBoundingClientRect();
+    const cs = getComputedStyle(el.querySelector('.swatch'));
+    return {nameLeft: name.left, swatchRight: sw.right, metaTop: meta.top, nameBottom: name.bottom, w: sw.width, h: sw.height, radius: parseFloat(cs.borderTopLeftRadius), border: parseFloat(cs.borderTopWidth)};
+  });
+  expect(layout.nameLeft).toBeGreaterThanOrEqual(layout.swatchRight - 1);
+  expect(layout.metaTop).toBeGreaterThanOrEqual(layout.nameBottom - 1);
+  expect(Math.abs(layout.w - layout.h)).toBeLessThan(1);
+  expect(layout.radius).toBeLessThan(8);
+  expect(layout.border).toBeGreaterThan(0);
   await expect(fig.locator('[data-action="fig-piece-page"]')).toHaveCount(3);
   await expect(fig.locator('[data-action="fig-piece-page"]').nth(2)).toHaveAttribute('href', /[?&]P=3626$/);
   await expect(fig.locator('[data-slot="fig-values"]')).toHaveText(FIG_VALUES);

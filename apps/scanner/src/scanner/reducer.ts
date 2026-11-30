@@ -27,7 +27,7 @@ export interface StoredEvent { seq: number; type: string; payload: Record<string
 export interface Card {
   id: string; photo_id: string | null; box: number | null; drawer: string; parent_card_id: string | null; kind: 'part' | 'fig';
   identify: Identify; pick: number | null; override: Candidate | null; qty: number; color_id: number | null; color_edited: boolean;
-  note: string; decision: Decision | null; held: boolean; hold_reason: string | null; help_text: string | null; fig_tried: boolean;
+  note: string; decision: Decision | null; held: boolean; hold_reason: string | null; help_text: string | null; wanted: 'parts_we_need' | 'order' | null; fig_tried: boolean;
   order: number; created_at: string; updated_at: string;
 }
 export interface Photo { id: string; number: number; drawer: string; boxes: number }
@@ -71,7 +71,7 @@ export function reduce(batchId: string, events: StoredEvent[]): BatchState {
         const c: Card = { id: String(p.card_id), photo_id: p.photo_id ?? null, box: Number.isInteger(p.box) ? p.box : null, drawer,
           parent_card_id: p.parent_card_id ?? null, kind: p.kind === 'fig' ? 'fig' : 'part', identify: p.identify ?? { status: 'error', error_code: 'id_service_error' },
           pick: null, override: null, qty: Number.isInteger(p.qty) ? p.qty : 1, color_id: Number.isInteger(p.color_id) ? p.color_id : null,
-          color_edited: Number.isInteger(p.color_id), note: '', decision: null, held: false, hold_reason: null, help_text: null, fig_tried: false,
+          color_edited: Number.isInteger(p.color_id), note: '', decision: null, held: false, hold_reason: null, help_text: null, wanted: null, fig_tried: false,
           order: added++, created_at: e.at, updated_at: e.at };
         byId.set(c.id, c); s.cards.push(c); break;
       }
@@ -96,9 +96,10 @@ export function reduce(batchId: string, events: StoredEvent[]): BatchState {
         if (card && ([...DECISIONS, 'parted_out'] as string[]).includes(p.state)) {
           card.decision = p.state; card.held = p.held === true; card.hold_reason = card.held ? String(p.hold_reason ?? 'other') : null;
           card.help_text = p.help_text ? String(p.help_text).slice(0, 500) : null;
+          card.wanted = p.state === 'set_aside' && (p.wanted === 'order' || p.wanted === 'parts_we_need') ? p.wanted : null;
         }
         break;
-      case 'card.reopened': if (card) { card.decision = null; card.held = false; card.hold_reason = null; card.help_text = null; } break;
+      case 'card.reopened': if (card) { card.decision = null; card.held = false; card.hold_reason = null; card.help_text = null; card.wanted = null; } break;
       case 'batch.finished': s.batch.status = 'finished'; s.batch.finished_at = e.at; break;
       case 'batch.reopened': if (s.batch.status === 'finished') { s.batch.status = 'open'; s.batch.finished_at = null; } break;
       case 'batch.exported': s.exports.push({ ...p, created_at: e.at }); break;
@@ -142,14 +143,23 @@ export function cardState(c: Card): CardState {
 }
 
 export const isUndecided = (c: Card) => (UNDECIDED_STATES as readonly string[]).includes(cardState(c));
-export const isWantedFind = (c: Card, cat: Catalog) => { const p = chosen(c); return !!p && itemType(c) === 'P' && cat.isWanted(p.part_no, cardColorId(c, cat)); };
+
+/** A loose part or a part-out piece that Parts We Need or an open order is waiting for. Never a whole fig. An open order wins when both match. */
+export function wantedKind(c: Card, cat: Catalog): 'order' | 'parts_we_need' | null {
+  const p = chosen(c);
+  if (!p || itemType(c) !== 'P') return null;
+  const color = cardColorId(c, cat);
+  if (cat.openOrdersNeeding(p.part_no, color).length) return 'order';
+  if (cat.wantedFor(p.part_no, color)) return 'parts_we_need';
+  return null;
+}
 
 /** Which decisions a card may take right now. The server checks every write against this. */
 export function allowedDecisions(c: Card, cat: Catalog): (typeof DECISIONS)[number][] {
   const st = cardState(c);
   if (!isUndecided(c)) return [];
   if (st !== 'pending') return ['dropped', 'unknown']; // check_by_hand needs a pick; no_match/error/identifying can't be approved
-  if (isWantedFind(c, cat)) return ['set_aside'];      // Parts We Need: celebrate, set aside, no Approve (Chris 3:27 PM)
+  if (wantedKind(c, cat)) return ['set_aside'];        // Wanted (Parts We Need or an open order): set aside only, never approved (L-37, L-55)
   if (itemType(c) === 'P' && cardColorId(c, cat) === null) return ['dropped', 'set_aside', 'unknown'];
   return ['approved', 'dropped', 'set_aside', 'unknown'];
 }
@@ -227,8 +237,11 @@ export function finds(s: BatchState, cat: Catalog) {
   for (const c of s.cards) {
     const p = chosen(c);
     const base = { card_id: c.id, part_no: p?.part_no ?? null, name: p?.name || (p ? cat.part(p.part_no)?.name ?? '' : ''), color_id: cardColorId(c, cat), drawer_code: c.drawer, at: c.updated_at };
-    if (c.held) out.push({ type: 'held', ...base, reason: c.hold_reason });
-    else if (c.decision === 'set_aside' && isWantedFind(c, cat)) out.push({ type: 'parts_we_need', ...base, reason: null });
+    if (c.held) out.push({ type: 'held', ...base, reason: c.hold_reason, order_ref: null });
+    else if (c.decision === 'set_aside' && (c.wanted === 'parts_we_need' || c.wanted === 'order')) {
+      const orders = c.wanted === 'order' && p ? cat.openOrdersNeeding(p.part_no, cardColorId(c, cat)) : [];
+      out.push({ type: 'parts_we_need', ...base, reason: c.wanted, order_ref: orders[0]?.order_ref ?? null });
+    }
   }
   return out;
 }
@@ -238,6 +251,8 @@ export function rejectReason(s: BatchState, e: { type: string; payload: Record<s
   if (!(EVENT_TYPES as readonly string[]).includes(e.type)) return 'unknown_event_type';
   if (!CLIENT_EVENT_TYPES.has(e.type)) return 'route_only';
   const st = s.batch.status; const p = e.payload || {};
+  // The server stamps `wanted` from the catalog when it accepts Set aside. A device that sends it is refused (L-55).
+  if (e.type === 'card.decided' && 'wanted' in p) return 'route_only';
   const keys = PAYLOAD_KEYS[e.type];
   if (keys && Object.keys(p).some((k) => !keys.includes(k))) return 'unknown_payload_key';
   if (e.type === 'batch.noted' && !(typeof p.note === 'string' && p.note.length <= TEXT_LIMITS.batchNote)) return 'bad_note';

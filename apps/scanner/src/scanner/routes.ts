@@ -148,7 +148,7 @@ export const R = {
     responses: { 200: { description: 'The file', headers: { 'Content-Disposition': { schema: { type: 'string' }, description: 'attachment; filename="scan-<batch>-YYYYMMDD-HHMM.<ext>" (Chicago time)' } },
       content: { 'application/xml': { schema: z.string() }, 'text/csv': { schema: z.string() }, 'application/json': { schema: S.ExportJson } } }, ...problems(400, 401, 403, 404) } }),
 
-  listFinds: createRoute({ method: 'get', path: '/scanner/finds', operationId: 'scannerListFinds', tags: ['scanner-finds'], summary: 'Admin lists: held figs, Parts We Need found', description: 'Scope `batches:read_all`. Newest first.',
+  listFinds: createRoute({ method: 'get', path: '/scanner/finds', operationId: 'scannerListFinds', tags: ['scanner-finds'], summary: 'Admin lists: held figs, wanted parts found', description: 'Scope `batches:read_all`. `type=parts_we_need` is Wanted found: a set-aside part on Parts We Need (`reason` `parts_we_need`) or an open order (`reason` `order`, with `order_ref`). Newest first. No amounts.',
     request: { query: z.object({ type: z.enum(['held', 'parts_we_need']).openapi({ param: { name: 'type', in: 'query' } }), limit: LimitParam, cursor: CursorParam }) },
     responses: { 200: ok(FindList, 'Finds'), ...problems(400, 401, 403) } }),
 

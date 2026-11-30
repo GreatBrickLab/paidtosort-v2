@@ -106,3 +106,87 @@ test('axe: Held figs at 390 and 1280', async ({page, request, browser}) => {
   expect(team.errs).toEqual([]);
   await team.ctx.close();
 });
+
+const TWO = {parts: [{x: 120, y: 220, w: 150, h: 150}, {x: 480, y: 220, w: 150, h: 150, color: '#2050b0'}]};
+
+test('Wanted found: team and admin see the set-aside part with its reason; a sorter sees the closed panel', async ({page, request, browser}) => {
+  await signIn(page, 'sorterA');
+  const id = await startBatch(page, 'U', {stay: true});
+  await scanLabel(page, 'a1');
+  await expect(sync(page)).toHaveText(/^All changes synced/);
+  await force(request, ['fighead', 'none', 'orderpiece']);
+  const chooser = page.waitForEvent('filechooser');
+  await page.click('[data-action="upload"]');
+  await (await chooser).setFiles(await photo(page, TWO));
+  await expect(page.locator('[data-action="looks-good"]')).toBeEnabled();
+  await page.click('[data-action="looks-good"]');
+  await expect(page.locator('.photo-row .card[data-card]')).toHaveCount(2);
+  const head = page.locator('.card-next', {hasText: '3626'});
+  await expect(head.locator('[data-slot="wanted-flag"]')).toContainText("don't put this in the drawer");
+  await expect(head.locator('[data-slot="wanted-flag"]')).not.toContainText('An open order needs this part.');
+  await head.locator('[data-action="set-aside"]').click();
+  const order = page.locator('.card-next', {hasText: '3624'});
+  await expect(order.locator('.badge')).toHaveText(['Open order']);
+  await expect(order.locator('[data-slot="wanted-flag"]')).toContainText('An open order needs this part.');
+  await expect(page.locator('body')).not.toContainText('ORD-TEST-1');
+  await order.locator('[data-action="set-aside"]').click();
+  await expect(sync(page)).toHaveText(/^All changes synced/);
+
+  const asked = [];
+  page.on('request', r => { if (r.url().includes('/api/v1/scanner/finds')) asked.push(r.url()); });
+  await page.goto('/scanner/finds'); await page.waitForSelector('body[data-ready="true"]');
+  await expect(page.getByRole('heading', {name: 'Held figs is for the team'})).toBeVisible();
+  await expect(page.locator('[data-action="finds-tab"]')).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText('ORD-TEST-1');
+  expect(asked).toEqual([]);
+
+  for (const who of ['team', 'admin']) {
+    const seen = await as(browser, who);
+    await seen.page.goto('/scanner/finds'); await seen.page.waitForSelector('body[data-ready="true"]');
+    await seen.page.locator('[data-action="finds-tab"][data-index="wanted"]').click();
+    await expect(seen.page.locator('.batch-row')).toHaveCount(2);
+    const headRow = seen.page.locator('.batch-row', {hasText: '3626'});
+    await expect(headRow).toContainText('Parts We Need');
+    await expect(headRow).toContainText('Drawer A1');
+    await expect(headRow).not.toContainText('ORD-TEST-1');
+    await expect(headRow.locator('[data-action="open-find"]')).toHaveAttribute('href', `/scanner/batch?id=${id}`);
+    const orderRow = seen.page.locator('.batch-row', {hasText: '3624'});
+    await expect(orderRow).toContainText('An open order needs this part.');
+    await expect(orderRow).toContainText('ORD-TEST-1');
+    await expect(orderRow).toContainText('Drawer A1');
+    await expect(seen.page.locator('body')).not.toContainText('$');
+    await expect(seen.page.locator('body')).not.toContainText('× 1');
+    expect(await duplicateActions(seen.page)).toEqual([]);
+    expect(seen.errs).toEqual([]);
+    await seen.ctx.close();
+  }
+});
+
+test('axe: both finds tabs at 390 and 1280', async ({page, request, browser}) => {
+  await holdOne(page, request);
+  await force(request, ['fighead', 'none']);
+  const chooser = page.waitForEvent('filechooser');
+  await page.click('[data-action="upload"]');
+  await (await chooser).setFiles(await photo(page, ONE));
+  await expect(page.locator('[data-action="looks-good"]')).toBeEnabled();
+  await page.click('[data-action="looks-good"]');
+  const head = page.locator('.card-next', {hasText: '3626'});
+  await expect(head.locator('[data-action="set-aside"]')).toBeVisible();
+  await head.locator('[data-action="set-aside"]').click();
+  await expect(sync(page)).toHaveText(/^All changes synced/);
+  const team = await as(browser, 'team');
+  await team.page.goto('/scanner/finds'); await team.page.waitForSelector('body[data-ready="true"]');
+  for (const tab of ['held', 'wanted']) {
+    await team.page.locator(`[data-action="finds-tab"][data-index="${tab}"]`).click();
+    await expect(team.page.locator('.batch-row')).toHaveCount(1);
+    for (const [w, h] of [[1280, 800], [390, 844]]) {
+      await team.page.setViewportSize({width: w, height: h});
+      const {violations} = await new AxeBuilder({page: team.page}).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+      expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`), `${tab} ${w}`).toEqual([]);
+      expect(await tapSizes(team.page), `${tab} ${w}`).toEqual([]);
+    }
+  }
+  expect(await duplicateActions(team.page)).toEqual([]);
+  expect(team.errs).toEqual([]);
+  await team.ctx.close();
+});

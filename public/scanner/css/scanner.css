@@ -128,7 +128,7 @@ a{color:var(--teal-ink);font-weight:700}
 .badge-new_lot{background:var(--teal-50);color:var(--teal-ink)}
 .tag-check{display:inline-flex;align-items:center;min-height:24px;padding:0 var(--sp2);border-radius:var(--r-pill);font-size:var(--fs-sm);font-weight:800;vertical-align:middle;background:var(--warn-bg);color:var(--warn)}
 .badge-check_color,.badge-check_mold{background:var(--warn-bg);color:var(--warn)}
-.badge-parts_we_need{background:var(--gold-50);color:var(--ink)}
+.badge-parts_we_need,.badge-order_needs{background:var(--gold-50);color:var(--ink)}
 .chips{display:flex;flex-wrap:wrap;gap:var(--sp2)}
 .chip{display:inline-flex;align-items:center;gap:var(--sp2);min-height:var(--tap);padding:0 var(--sp3);border:2px solid var(--line);border-radius:var(--r-pill);background:var(--white);color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
 .chip[aria-pressed="true"]{border-color:var(--navy);background:var(--navy-50)}
@@ -163,5 +163,9 @@ a{color:var(--teal-ink);font-weight:700}
 .card-title-sm .swatch{margin-right:var(--sp1)}
 [hidden]{display:none !important}
 .fig-pieces,.piece-list{display:grid;gap:var(--sp2)}
-.piece-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:var(--sp2)}
+.piece-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:var(--sp2);row-gap:2px;align-items:center}
+.piece-row>.swatch{grid-column:1;grid-row:1 / span 2;width:28px;height:28px;border-radius:2px;border:1px solid var(--ink);box-shadow:none}
+.piece-name{grid-column:2;grid-row:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.piece-meta{grid-column:2;grid-row:2;display:flex;flex-wrap:wrap;gap:var(--sp2);align-items:baseline;min-width:0}
+.piece-row>.icon-link{grid-column:3;grid-row:1 / span 2}
 .piece-value{font-variant-numeric:tabular-nums}

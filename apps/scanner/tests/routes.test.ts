@@ -107,7 +107,11 @@ describe('sorter flow', () => {
     expect((await h.call('admin', 'GET', `/scanner/cards/${fig.json.id}`)).json.minifig).toMatchObject({ fig_value_cents: 450, part_out_value_cents: 830, currency: 'USD', suggestion: 'part_out', suggestion_reason: 'higher' });
     const r = conforms(await h.call('sorterA', 'POST', `/scanner/cards/${fig.json.id}/part-out`, { body: {} }), 'POST', '/scanner/cards/{card_id}/part-out');
     expect(r.status).toBe(201); expect(r.json.fig.state).toBe('parted_out'); expect(r.json.pieces).toHaveLength(3);
-    for (const p of r.json.pieces) { expect(p.parent_card_id).toBe(fig.json.id); await h.call('sorterA', 'POST', `/scanner/cards/${p.id}/decision`, { body: { state: 'approved' } }); }
+    for (const p of r.json.pieces) {
+      expect(p.parent_card_id).toBe(fig.json.id);
+      const state = (p.allowed_decisions as string[]).includes('approved') ? 'approved' : 'set_aside';
+      expect((await h.call('sorterA', 'POST', `/scanner/cards/${p.id}/decision`, { body: { state } })).status).toBe(200);
+    }
     const list = await h.call('sorterA', 'GET', `/scanner/batches/${ids.batch}/cards`);
     const order = list.json.data.map((c: any) => c.id);
     expect(order.indexOf(r.json.pieces[0].id)).toBe(order.indexOf(fig.json.id) + 1);
@@ -188,7 +192,7 @@ describe('admin flow', () => {
     const held = conforms(await h.call('admin', 'GET', '/scanner/finds?type=held'), 'GET', '/scanner/finds');
     expect(held.json.data).toHaveLength(1);
     const pwn = conforms(await h.call('admin', 'GET', '/scanner/finds?type=parts_we_need'), 'GET', '/scanner/finds');
-    expect(pwn.json.data[0]).toMatchObject({ part_no: '3005', color_id: 3, drawer_code: 'TEST-A1' });
+    expect(pwn.json.data).toEqual(expect.arrayContaining([expect.objectContaining({ part_no: '3005', color_id: 3, drawer_code: 'TEST-A1', reason: 'parts_we_need', order_ref: null })]));
   });
   test('export → get → download (bsx, csv, json)', async () => {
     for (const format of ['bsx', 'csv', 'json'] as const) {

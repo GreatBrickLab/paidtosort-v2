@@ -8,7 +8,7 @@ import {figPieces, PART_PAGE} from './fig-pieces.js';
 
 const STATE = {identifying: 'Naming…', error: 'Not named yet', no_match: 'No match', check_by_hand: 'Check by hand', pending: 'Ready to check',
   approved: 'Approved', dropped: 'Dropped', set_aside: 'Set aside', unknown: 'Unknown', parted_out: 'Parted out'};
-const BADGE = {parts_we_need: 'Parts We Need', new_lot: 'New lot', check_color: 'Check color', check_mold: 'Check mold', rare_1: 'Rare', rare_5: 'Very rare', rare_20: 'Rarest'};
+const BADGE = {parts_we_need: 'Parts We Need', order_needs: 'Open order', new_lot: 'New lot', check_color: 'Check color', check_mold: 'Check mold', rare_1: 'Rare', rare_5: 'Very rare', rare_20: 'Rarest'};
 const ID_ERROR = {id_service_busy: 'Naming was busy.', id_service_error: 'Naming failed.', id_service_timeout: 'Naming took too long.'};
 const pct = s => (typeof s === 'number' ? `${Math.round(s * 100)}% sure` : null);
 
@@ -87,9 +87,19 @@ function figDecisions(c, busy) {
     can('unknown') ? h('button', {type: 'button', class: 'btn btn-quiet', 'data-action': 'unknown', 'data-card': c.id, disabled: off}, 'Unknown') : null);
 }
 
-/** A part or a no-match box, while its crop is still on this device: the sorter can send that same crop to the minifig search. A Parts We Need card can only be set aside. */
+/** Quiet, in the card: a wanted part is set aside and stays out of the drawer. No order ref here (team and admin see that on Wanted found). */
+function wantedNote(c) {
+  const order = c.badges?.includes('order_needs');
+  if (!order && !c.badges?.includes('parts_we_need')) return null;
+  const text = order
+    ? "Wanted part found. Set it aside: don't put this in the drawer. An open order needs this part."
+    : "Wanted part found. Set it aside: don't put this in the drawer.";
+  return h('p', {class: 'muted', 'data-slot': 'wanted-flag'}, text);
+}
+
+/** A part or a no-match box, while its crop is still on this device: the sorter can send that same crop to the minifig search. A wanted card can only be set aside. */
 function nameAsFig(c, hasCrop, busy) {
-  if (!hasCrop || c.item_type === 'M' || c.parent_card_id || c.badges?.includes('parts_we_need')) return null;
+  if (!hasCrop || c.item_type === 'M' || c.parent_card_id || c.badges?.includes('parts_we_need') || c.badges?.includes('order_needs')) return null;
   if (!['no_match', 'pending', 'check_by_hand'].includes(c.state)) return null;
   return h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'name-as-fig', 'data-card': c.id, disabled: Boolean(busy)}, 'This is a minifig');
 }
@@ -116,6 +126,7 @@ export function bigCard(c, {thumb, piece, job, ro, busy, figNote, hasCrop, piece
       h('p', {class: 'muted card-where'}, [where(c), sure].filter(Boolean).join(' · ')),
       stateRow(c, job),
       c.badges.length ? h('ul', {class: 'plain badges', 'aria-label': 'Notes'}, c.badges.map(b => h('li', {class: `badge badge-${b}`}, BADGE[b] ?? b))) : null,
+      wantedNote(c),
       c.merges_into ? h('p', {class: 'muted'}, 'Same part and color as an earlier card in this drawer: they count as one lot.') : null,
       c.item_type === 'M' ? figValues(c) : null,
       figPieces(c, piecesOpen),

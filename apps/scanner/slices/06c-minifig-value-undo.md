@@ -298,3 +298,28 @@ Tests (L-56)
 - Test titles from the brief were reworded for the 9:16 decision (the gate test now names sorter, team and admin; the e2e tests say
   "team and a sorter").
 - A&S PR #41 L1: `tests/owner-write-matrix.test.ts` committed as A&S wrote it; its titles are on L-57 (new) and L-53.
+
+## Results: 6c.3
+
+- `isWanted` is gone. `wantedFor` and `openOrdersNeeding` replace it; NotConfiguredCatalog throws for both. A part is wanted
+  when either answers. An open order wins when both match, so the card shows one badge (`order_needs`, else `parts_we_need`)
+  and the recorded `wanted` reason matches. A whole fig is never wanted.
+- The Set aside button writes `card.decided` through the event log, so the server stamps `wanted` (`parts_we_need` or
+  `order`) onto an accepted set-aside, on that path and on the decide route. A device that sends `wanted` is `route_only`
+  (checked before the unknown-key check, since `wanted` is not a client payload key). The word is stored, never the ref.
+  `order_ref` is read from the catalog when the finds list is built. `order_refs` is omitted unless the reader is team or
+  admin (`seesValue`) and the card is an order. Reopening clears `wanted`.
+- Copy, on the card only (`data-slot="wanted-flag"`): "Wanted part found. Set it aside: don't put this in the drawer."
+  and, for an order, "An open order needs this part." No order ref and no amount on the card. The finds page (`finds-tab`,
+  `data-index` held / wanted) has Held figs and Wanted found. Wanted found lists those set-asides with the reason, the
+  drawer, the batch and Open, and for team and admin the order ref. No amount. The type name stays `parts_we_need`. The
+  closed-panel heading stays "Held figs is for the team". Both reasons still count as `finds_count.parts_we_need`.
+- Stand-in catalog only: Parts We Need `3005|3` (unchanged) and `3626|3` (a minifig piece), plus one fake open order
+  `ORD-TEST-1` for `3624|1` (not in any test fig's piece list). Because the parted-out head is now Parts We Need, the
+  undo-refused test decides the torso and the hips instead of dropping the head.
+- Piece rows: picture is the color swatch, name on one line, color + qty + value on the next. The swatch is square with an
+  ink border, and only inside `.piece-row` (card color chips stay round). `ui/team-value.js` is still the only money
+  formatter; the structure allowlist is unchanged.
+- A&S PR #42 L1: `sorter-money-only-in-fig-slots.spec.js` committed as A&S wrote it, its title on L-40, and the page-wide
+  `$` check (outside the fig slots) is back in `minifigs.spec.js`.
+- No D1 schema, no new event type, no new route, no wrangler, workflow, dependency, header or auth change. 6c.4 is not started.

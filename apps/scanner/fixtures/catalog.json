@@ -1,5 +1,5 @@
 {
-  "_note": "Stand-in test data for local, CI and preview only. Not Parts and Orders data. Part, color and name ids are public catalog ids; values are fake and the mat parts (3022, 3003, 3063b, 85080, 32566, 60581) have none. The test minifig cty0001 lists color 0, the color its fig value is stored under, plus known pieces so a part-out value can be checked on preview. Slice 6c.2 adds four more made-up test figs with fake values: cty0002 (keep: the fig is worth clearly more than its pieces), cty0003 (a close call with a piece not in stock: part out), cty0004 (one piece has no value: no suggestion) and cty0005 (no known pieces: no Part out).",
+  "_note": "Stand-in test data for local, CI and preview only. Not Parts and Orders data. Part, color and name ids are public catalog ids; values are fake and the mat parts (3022, 3003, 3063b, 85080, 32566, 60581) have none. The test minifig cty0001 lists color 0, the color its fig value is stored under, plus known pieces so a part-out value can be checked on preview. Slice 6c.2 adds four more made-up test figs with fake values: cty0002 (keep: the fig is worth clearly more than its pieces), cty0003 (a close call with a piece not in stock: part out), cty0004 (one piece has no value: no suggestion) and cty0005 (no known pieces: no Part out). Slice 6c.3 adds a fake Parts We Need entry for a minifig piece (3626|3) and one fake open order ORD-TEST-1 needing the stand-in headgear 3624 in white. Neither is real Parts and Orders data.",
   "colors": { "0": "(Not Applicable)", "1": "White", "2": "Tan", "3": "Yellow", "5": "Red", "6": "Green", "7": "Blue", "9": "Light Gray", "11": "Black", "12": "Trans-Clear", "15": "Trans-Light Blue", "85": "Dark Bluish Gray", "86": "Light Bluish Gray", "153": "Dark Azure", "156": "Medium Azure" },
   "parts": {
     "3001": { "name": "Brick 2 x 4", "colors": [5, 11, 1, 7] },
@@ -10,6 +10,7 @@
     "973": { "name": "Torso", "colors": [1, 7] },
     "970c00": { "name": "Hips and Legs", "colors": [11, 7] },
     "3626": { "name": "Minifigure, Head", "colors": [3] },
+    "3624": { "name": "Minifigure, Headgear Cap", "colors": [1] },
     "3022": { "name": "Plate 2 x 2", "colors": [11, 1, 86, 85, 5, 2] },
     "3003": { "name": "Brick 2 x 2", "colors": [5, 1, 11, 3, 7, 86] },
     "3063b": { "name": "Brick, Round Corner 2 x 2 Macaroni with Stud Notch", "colors": [156, 153, 1, 86, 11] },
@@ -25,5 +26,6 @@
   "alternates": { "3794": "15573" },
   "values": { "3001|5": 0.25, "3001|11": 0.2, "3023|11": 0.04, "3005|3": 0.06, "3024|5": 0.03, "15573|86": 1.2, "973|1": 1.5, "970c00|11": 0.8, "3626|3": 6.0, "cty0001|0": 4.5, "973|7": 1.0, "970c00|7": 0.9, "cty0002|0": 12.0, "cty0003|0": 2.2, "cty0004|0": 3.0, "cty0005|0": 5.0 },
   "in_stock": ["3001|5", "3023|11", "3024|5"],
-  "wanted": ["3005|3"]
+  "wanted": ["3005|3", "3626|3"],
+  "open_orders": [{ "order_ref": "ORD-TEST-1", "part_no": "3624", "color_id": 1, "qty": 1 }]
 }
