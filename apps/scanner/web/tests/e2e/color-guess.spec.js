@@ -66,6 +66,8 @@ async function flow(page, request, who) {
     await expect(chips(page).first()).toHaveText('White');
     await expect(chips(page).first()).toHaveAttribute('aria-pressed', 'true');
     expect(await names(chips(page))).toEqual(['White', 'Blue', 'Black']);
+    await expect(chips(page).first()).toBeFocused();
+    expect(await chips(page).evaluateAll(els => els.map(e => e.getAttribute('aria-pressed') === 'true' && getComputedStyle(e, '::before').content.includes('\u2713')))).toEqual([true, false, false]);
     await expect(sync(page)).toHaveText(/^All changes synced/);
 
     await card.locator('[data-action="approve"]').click();
