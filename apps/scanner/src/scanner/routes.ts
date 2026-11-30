@@ -33,12 +33,16 @@ const BatchParams = z.object({ batch_id: S.BatchId.openapi({ param: { name: 'bat
 const CardParams = z.object({ card_id: S.CardId.openapi({ param: { name: 'card_id', in: 'path' } }) });
 const ExportParams = z.object({ export_id: S.ExportId.openapi({ param: { name: 'export_id', in: 'path' } }) });
 const arr = <T extends z.ZodTypeAny>(item: T) => z.preprocess((v) => (v === undefined ? undefined : Array.isArray(v) ? v : [v]), z.array(item).optional());
-const IncludeQuery = arr(z.enum(['values'])).openapi({ param: { name: 'include[]', in: 'query', style: 'form', explode: true }, description: 'Per-part values are opt-in, and only for the team and admin roles: ignored for sorters, who never see prices.' });
+const IncludeQuery = arr(z.enum(['values'])).openapi({ param: { name: 'include[]', in: 'query', style: 'form', explode: true }, description: 'Per-part values are opt-in, and only for the team and admin roles. A sorter may ask; the server refuses and says so in `values` (`granted: false`, `reason: "role"`) and sends no `value_cents`. Any other value is 400 `invalid_request`.' });
 const W = { headers: IdempotencyHeaders };
 const WRITE_PROBLEMS = [400, 401, 403, 404, 409, 413, 415, 422] as const;
 
 export const BatchList = listOf(S.Batch, 'ScannerBatchList');
-export const CardList = listOf(S.Card, 'ScannerCardList');
+// listOf plus the request's values status (card-data v2 item 2); built in one piece so the spec has a single ScannerCardList.
+export const CardList = z.object({
+  object: z.literal('list'), data: z.array(S.Card), has_more: z.boolean(), next_cursor: z.string().nullable(),
+  values: S.ValuesStatus.openapi({ description: 'The same values status as on each card in `data` (one answer per request).' }),
+}).openapi('ScannerCardList');
 export const DrawerList = listOf(S.Drawer, 'ScannerDrawerList');
 export const FindList = listOf(S.Find, 'ScannerFindList');
 export const EventList = z.object({ object: z.literal('list'), data: z.array(S.Event), last_seq: z.number().int(), has_more: z.boolean(), next_cursor: z.string().nullable() }).openapi('ScannerEventList');

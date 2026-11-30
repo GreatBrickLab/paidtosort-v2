@@ -22,7 +22,7 @@ import {
 import { Conflict, type NewEvent, Store } from './store';
 import { CROP_MAX_PX, jpegSize } from './crop';
 import { stampGuess } from './color-guess';
-import { type BatchRow, batchView, cardView, drawerViews, finishSummary, summaryOf } from './views';
+import { type BatchRow, batchView, cardView, drawerViews, finishSummary, summaryOf, valuesStatus } from './views';
 import { componentFigChoice, figClearsCutoff, partsWorthAFigSearch, topIsMinifigComponent } from './fig-search';
 import { EMPTY_INDEX, type FigIndex, type Filled, figMatch, foundPieces, heldPieces, missingFound } from './fig-completion';
 import { R } from './routes';
@@ -374,7 +374,8 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
     if (cur) { const i = list.findIndex((x) => x.id === cur.i); list = i >= 0 ? list.slice(i + 1) : []; }
     const page = list.slice(0, q.limit);
     const more = list.length > q.limit;
-    return json(c, { object: 'list', data: page.map((card) => cardOut(c, s, card)), has_more: more, next_cursor: more ? encodeCursor({ i: page[page.length - 1].id }) : null });
+    return json(c, { object: 'list', data: page.map((card) => cardOut(c, s, card)), has_more: more, next_cursor: more ? encodeCursor({ i: page[page.length - 1].id }) : null,
+      values: valuesStatus({ values: includeValues(c), seesValue: seesValue(c) }) });
   });
 
   function identifyFrom(res: RecognizerResult, cat: Catalog): Identify {
