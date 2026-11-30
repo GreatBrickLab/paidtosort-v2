@@ -44,6 +44,15 @@ export const FindList = listOf(S.Find, 'ScannerFindList', { name_rules_version: 
 export const EventList = z.object({ object: z.literal('list'), data: z.array(S.Event), last_seq: z.number().int(), has_more: z.boolean(), next_cursor: z.string().nullable() }).openapi('ScannerEventList');
 
 export const R = {
+  listBadges: createRoute({ method: 'get', path: '/scanner/badges', operationId: 'scannerListBadges', tags: ['scanner-cards'], summary: 'Badge catalog: display text and icon tokens for every badge id',
+    description: 'Lets any client show badge text without hard-coding it. Role-filtered like the cards: a sorter never gets the rare_* tiers, parts_we_need or order_needs. The `ETag` changes with `name_rules_version` and with any copy change; send it back in `If-None-Match` to get 304 with no body. `Cache-Control` stays the platform\'s `private, no-store` for now (a cacheable `max-age` needs A&S, see the PR), so a client keeps the copy itself and revalidates with `If-None-Match`.',
+    request: { headers: z.object({ 'if-none-match': z.string().max(512).optional().openapi({ description: 'An ETag from an earlier answer.' }) }) },
+    responses: {
+      200: { description: 'The badge catalog for this caller', headers: { ETag: { schema: { type: 'string' as const }, description: 'Changes with name_rules_version and with the copy.' } }, content: { 'application/json': { schema: S.BadgeInfoList } } },
+      304: { description: 'Not modified: the If-None-Match tag is current. No body.', headers: { ETag: { schema: { type: 'string' as const } } } },
+      ...problems(400, 401, 403),
+    } }),
+
   getMe: createRoute({ method: 'get', path: '/scanner/me', operationId: 'scannerGetMe', tags: ['scanner-me'], summary: 'Who this key belongs to', description: 'The person behind the key, with role and scopes. Pending users (no role) get 403.',
     responses: { 200: ok(S.Me, 'The key owner'), ...problems(400, 401, 403) } }),
 

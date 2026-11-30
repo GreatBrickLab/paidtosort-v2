@@ -540,6 +540,113 @@
         "pattern": "^bat_[A-Za-z0-9]{10,32}$",
         "example": "bat_7Qm2xK9pLw3RtY8v"
       },
+      "ScannerBadgeInfoList": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "enum": [
+              "list"
+            ]
+          },
+          "name_rules_version": {
+            "$ref": "#/components/schemas/ScannerNameRulesVersion"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScannerBadgeInfo"
+            },
+            "description": "Every badge this caller can be shown, in display order (role-filtered like the cards: a sorter gets no rare_*, parts_we_need or order_needs)."
+          }
+        },
+        "required": [
+          "object",
+          "name_rules_version",
+          "data"
+        ]
+      },
+      "ScannerNameRulesVersion": {
+        "type": "string",
+        "pattern": "^names-\\d{4}-\\d{2}-\\d{2}\\.\\d+$",
+        "description": "Which name rules made the display names in this response. A term-list change bumps it and is a CHANGELOG entry.",
+        "example": "names-2026-11-30.1"
+      },
+      "ScannerBadgeInfo": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/ScannerBadge"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "Heading text.",
+            "example": "Check color"
+          },
+          "short_text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 24,
+            "description": "Chip text.",
+            "example": "Check color"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200,
+            "description": "Help line or tooltip, or null.",
+            "example": "The color guess was close between two colors. Tap the right one."
+          },
+          "tone": {
+            "type": "string",
+            "enum": [
+              "info",
+              "attention",
+              "success",
+              "rare",
+              "wanted"
+            ],
+            "x-extensible": true,
+            "description": "Semantic style token; the client maps it to its own palette. Clients treat an unknown tone as `info`."
+          },
+          "icon": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]{1,32}$",
+            "description": "Icon token; the client maps it to a glyph. Not a URL.",
+            "example": "palette"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "short_text",
+          "description",
+          "tone",
+          "icon"
+        ],
+        "description": "Display text for one badge id. Server-authored copy that passes the name rules (API-RULES §18; a test fails the build on any listed term, vendor name, amount or urgency wording). No money in badge text: rare_* say a tier word, never an amount. Text is in the store locale (en-US). Render as text only."
+      },
+      "ScannerBadge": {
+        "type": "string",
+        "enum": [
+          "new_lot",
+          "check_color",
+          "check_mold",
+          "rare_1",
+          "rare_5",
+          "rare_20",
+          "parts_we_need",
+          "order_needs",
+          "wanted",
+          "held_fig"
+        ],
+        "x-extensible": true,
+        "description": "Badge ids. Clients skip ids they don't know. The rare_* tiers are a rarity word only, never an amount (UI copy rule: values show only in the fig value area); because a tier follows the value, they are sent to the team and admin roles only: never to sorters. A wanted part has one quiet flag (L-55): team and admin get parts_we_need or order_needs; a sorter gets wanted for both. held_fig: this part finishes one of the batch owner's held figs (L-56). One of these at most: an open order, then a held fig, then Parts We Need. Display text: GET /scanner/badges or the card's badge_details."
+      },
       "ScannerBatchList": {
         "type": "object",
         "properties": {
@@ -803,12 +910,6 @@
         "description": "UTC, ISO 8601",
         "example": "2026-11-24T17:25:00Z"
       },
-      "ScannerNameRulesVersion": {
-        "type": "string",
-        "pattern": "^names-\\d{4}-\\d{2}-\\d{2}\\.\\d+$",
-        "description": "Which name rules made the display names in this response. A term-list change bumps it and is a CHANGELOG entry.",
-        "example": "names-2026-11-30.1"
-      },
       "ScannerDrawer": {
         "type": "object",
         "properties": {
@@ -977,6 +1078,13 @@
             "items": {
               "$ref": "#/components/schemas/ScannerBadge"
             }
+          },
+          "badge_details": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScannerBadgeInfo"
+            },
+            "description": "The same badges as `badges`, with their display text, in display order (most important first). The same objects as GET /scanner/badges, so a client need not join the two."
           },
           "allowed_decisions": {
             "type": "array",
@@ -1254,6 +1362,7 @@
           "color_source",
           "note",
           "badges",
+          "badge_details",
           "allowed_decisions",
           "held",
           "hold_reason",
@@ -1328,22 +1437,6 @@
           "catalog"
         ],
         "description": "Who chose a color. `sorter`: a person picked it (any pick, even of the color already shown). `guess`: it is the first color of the device's unverified color guess for this part (see ScannerColorGuess). `catalog`: no guess ranked any color for the part, so it is the first catalog color. On a lot (CSV and JSON exports) it is the weakest source among the lot's cards: catalog, then guess, then sorter. null for minifigs and for cards with no part picked."
-      },
-      "ScannerBadge": {
-        "type": "string",
-        "enum": [
-          "new_lot",
-          "check_color",
-          "check_mold",
-          "rare_1",
-          "rare_5",
-          "rare_20",
-          "parts_we_need",
-          "order_needs",
-          "wanted",
-          "held_fig"
-        ],
-        "description": "The rare_* tiers show a value, so they are sent to the team and admin roles only: never to sorters. A wanted part has one quiet flag (L-55): team and admin get parts_we_need or order_needs; a sorter gets wanted for both. held_fig: this part finishes one of the batch owner's held figs (L-56). One of these at most: an open order, then a held fig, then Parts We Need."
       },
       "ScannerDecision": {
         "type": "string",
@@ -2544,6 +2637,96 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ScannerMe"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request` (with `errors[]`), `idempotency_key_missing`, `ambiguous_credentials` (session cookie and API key on one request) or `too_many_crops`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scanner/badges": {
+      "get": {
+        "operationId": "scannerListBadges",
+        "tags": [
+          "scanner-cards"
+        ],
+        "summary": "Badge catalog: display text and icon tokens for every badge id",
+        "description": "Lets any client show badge text without hard-coding it. Role-filtered like the cards: a sorter never gets the rare_* tiers, parts_we_need or order_needs. The `ETag` changes with `name_rules_version` and with any copy change; send it back in `If-None-Match` to get 304 with no body. `Cache-Control` stays the platform's `private, no-store` for now (a cacheable `max-age` needs A&S, see the PR), so a client keeps the copy itself and revalidates with `If-None-Match`.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 512,
+              "description": "An ETag from an earlier answer."
+            },
+            "required": false,
+            "description": "An ETag from an earlier answer.",
+            "name": "if-none-match",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The badge catalog for this caller",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Changes with name_rules_version and with the copy."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScannerBadgeInfoList"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
