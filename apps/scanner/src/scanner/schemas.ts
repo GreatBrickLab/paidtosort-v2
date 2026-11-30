@@ -62,7 +62,13 @@ export const Identify = z.object({
   retry_after_s: z.number().int().min(0).optional(),
 }).openapi('ScannerIdentify');
 
-export const Color = z.object({ color_id: z.number().int().min(0), name: z.string(), score: z.number().min(0).max(1).nullable() }).openapi('ScannerColor');
+export const Color = z.object({ color_id: z.number().int().min(0), name: z.string(),
+  score: z.number().min(0).max(1).nullable().openapi({ description: 'How close this color looks to the crop (1 = same look); null when the crop gave no reading for it.' }) }).openapi('ScannerColor');
+const RankedColor = z.object({ color_id: z.number().int().min(0).max(100000), fit: z.number().min(0).max(1) }).strict();
+export const ColorGuess = z.object({
+  ranked: z.array(RankedColor).min(1).max(12).openapi({ description: 'The palette colors, best first, by how close each looks to the part in the crop.' }),
+  printed: z.array(RankedColor).max(12).optional().openapi({ description: 'The same ranking judged as a printed part (its lightest areas), used when the named part is a printed one.' }),
+}).strict().openapi('ScannerColorGuess', { description: 'The browser\'s reading of the crop\'s color, worked out on the device from the untouched crop pixels. The server limits it to the colors that exist for the named part.' });
 
 export const MissingFound = z.object({ part_no: z.string(), name: z.string(), color_id: z.number().int().min(0), color_name: z.string(), batch_name: z.string(), drawer_code: z.string() }).strict().openapi('ScannerMissingFound');
 const FigLink = z.object({ fig_card_id: CardId, fig_batch_id: BatchId, fig_name: z.string(), batch_name: z.string(), drawer_code: z.string() }).strict().openapi('ScannerFigLink');
@@ -72,7 +78,8 @@ export const Card = z.object({
   photo_number: z.number().int().nullable().openapi({ description: 'For "Photo 1 · box 4"' }), box: z.number().int().min(1).nullable(),
   drawer_code: DrawerCode, parent_card_id: orNull(CardId), item_type: z.enum(['P', 'M']), state: CardState, identify: Identify,
   pick: z.number().int().min(0).max(4).nullable(), chosen: orNull(Candidate), qty: z.number().int().min(1).max(9999),
-  color_id: z.number().int().min(0).nullable(), colors: z.array(Color).max(3).openapi({ description: 'Top 3 colors, limited to colors that exist for the part' }),
+  color_id: z.number().int().min(0).nullable(), colors: z.array(Color).max(3).openapi({ description: 'The three chips: the best guesses limited to colors that exist for the part (catalog order when there is no guess). A color picked from More colors takes the first chip.' }),
+  valid_colors: z.array(Color).openapi({ description: 'Every color that exists for the part, for the More colors grid (alphabetical, score null).' }),
   note: z.string().max(200), badges: z.array(Badge), allowed_decisions: z.array(Decision), held: z.boolean(),
   hold_reason: z.enum(['missing_piece', 'other']).nullable(), help_text: z.string().nullable(),
   merges_into: orNull(CardId).openapi({ description: 'The earlier approved card this one adds to ("+2 to existing lot")' }),
@@ -165,13 +172,13 @@ export const RecordPhotoBody = z.object({
   boxes: z.number().int().min(1).max(200).openapi({ description: 'Boxes kept after Looks good' }),
 }).strict().openapi('ScannerRecordPhotoRequest');
 export const CardMeta = z.object({
-  photo_id: PhotoId.optional(), box: z.number().int().min(1).max(200).optional(), drawer_code: z.string().max(40).optional(), kind: z.enum(['part', 'fig']).optional(),
+  photo_id: PhotoId.optional(), box: z.number().int().min(1).max(200).optional(), drawer_code: z.string().max(40).optional(), kind: z.enum(['part', 'fig']).optional(), color_guess: ColorGuess.optional(),
 }).strict();
 const CropFile = z.custom<File>((v) => typeof File !== 'undefined' && v instanceof File, { message: 'crop must be an image file' })
   .openapi({ type: 'string', format: 'binary', description: 'One cropped part: a JPEG, max 300 KB and 1024 px on its long side. Held in memory for one call, never stored.' });
 export const CreateCardForm = z.object({
   crop: CropFile,
-  meta: z.string().max(2000).openapi({ description: 'JSON text: {"photo_id":"pho_…","box":4,"drawer_code":"test-a1","kind":"part"|"fig"}', example: '{"photo_id":"pho_Hn3kW8qZ2xPm5RtL","box":4}' }),
+  meta: z.string().max(2000).openapi({ description: 'JSON text: {"photo_id":"pho_…","box":4,"drawer_code":"test-a1","kind":"part"|"fig","color_guess":{"ranked":[{"color_id":5,"fit":0.9}]}} (color_guess optional)', example: '{"photo_id":"pho_Hn3kW8qZ2xPm5RtL","box":4}' }),
 }).openapi('ScannerCreateCardForm');
 export const RetryIdentifyForm = z.object({ crop: CropFile }).openapi('ScannerRetryIdentifyForm');
 export const UpdateCardBody = z.object({

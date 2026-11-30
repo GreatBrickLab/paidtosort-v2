@@ -5,6 +5,7 @@ import { TEXT_LIMITS } from './limits';
 import type { Catalog } from './adapters/catalog';
 import type { Candidate } from './adapters/recognizer';
 import { normDrawer } from './names';
+import { type ColorGuess, cleanGuess, colorChoices } from './color-guess';
 
 export const LOW = 0.7;    // below this → Check by hand (DECISIONS R2)
 export const CLOSE = 0.05; // top two this close → Check by hand
@@ -27,6 +28,8 @@ export interface StoredEvent { seq: number; type: string; payload: Record<string
 export interface Card {
   id: string; photo_id: string | null; box: number | null; drawer: string; parent_card_id: string | null; kind: 'part' | 'fig';
   identify: Identify; pick: number | null; override: Candidate | null; qty: number; color_id: number | null; color_edited: boolean;
+  /** Slice 6d.1: the browser's ranking of the crop's color, stored on card.added; it picks the starting color. null on part-out pieces and older cards. */
+  color_guess: ColorGuess | null;
   note: string; decision: Decision | null; held: boolean; hold_reason: string | null; help_text: string | null; wanted: 'parts_we_need' | 'order' | null; fig_tried: boolean;
   /** Slice 6c.4 (L-56): the pieces a held fig is missing, and the held fig a set-aside piece was used for. Both written by routes only. */
   missing: MissingPiece[] | null; completes: Completes | null;
@@ -75,7 +78,7 @@ export function reduce(batchId: string, events: StoredEvent[]): BatchState {
         const c: Card = { id: String(p.card_id), photo_id: p.photo_id ?? null, box: Number.isInteger(p.box) ? p.box : null, drawer,
           parent_card_id: p.parent_card_id ?? null, kind: p.kind === 'fig' ? 'fig' : 'part', identify: p.identify ?? { status: 'error', error_code: 'id_service_error' },
           pick: null, override: null, qty: Number.isInteger(p.qty) ? p.qty : 1, color_id: Number.isInteger(p.color_id) ? p.color_id : null,
-          color_edited: Number.isInteger(p.color_id), note: '', decision: null, held: false, hold_reason: null, help_text: null, wanted: null, fig_tried: false,
+          color_edited: Number.isInteger(p.color_id), color_guess: cleanGuess(p.color_guess), note: '', decision: null, held: false, hold_reason: null, help_text: null, wanted: null, fig_tried: false,
           missing: null, completes: null, order: added++, created_at: e.at, updated_at: e.at };
         byId.set(c.id, c); s.cards.push(c); break;
       }
@@ -138,7 +141,7 @@ export function cardColorId(c: Card, cat: Catalog): number | null {
   if (itemType(c) === 'M') return 0;
   if (c.color_edited) return c.color_id;
   const p = chosen(c); if (!p) return null;
-  return cat.validColors(p.part_no)[0] ?? null;
+  return colorChoices(c.color_guess, p.part_no, cat.validColors(p.part_no)).ordered[0]?.color_id ?? null;
 }
 
 export function cardState(c: Card): CardState {

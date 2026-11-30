@@ -61,12 +61,20 @@ function picks(c) {
       h('span', {class: 'mono'}, x.part_no), h('span', {class: 'pick-name'}, x.name), h('span', {class: 'muted'}, pct(x.score))))));
 }
 
-function colors(c) {
+const colorButton = (c, x, cls, grid = false) => h('button', {type: 'button', class: cls, ...(grid ? {'data-action': 'grid-color'} : {'data-action': 'color'}), 'data-card': c.id, 'data-color': x.color_id, 'aria-pressed': String(c.color_id === x.color_id)},
+  swatch(x.color_id), x.name);
+
+/** The best three guesses as chips, then "More colors": every color that exists for this part, in a compact grid right here (never a pop-up). */
+function colors(c, open) {
   if (c.item_type !== 'P' || !c.chosen) return null;
   if (!c.colors.length) return h('p', {class: 'muted'}, 'Colors load once this is saved.');
-  return h('div', {class: 'chips', role: 'group', 'aria-label': 'Color'}, c.colors.map(x =>
-    h('button', {type: 'button', class: 'chip', 'data-action': 'color', 'data-card': c.id, 'data-color': x.color_id, 'aria-pressed': String(c.color_id === x.color_id)},
-      swatch(x.color_id), x.name)));
+  const all = c.valid_colors ?? [];
+  const more = all.length > c.colors.length;
+  return h('div', {class: 'color-picker', 'data-slot': 'colors'},
+    h('div', {class: 'chips', role: 'group', 'aria-label': 'Color'}, c.colors.map(x => colorButton(c, x, 'chip')),
+      more ? h('button', {type: 'button', class: 'chip chip-more', 'data-action': 'more-colors', 'data-card': c.id, 'aria-expanded': String(Boolean(open)), 'aria-controls': `colors-all-${c.id}`}, 'More colors') : null),
+    more && open ? h('div', {id: `colors-all-${c.id}`, class: 'color-grid', role: 'group', 'aria-label': `All colors for this part, ${all.length}`, tabindex: '0', 'data-slot': 'color-grid'},
+      all.map(x => colorButton(c, x, 'chip chip-grid', true))) : null);
 }
 
 function qty(c) {
@@ -122,7 +130,7 @@ function decisions(c, hasCrop, busy) {
 }
 
 /** The next card: everything needed to decide it, nothing else. */
-export function bigCard(c, {thumb, piece, job, ro, busy, figNote, hasCrop, piecesOpen, holdPicked} = {}) {
+export function bigCard(c, {thumb, piece, job, ro, busy, figNote, hasCrop, piecesOpen, moreOpen, holdPicked} = {}) {
   const sure = c.state === 'pending' || unsure(c) ? pct(shown(c)?.score) : null;
   return h('article', {class: 'card card-next', 'data-card': c.id, 'data-state': c.state, 'aria-labelledby': `card-h-${c.id}`},
     picture(thumb, 'card-pic', piece),
@@ -138,7 +146,7 @@ export function bigCard(c, {thumb, piece, job, ro, busy, figNote, hasCrop, piece
       figPieces(c, piecesOpen),
       figNote ? h('p', {class: 'row-note tone-bad', role: 'status', 'data-slot': 'fig-status'}, figNote) : null,
       ro ? h('p', {class: 'muted'}, `× ${c.qty}`)
-        : [picks(c), colors(c), c.chosen ? qty(c) : null, c.item_type === 'M' && c.chosen ? figDecisions(c, busy, holdPicked) : decisions(c, hasCrop, busy)]));
+        : [picks(c), colors(c, moreOpen), c.chosen ? qty(c) : null, c.item_type === 'M' && c.chosen ? figDecisions(c, busy, holdPicked) : decisions(c, hasCrop, busy)]));
 }
 
 /** An undecided card that isn't next: tap to open it in place. */

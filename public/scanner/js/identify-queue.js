@@ -26,18 +26,24 @@ export function namingReason(r) {
  * Job: {id, photoId, box, drawer, state: waiting | sending | retrying | done | failed, tries, cardId, reason, retryAt}
  */
 export function createIdentifyQueue(batchId, {api = {createCard, retryIdentify}, isSent = () => true, isOnline = () => globalThis.navigator?.onLine !== false,
-  onChange = () => {}, onCard = () => {}, now = () => Date.now(), setTimer = (fn, ms) => setTimeout(fn, ms), random = Math.random, makeKey = newKey} = {}) {
+  onChange = () => {}, onCard = () => {}, now = () => Date.now(), setTimer = (fn, ms) => setTimeout(fn, ms), random = Math.random, makeKey = newKey,
+  colorGuess = null} = {}) {
   const jobs = []; let inFlight = 0;
+  // Crops are read one after another, so the requests still go out in the order the crops were queued.
+  let reading = Promise.resolve();
+  const inOrder = blob => { const p = reading.then(() => colorGuess(blob)); reading = p.catch(() => null); return p; };
 
   function schedule(job, waitS) {
     job.state = 'retrying'; job.retryAt = now() + waitS * 1000;
     setTimer(() => { if (job.state === 'retrying') { job.state = 'waiting'; job.retryAt = null; pump(); } }, waitS * 1000);
   }
-  function finish(job, card) { job.state = 'done'; job.cardId = card.id; job.blob = null; job.reason = null; onCard(card); }
+  function finish(job, card) { job.state = 'done'; job.cardId = card.id; job.blob = null; job.guess = null; job.reason = null; onCard(card); }
 
   async function run(job) {
     job.state = 'sending'; job.tries++; inFlight++; onChange();
-    const meta = {photo_id: job.photoId, box: job.box, drawer_code: job.drawer};
+    // The color guess reads this crop once, before it is sent; a retry of an existing card keeps the guess it already has.
+    if (colorGuess && !job.cardId && job.guess === undefined) job.guess = await inOrder(job.blob);
+    const meta = {photo_id: job.photoId, box: job.box, drawer_code: job.drawer, ...(job.guess ? {color_guess: job.guess} : {})};
     const r = job.cardId ? await api.retryIdentify(job.cardId, job.blob, job.key) : await api.createCard(batchId, job.blob, meta, job.key);
     inFlight--;
     if (r.ok) finish(job, r.data);
@@ -74,7 +80,7 @@ export function createIdentifyQueue(batchId, {api = {createCard, retryIdentify},
       job.state = 'waiting'; job.tries = 0; job.reason = null; if (job.cardId) job.key = makeKey();
       onChange(); pump(); return true;
     },
-    jobs: () => jobs.map(({blob, key, ...j}) => ({...j, hasCrop: Boolean(blob)})),
+    jobs: () => jobs.map(({blob, key, guess, ...j}) => ({...j, hasCrop: Boolean(blob)})),
     /** Jobs not finished yet (waiting, sending, retrying or failed without a card). */
     open: () => jobs.filter(j => j.state !== 'done').length,
   };

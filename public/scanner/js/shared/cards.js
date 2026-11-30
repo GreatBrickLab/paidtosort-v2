@@ -28,11 +28,16 @@ export function overlay(cards, events) {
     if (e.type === 'card.reopened' && isDecided(c)) { c.state = undecidedState(c); c.allowed_decisions = allowedFor(c); }
     if (e.type !== 'card.edited' || isDecided(c)) continue;
     if (p.field === 'qty' && Number.isInteger(p.to) && p.to >= 1 && p.to <= 9999) c.qty = p.to;
-    if (p.field === 'color_id' && c.colors.some(x => x.color_id === p.to)) { c.color_id = p.to; c.badges = c.badges.filter(b => b !== 'check_color'); }
+    const known = (c.valid_colors ?? c.colors).find(x => x.color_id === p.to);
+    if (p.field === 'color_id' && known) {
+      c.color_id = p.to; c.badges = c.badges.filter(b => b !== 'check_color');
+      // The chip row always shows the chosen color: one picked from "More colors" takes the first chip and pushes the last one out.
+      if (!c.colors.some(x => x.color_id === p.to)) c.colors = [{...known, score: null}, ...c.colors].slice(0, 3);
+    }
     if (p.field === 'pick' && c.identify?.candidates?.[p.to]) {
       const next = c.identify.candidates[p.to];
       // Colors and badges for a newly picked part come from the server on the next refresh.
-      if (next.part_no !== c.chosen?.part_no) Object.assign(c, {colors: [], color_id: null, badges: []});
+      if (next.part_no !== c.chosen?.part_no) Object.assign(c, {colors: [], valid_colors: [], color_id: null, badges: []});
       Object.assign(c, {pick: p.to, chosen: next, state: 'pending'}); c.allowed_decisions = allowedFor(c);
     }
   }

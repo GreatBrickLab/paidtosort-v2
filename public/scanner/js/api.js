@@ -181,10 +181,10 @@ export function listCards(batchId, {cursor} = {}, o) {
  * Naming (A&S, slice 4: as narrow as possible): one crop per request, a JPEG of at most 1024 px and 300 KB made by
  * capture.js, plus which photo box it came from. Never the photo. The same key is reused on every retry of this crop.
  */
-export function createCard(batchId, crop, {photo_id, box, drawer_code}, key, o) {
+export function createCard(batchId, crop, {photo_id, box, drawer_code, color_guess}, key, o) {
   const form = new FormData();
   form.append('crop', crop, 'crop.jpg');
-  form.append('meta', JSON.stringify({photo_id, box, drawer_code, kind: 'part'}));
+  form.append('meta', JSON.stringify({photo_id, box, drawer_code, kind: 'part', ...(color_guess ? {color_guess} : {})}));
   return call('POST', `/batches/${encodeURIComponent(batchId)}/cards`, {...o, form, key, tries: 1});
 }
 export function retryIdentify(cardId, crop, key, o) {

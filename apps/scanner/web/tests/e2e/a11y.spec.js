@@ -4,7 +4,7 @@ import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {reset, signIn, startBatch, scanLabel, trackErrors} from './helpers.js';
 import {tapSizes} from './checks.js';
-import {photo, TWO_PARTS, DARK} from './photos.js';
+import {photo, TWO_PARTS, SAME_COLOR, DARK} from './photos.js';
 import {fileURLToPath} from 'node:url';
 
 const CHRIS = fileURLToPath(new URL('../fixtures/chris-mat-4parts-20261128.jpg', import.meta.url));
@@ -152,7 +152,7 @@ async function finishStates(page, request, size, theme) {
   const id = await startBatch(page, 'U', {stay: true}); await scanLabel(page, 'a1');
   await expect(page.locator('.live-edge [data-slot="sync"]')).toHaveText(/^All changes synced/);
   await request.post('/__test/recognizer', {data: {next: ['sure', 'low']}});
-  await upload(page, TWO_PARTS); await page.click('[data-action="looks-good"]');
+  await upload(page, SAME_COLOR); await page.click('[data-action="looks-good"]');
   await expect(page.locator('[data-action="next-hand"]')).toBeVisible(); await audit(page, tag('cards left, next card'));
   for (let i = 0; i < 2; i++) {
     const next = page.locator('.card-next'); await expect(next).toHaveCount(1);

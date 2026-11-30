@@ -2,6 +2,8 @@
 // there are, and the held fig shows where its missing piece went.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Store } from '../src/scanner/store';
+import { foundPieces } from '../src/scanner/fig-completion';
+import { reduce } from '../src/scanner/reducer';
 import { type H, addCard, batchWithDrawer, conforms, setup } from './helpers/harness';
 
 let h: H;
@@ -114,6 +116,17 @@ describe('Held fig completion slots (slice 6c.5)', () => {
     expect(by(named).missing_pieces).toEqual([expect.objectContaining({ part_no: '3626', color_id: 3, qty: 1, name: expect.any(String), color_name: expect.any(String) })]);
     expect(JSON.stringify(by(named))).not.toMatch(/cents|value|\$/);
     expect(by(unsure).missing_pieces).toBeNull();
+  });
+
+  test('a held card with completes on it is not counted as a found piece (A&S #47 I2)', () => {
+    const at = '2026-11-30T12:00:00.000Z';
+    const ev = (seq: number, type: string, payload: Record<string, unknown>) => ({ seq, type, payload, user_id: 'usr_sam_test', device_id: null, at });
+    const completes = { batch_id: 'bat_fig', card_id: 'crd_fig', part_no: '3626', color_id: 3, fig_name: 'Fig', batch_name: 'Other', drawer_code: 'A1' };
+    const base = [ev(1, 'batch.created', { name: 'Sam', condition: 'U' }), ev(2, 'drawer.opened', { code: 'A1' }),
+      ev(3, 'card.added', { card_id: 'crd_a', identify: { status: 'ok', candidates: [{ part_no: '3626', name: '', item_type: 'P', score: 0.95 }] } })];
+    const state = (decided: Record<string, unknown>) => reduce('bat_test', [...base, ev(4, 'card.decided', { card_id: 'crd_a', state: 'set_aside', ...decided })]);
+    expect(foundPieces(state({ completes })).map(([k]) => k)).toEqual(['crd_fig|3626|3']);
+    expect(foundPieces(state({ completes, held: true, hold_reason: 'other' }))).toEqual([]);
   });
 });
 

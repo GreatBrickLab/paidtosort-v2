@@ -77,8 +77,8 @@ test('deciding cards: qty -/+, color chips, Approve moves focus to the next card
   const [first, second] = await cards(page).evaluateAll(els => els.map(e => e.dataset.card));
   const card = page.locator(`.card-next[data-card="${first}"]`);
   await expect(card.locator('.card-title')).toHaveText('3001 Brick 2 x 4');
-  await expect(card.locator('.badge')).toHaveText(['Check color']);
-  await expect(card.locator('[data-action="color"]')).toHaveText(['Red', 'Black', 'White']);
+  await expect(card.locator('.badge')).toHaveCount(0); // a red crop is a sure guess for Red: no Check color (6d.1)
+  await expect(card.locator('[data-action="color"]')).toHaveText(['Red', 'Blue', 'Black']); // the guess order for a red crop among the part's colors (6d.1)
   await expect(card.locator('[data-action="color"][aria-pressed="true"]')).toHaveText('Red');
   await expect(card.locator('[data-action="qty-minus"]')).toBeDisabled();
   await card.locator('[data-action="qty-plus"]').click();
