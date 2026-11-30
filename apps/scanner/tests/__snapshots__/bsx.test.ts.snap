@@ -12,7 +12,7 @@ exports[`LOCK bsx-end-to-end snapshot from a real batch 1`] = `
    <ColorName>Red</ColorName>
    <Qty>2</Qty>
    <Condition>N</Condition>
-   <Remarks>TEST-A1</Remarks>
+   <Remarks>test-a1</Remarks>
   </Item>
   <Item>
    <ItemID>3023</ItemID>
@@ -22,7 +22,7 @@ exports[`LOCK bsx-end-to-end snapshot from a real batch 1`] = `
    <ColorName>Black</ColorName>
    <Qty>1</Qty>
    <Condition>N</Condition>
-   <Remarks>TEST-A1</Remarks>
+   <Remarks>test-a1</Remarks>
   </Item>
   <Item>
    <ItemID>cty0001</ItemID>
@@ -31,7 +31,7 @@ exports[`LOCK bsx-end-to-end snapshot from a real batch 1`] = `
    <ItemName>Town Figure (test)</ItemName>
    <Qty>1</Qty>
    <Condition>N</Condition>
-   <Remarks>TEST-B2</Remarks>
+   <Remarks>test-b2</Remarks>
   </Item>
  </Inventory>
 </BrickStoreXML>

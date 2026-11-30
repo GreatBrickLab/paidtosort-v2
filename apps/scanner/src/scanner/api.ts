@@ -14,7 +14,7 @@ import type { Catalog } from './adapters/catalog';
 import type { Recognizer, RecognizerResult } from './adapters/recognizer';
 import { canRead, ownedBatch, readableBatch, scopedBatch } from './access';
 import { toBSX, toCSV, toJSON } from './bsx';
-import { exportFileName, nextBatchName, normDrawer } from './names';
+import { DRAWER_KEY_VERSION, type DrawerCodeProblem, drawerCodeProblem, drawerKey, exportFileName, nextBatchName } from './names';
 import {
   type BatchState, type Card, type Identify, type StoredEvent, CLIENT_EVENT_TYPES, allowedDecisions, cardState, chosen, counts, exportable,
   finds, firstUndecided, isUndecided, itemType, lots, orderedCards, reduce, rejectReason, validColor, wantedKind,
@@ -97,7 +97,7 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
         if (prior.payload.request_hash !== hash) throw problem(422, 'idempotency_mismatch');
         return o.respond(s, row, prior.payload, true, events);
       }
-      const drafts = o.run(s, row, events);
+      const drafts = o.run(s, row, events).map(marked);
       if (row.last_seq + drafts.length > e.maxEvents) throw problem(409, 'batch_event_limit', { limit: e.maxEvents, detail: `A batch holds at most ${e.maxEvents} events.` });
       const status = typeof o.status === 'function' ? o.status(s, drafts) : o.status;
       const at = nowIso(e.now());
@@ -315,11 +315,11 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
       for (const ev of body.events) {
         if (known.has(ev.client_event_id)) { acks.push({ client_event_id: ev.client_event_id, seq: known.get(ev.client_event_id)!, replayed: true }); continue; }
         const payload = stripInternal(ev.payload as Record<string, any>, true);
-        if (ev.type === 'drawer.opened' && normDrawer(payload.code)) payload.code = normDrawer(payload.code);
         if (JSON.stringify(payload).length > 7000) { rejected.push({ client_event_id: ev.client_event_id, reason: 'payload_too_large' }); continue; }
         if (row.last_seq + fresh.length + 1 > e.maxEvents) { rejected.push({ client_event_id: ev.client_event_id, reason: 'batch_event_limit' }); continue; }
         const why = CLIENT_EVENT_TYPES.has(ev.type) || ['batch.created', 'batch.finished', 'batch.reopened', 'batch.exported', 'batch.processed', 'card.added', 'card.updated'].includes(ev.type) ? rejectReason(s, { type: ev.type, payload }, e.catalog) : 'unknown_event_type';
         if (why) { rejected.push({ client_event_id: ev.client_event_id, reason: why }); continue; }
+        if (DRAWER_EVENTS.has(ev.type)) payload.drawer_key = DRAWER_KEY_VERSION; // stored as sent; only the server sets the marker
         if (ev.type === 'card.decided' && payload.state === 'set_aside') {
           const card = s.cards.find((x) => x.id === payload.card_id);
           const kind = card ? wantedKind(card, e.catalog) : null;
@@ -355,10 +355,9 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
   add(R.openDrawer, async (c) => {
     const e = env(c); const { batch_id } = valid(c, 'param'); const body = valid(c, 'json');
     await ownedBatch(c, e.store, batch_id);
-    const code = normDrawer(body.code);
-    if (!code) throw problem(400, 'invalid_request', { errors: [{ field: 'json.code', message: 'Not a drawer code (letters, digits, space . _ -, max 24)' }] });
+    const code = checkedDrawerKey(body.code, 'json.code');
     return write(c, batch_id, { body, status: (s) => (s.drawers.some((d) => d.code === code) ? 200 : 201),
-      run: (s) => { openOnly(s); return [{ type: 'drawer.opened', payload: { code } }]; },
+      run: (s) => { openOnly(s); return [{ type: 'drawer.opened', payload: { code: body.code } }]; },
       respond: (s, _row, f, replay) => json(c, drawerViews(s).find((d) => d.code === code), f.response_status, replay) });
   });
 
@@ -366,10 +365,11 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
   add(R.recordPhoto, async (c) => {
     const e = env(c); const { batch_id } = valid(c, 'param'); const body = valid(c, 'json');
     await ownedBatch(c, e.store, batch_id);
+    const asked = body.drawer_code !== undefined ? checkedDrawerKey(body.drawer_code, 'json.drawer_code') : null;
     return write(c, batch_id, { body, status: 201,
       run: (s) => {
         openOnly(s);
-        const drawer = body.drawer_code !== undefined ? normDrawer(body.drawer_code) : s.current_drawer;
+        const drawer = asked ?? s.current_drawer;
         if (!drawer || !s.drawers.some((d) => d.code === drawer)) throw problem(409, 'no_drawer_open', { detail: 'Scan the drawer label before taking photos.' });
         return [{ type: 'photo.taken', payload: { photo_id: newId('pho'), drawer_code: drawer, boxes: body.boxes } }];
       },
@@ -382,7 +382,7 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
     const { row } = await readableBatch(c, e.store, batch_id);
     await loadFigs(c, row);
     const s = reduce(batch_id, await e.store.events(batch_id));
-    const drawer = q.drawer !== undefined ? normDrawer(q.drawer) : undefined;
+    const drawer = q.drawer !== undefined ? checkedDrawerKey(q.drawer, 'query.drawer') : undefined; // invalid → 400, not an empty list (A&S PR52 L1)
     let list = orderedCards(s).filter((card) => {
       const st = cardState(card);
       if (q.state === 'undecided' && !isUndecided(card)) return false;
@@ -495,12 +495,13 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
     const body = { meta: m.data, crop_sha256: await (await import('../platform/ids')).sha256Hex(await crop.arrayBuffer()) };
     // Pre-checks before spending a recognizer call. Replays never call the recognizer again.
     const pre = reduce(batch_id, await e.store.events(batch_id));
+    const asked = m.data.drawer_code !== undefined ? checkedDrawerKey(m.data.drawer_code, 'form.meta.drawer_code') : null;
     const drawerOf = (s: BatchState) => {
       openOnly(s);
       const photo = m.data.photo_id ? s.photos.find((x) => x.id === m.data.photo_id) : undefined;
       if (m.data.photo_id && !photo) throw problem(400, 'invalid_request', { errors: [{ field: 'form.meta.photo_id', message: 'No such photo in this batch' }] });
       if (photo && m.data.box !== undefined && m.data.box > photo.boxes) throw problem(400, 'invalid_request', { errors: [{ field: 'form.meta.box', message: `Photo ${photo.number} has ${photo.boxes} boxes` }] });
-      const drawer = m.data.drawer_code !== undefined ? normDrawer(m.data.drawer_code) : photo?.drawer ?? s.current_drawer;
+      const drawer = asked ?? photo?.drawer ?? s.current_drawer;
       if (!drawer || !s.drawers.some((d) => d.code === drawer)) throw problem(409, 'no_drawer_open');
       return drawer;
     };
@@ -860,6 +861,22 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
 function findNames(f: any, type: 'P' | 'M') {
   return { ...f, display_name: displayName(f.name, type === 'M' ? 'fig' : 'part', f.part_no ?? undefined), ...figNames(f),
     missing_pieces: f.missing_pieces ? f.missing_pieces.map((m: any) => ({ ...m, ...pieceNames(m) })) : f.missing_pieces };
+}
+
+// Drawer-code widening (API-RULES §9.9). Every drawer event written from now on carries the `drawer_key` marker, so the reducer reads
+// its code with drawerKey; older events keep the old rule. Clients may not send the marker (it is not an allowed payload key).
+const DRAWER_EVENTS = new Set(['drawer.opened', 'photo.taken', 'card.added']);
+const marked = <T extends { type: string; payload: Record<string, unknown> }>(d: T): T => (DRAWER_EVENTS.has(d.type) ? { ...d, payload: { ...d.payload, drawer_key: DRAWER_KEY_VERSION } } : d);
+const DRAWER_MESSAGES: Record<DrawerCodeProblem, string> = {
+  drawer_code_too_long: 'That location code is too long (128 characters at most).',
+  drawer_code_invalid_character: 'That location code has a character that can\'t be used.',
+  drawer_code_blank: 'Type or scan a location code.',
+};
+/** The key for a drawer code as sent, or 400 invalid_request naming the field and why (never a fallback to the current drawer). */
+function checkedDrawerKey(raw: unknown, field: string): string {
+  const why = drawerCodeProblem(raw);
+  if (why) throw problem(400, 'invalid_request', { errors: [{ field, code: why, message: DRAWER_MESSAGES[why] }] });
+  return drawerKey(raw)!;
 }
 
 const INTERNAL = new Set(['request_hash', 'response_status', 'identify_call']);
