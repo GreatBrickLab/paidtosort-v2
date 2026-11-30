@@ -4,6 +4,12 @@
 // Component names are prefixed "Scanner" so this spec can merge into pts-v2's /api/v1/openapi.json without clashes.
 import { z } from '@hono/zod-openapi';
 
+// Card-data v2 step 1 (API-RULES §18): display-safe names. Raw catalog names stay for now, deprecated and not for display.
+const RAW = 'Raw catalog text: deprecated, not for display (it can carry brand, licensed and vendor terms). Show the display name instead.';
+const raw = (field: string) => z.string().openapi({ deprecated: true, description: `${RAW} Use \`${field}\`.` });
+const DisplayName = (what: string) => z.string().min(1).openapi({ description: `${what}, cleaned by the name rules (API-RULES §18): never empty, safe to show.` });
+export const NameRulesVersion = z.string().regex(/^names-\d{4}-\d{2}-\d{2}\.\d+$/).openapi('ScannerNameRulesVersion', {
+  description: 'Which name rules made the display names in this response. A term-list change bumps it and is a CHANGELOG entry.', example: 'names-2026-11-30.1' });
 const id = (prefix: string, name: string, example: string) => z.string().regex(new RegExp(`^${prefix}_[A-Za-z0-9]{10,32}$`)).openapi(name, { example });
 export const BatchId = id('bat', 'ScannerBatchId', 'bat_7Qm2xK9pLw3RtY8v');
 export const CardId = id('crd', 'ScannerCardId', 'crd_91LxQ2mZr8TnVb4c');
@@ -79,7 +85,7 @@ export const Drawer = z.object({
 }).strict().openapi('ScannerDrawer');
 
 export const Candidate = z.object({
-  part_no: z.string(), name: z.string(), item_type: z.enum(['P', 'M']).openapi({ description: 'P = part, M = minifig' }), score: z.number().min(0).max(1),
+  part_no: z.string(), name: raw('display_name'), display_name: DisplayName('The part or minifig name'), item_type: z.enum(['P', 'M']).openapi({ description: 'P = part, M = minifig' }), score: z.number().min(0).max(1),
 }).openapi('ScannerCandidate');
 
 export const Identify = z.object({
@@ -92,7 +98,7 @@ export const ColorId = z.number().int().min(0).openapi('ScannerColorId', {
   description: 'A color number from the Catalog. The stand-in catalog numbers colors like this (5 Red, 11 Black, 1 White, 7 Blue, 156 Medium Azure); the Parts and Orders feed will settle the scheme. 0 is used for minifigs, which have no color.',
   example: 5,
 });
-export const Color = z.object({ color_id: ColorId, name: z.string(),
+export const Color = z.object({ color_id: ColorId, name: raw('display_name'), display_name: DisplayName('The color name'),
   score: z.number().min(0).max(1).nullable().openapi({ description: 'The guess fit (see ScannerColorGuess) when a color guess ranked this color for the part; null when none did (catalog order, or in `valid_colors`).' }) }).openapi('ScannerColor');
 export const ColorSource = z.enum(['sorter', 'guess', 'catalog']).openapi('ScannerColorSource', {
   description: 'Who chose a color. `sorter`: a person picked it (any pick, even of the color already shown). `guess`: it is the first color of the device\'s unverified color guess for this part (see ScannerColorGuess). `catalog`: no guess ranked any color for the part, so it is the first catalog color. On a lot (CSV and JSON exports) it is the weakest source among the lot\'s cards: catalog, then guess, then sorter. null for minifigs and for cards with no part picked.',
@@ -115,8 +121,11 @@ export const StoredColorGuess = z.object({
   ranked: z.array(RankedColor).max(12), printed: z.array(RankedColor).max(12).optional(),
 }).openapi('ScannerStoredColorGuess', { description: 'A color guess as stored on the `card.added` event.' });
 
-export const MissingFound = z.object({ part_no: z.string(), name: z.string(), color_id: ColorId, color_name: z.string(), batch_name: z.string(), drawer_code: z.string() }).strict().openapi('ScannerMissingFound');
-const FigLink = z.object({ fig_card_id: CardId, fig_batch_id: BatchId, fig_name: z.string(), batch_name: z.string(), drawer_code: z.string() }).strict().openapi('ScannerFigLink');
+export const Piece = z.object({ part_no: z.string(), name: raw('display_name'), display_name: DisplayName('The piece name'), color_id: ColorId,
+  color_name: raw('color_display_name'), color_display_name: DisplayName('The color name'), qty: z.number().int().min(1) }).strict().openapi('ScannerPiece');
+export const MissingFound = z.object({ part_no: z.string(), name: raw('display_name'), display_name: DisplayName('The piece name'), color_id: ColorId,
+  color_name: raw('color_display_name'), color_display_name: DisplayName('The color name'), batch_name: z.string(), drawer_code: z.string() }).strict().openapi('ScannerMissingFound');
+const FigLink = z.object({ fig_card_id: CardId, fig_batch_id: BatchId, fig_name: raw('fig_display_name'), fig_display_name: DisplayName('The held fig name'), batch_name: z.string(), drawer_code: z.string() }).strict().openapi('ScannerFigLink');
 
 // Card-data v2 item 2 (BRIEF-card-data-v2 §7a, API-RULES §8.3): include[]=values is a request the server may refuse, and says so.
 export const VALUES_REASONS = ['role', 'store_policy', 'not_requested'] as const;
@@ -153,14 +162,14 @@ export const Card = z.object({
   hold_reason: z.enum(['missing_piece', 'other']).nullable(), help_text: z.string().nullable(),
   merges_into: orNull(CardId).openapi({ description: 'The earlier approved card this one adds to ("+2 to existing lot")' }),
   fig_piece_count: z.number().int().min(0).nullable().openapi({ description: 'How many pieces the catalog knows for this minifig (0: Part out is not offered). null for parts.' }),
-  fig_pieces: z.array(z.object({ part_no: z.string(), name: z.string(), color_id: ColorId, color_name: z.string(), qty: z.number().int().min(1) })).nullable()
+  fig_pieces: z.array(Piece).nullable()
     .openapi({ description: 'The pieces in this minifig, for everyone (no values). null for parts.' }),
   minifig: z.object({ fig_value_cents: Cents, part_out_value_cents: Cents, currency: Currency, suggestion: z.enum(['keep', 'part_out']).nullable(),
     suggestion_reason: z.enum(['higher', 'close', 'missing_values']), pieces_known: z.number().int().min(0), pieces_valued: z.number().int().min(0), new_lot_pieces: z.number().int().min(0),
     piece_values: z.array(z.object({ part_no: z.string(), color_id: ColorId, value_cents: Cents })),
     missing_value_cents: Cents.optional(), net_if_ordered_cents: Cents.optional(), present_parts_value_cents: Cents.optional(), order_suggestion: z.enum(['order_piece', 'part_out']).nullable().optional() }).nullable()
     .openapi({ description: 'This minifig card\'s own values (whole fig, each piece, the parts total) and the keep / part-out suggestion. Sent to the sorter, team and admin roles by name (Chris, Nov 29 9:16 PM); any other role gets null. null for parts. Batch, finish and per-part values stay team and admin only. On a held fig with named missing pieces, team and admin also get missing_value_cents, net_if_ordered_cents, present_parts_value_cents and order_suggestion (L-56); sorters never do.' }),
-  missing_pieces: z.array(z.object({ part_no: z.string(), name: z.string(), color_id: ColorId, color_name: z.string(), qty: z.number().int().min(1) })).max(10).nullable()
+  missing_pieces: z.array(Piece).max(10).nullable()
     .openapi({ description: 'The pieces a held fig is missing, when the sorter named them. null otherwise. No values.' }),
   missing_found: z.array(MissingFound).nullable().openapi({ description: 'A held fig only: its named missing pieces that were found and set aside, with the batch and drawer each went to (derived from the completion events; no money). The fig stays held. null when none.' }),
   fig_match: orNull(FigLink).openapi({ description: 'The batch owner\'s held fig this undecided part would finish, or null. Same owner only (L-56).' }),
@@ -170,7 +179,7 @@ export const Card = z.object({
   currency: Currency.optional().openapi({ description: 'Sent with value_cents (team and admin only).' }),
   display: CardDisplay,
   values: ValuesStatus.openapi({ description: 'Whether this card carries per-part values (`include[]=values`), and why not. Write routes take no `include[]`, so their card says `not_requested`.' }),
-  created_at: Timestamp, updated_at: Timestamp,
+  name_rules_version: NameRulesVersion, created_at: Timestamp, updated_at: Timestamp,
 }).strict().openapi('ScannerCard');
 
 export const Batch = z.object({
@@ -179,7 +188,7 @@ export const Batch = z.object({
   estimated_value_cents: Cents.optional().openapi({ description: 'Batch value from Parts and Orders data; null when unknown. Only for the team and admin roles: omitted for sorters, who never see prices.' }),
   currency: Currency.optional().openapi({ description: 'Sent with estimated_value_cents (team and admin only).' }),
   current_drawer: orNull(DrawerCode), exports: z.number().int(), last_seq: z.number().int(), created_at: Timestamp, updated_at: Timestamp,
-  finished_at: orNull(Timestamp), processed_at: orNull(Timestamp), display: BatchDisplay,
+  finished_at: orNull(Timestamp), processed_at: orNull(Timestamp), name_rules_version: NameRulesVersion, display: BatchDisplay,
   drawers: z.array(Drawer).optional().openapi({ description: 'Only with expand[]=drawers' }),
   cards: z.array(Card).optional().openapi({ description: 'Only with expand[]=cards' }),
 }).strict().openapi('ScannerBatch');
@@ -217,13 +226,14 @@ export const ExportJson = z.object({
 
 export const Find = z.object({
   object: z.literal('find'), type: z.enum(['held', 'parts_we_need', 'fig_completion']), card_id: CardId, batch_id: BatchId, batch_name: z.string(),
-  part_no: z.string().nullable(), name: z.string(), color_id: orNull(ColorId), drawer_code: DrawerCode, reason: z.string().nullable(),
+  part_no: z.string().nullable(), name: raw('display_name'), display_name: DisplayName('The part or minifig name'), color_id: orNull(ColorId), drawer_code: DrawerCode, reason: z.string().nullable(),
   order_ref: z.string().max(40).nullable().openapi({ description: 'The open order this set-aside part is for, or null. This list is team and admin only. No amount.' }),
   missing_found: z.array(MissingFound).nullable().openapi({ description: 'type=held only: pieces of this held fig that were found and set aside, with the batch and drawer. null otherwise.' }),
-  missing_pieces: z.array(z.object({ part_no: z.string(), name: z.string(), color_id: ColorId, color_name: z.string(), qty: z.number().int().min(1) })).max(10).nullable()
+  missing_pieces: z.array(Piece).max(10).nullable()
     .openapi({ description: 'type=held only: the pieces the sorter named as missing, as on the card. null when none were named or for other types. No values.' }),
   fig_card_id: orNull(CardId), fig_batch_id: orNull(BatchId), fig_batch_name: z.string().nullable(), fig_drawer_code: z.string().nullable(), fig_name: z.string().nullable()
-    .openapi({ description: 'fig_completion only: the held fig this piece was found for, in its own batch and drawer. null otherwise.' }),
+    .openapi({ deprecated: true, description: `fig_completion only: the held fig this piece was found for, in its own batch and drawer. null otherwise. ${RAW} Use \`fig_display_name\`.` }),
+  fig_display_name: z.string().min(1).nullable().openapi({ description: 'fig_completion only: the held fig name, cleaned by the name rules (API-RULES §18). null otherwise.' }),
   at: Timestamp,
 }).openapi('ScannerFind');
 

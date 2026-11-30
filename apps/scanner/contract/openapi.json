@@ -286,7 +286,14 @@
             "type": "string"
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "deprecated": true,
+            "description": "Raw catalog text: deprecated, not for display (it can carry brand, licensed and vendor terms). Show the display name instead. Use `display_name`."
+          },
+          "display_name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The part or minifig name, cleaned by the name rules (API-RULES §18): never empty, safe to show."
           },
           "item_type": {
             "type": "string",
@@ -305,6 +312,7 @@
         "required": [
           "part_no",
           "name",
+          "display_name",
           "item_type",
           "score"
         ]
@@ -723,6 +731,9 @@
               }
             ]
           },
+          "name_rules_version": {
+            "$ref": "#/components/schemas/ScannerNameRulesVersion"
+          },
           "display": {
             "$ref": "#/components/schemas/ScannerBatchDisplay"
           },
@@ -757,6 +768,7 @@
           "updated_at",
           "finished_at",
           "processed_at",
+          "name_rules_version",
           "display"
         ],
         "additionalProperties": false
@@ -853,6 +865,12 @@
         "format": "date-time",
         "description": "UTC, ISO 8601",
         "example": "2026-11-24T17:25:00Z"
+      },
+      "ScannerNameRulesVersion": {
+        "type": "string",
+        "pattern": "^names-\\d{4}-\\d{2}-\\d{2}\\.\\d+$",
+        "description": "Which name rules made the display names in this response. A term-list change bumps it and is a CHANGELOG entry.",
+        "example": "names-2026-11-30.1"
       },
       "ScannerBatchDisplay": {
         "type": "object",
@@ -1126,32 +1144,7 @@
               "null"
             ],
             "items": {
-              "type": "object",
-              "properties": {
-                "part_no": {
-                  "type": "string"
-                },
-                "name": {
-                  "type": "string"
-                },
-                "color_id": {
-                  "$ref": "#/components/schemas/ScannerColorId"
-                },
-                "color_name": {
-                  "type": "string"
-                },
-                "qty": {
-                  "type": "integer",
-                  "minimum": 1
-                }
-              },
-              "required": [
-                "part_no",
-                "name",
-                "color_id",
-                "color_name",
-                "qty"
-              ]
+              "$ref": "#/components/schemas/ScannerPiece"
             },
             "description": "The pieces in this minifig, for everyone (no values). null for parts."
           },
@@ -1284,32 +1277,7 @@
               "null"
             ],
             "items": {
-              "type": "object",
-              "properties": {
-                "part_no": {
-                  "type": "string"
-                },
-                "name": {
-                  "type": "string"
-                },
-                "color_id": {
-                  "$ref": "#/components/schemas/ScannerColorId"
-                },
-                "color_name": {
-                  "type": "string"
-                },
-                "qty": {
-                  "type": "integer",
-                  "minimum": 1
-                }
-              },
-              "required": [
-                "part_no",
-                "name",
-                "color_id",
-                "color_name",
-                "qty"
-              ]
+              "$ref": "#/components/schemas/ScannerPiece"
             },
             "maxItems": 10,
             "description": "The pieces a held fig is missing, when the sorter named them. null otherwise. No values."
@@ -1376,6 +1344,9 @@
           "values": {
             "$ref": "#/components/schemas/ScannerValuesStatus"
           },
+          "name_rules_version": {
+            "$ref": "#/components/schemas/ScannerNameRulesVersion"
+          },
           "created_at": {
             "$ref": "#/components/schemas/Timestamp"
           },
@@ -1418,6 +1389,7 @@
           "completes",
           "display",
           "values",
+          "name_rules_version",
           "created_at",
           "updated_at"
         ],
@@ -1445,7 +1417,14 @@
             "$ref": "#/components/schemas/ScannerColorId"
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "deprecated": true,
+            "description": "Raw catalog text: deprecated, not for display (it can carry brand, licensed and vendor terms). Show the display name instead. Use `display_name`."
+          },
+          "display_name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The color name, cleaned by the name rules (API-RULES §18): never empty, safe to show."
           },
           "score": {
             "type": [
@@ -1460,6 +1439,7 @@
         "required": [
           "color_id",
           "name",
+          "display_name",
           "score"
         ]
       },
@@ -1497,6 +1477,51 @@
           "unknown"
         ]
       },
+      "ScannerPiece": {
+        "type": "object",
+        "properties": {
+          "part_no": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "deprecated": true,
+            "description": "Raw catalog text: deprecated, not for display (it can carry brand, licensed and vendor terms). Show the display name instead. Use `display_name`."
+          },
+          "display_name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The piece name, cleaned by the name rules (API-RULES §18): never empty, safe to show."
+          },
+          "color_id": {
+            "$ref": "#/components/schemas/ScannerColorId"
+          },
+          "color_name": {
+            "type": "string",
+            "deprecated": true,
+            "description": "Raw catalog text: deprecated, not for display (it can carry brand, licensed and vendor terms). Show the display name instead. Use `color_display_name`."
+          },
+          "color_display_name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The color name, cleaned by the name rules (API-RULES §18): never empty, safe to show."
+          },
+          "qty": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "part_no",
+          "name",
+          "display_name",
+          "color_id",
+          "color_name",
+          "color_display_name",
+          "qty"
+        ],
+        "additionalProperties": false
+      },
       "ScannerMissingFound": {
         "type": "object",
         "properties": {
@@ -1504,13 +1529,27 @@
             "type": "string"
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "deprecated": true,
+            "description": "Raw catalog text: deprecated, not for display (it can carry brand, licensed and vendor terms). Show the display name instead. Use `display_name`."
+          },
+          "display_name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The piece name, cleaned by the name rules (API-RULES §18): never empty, safe to show."
           },
           "color_id": {
             "$ref": "#/components/schemas/ScannerColorId"
           },
           "color_name": {
-            "type": "string"
+            "type": "string",
+            "deprecated": true,
+            "description": "Raw catalog text: deprecated, not for display (it can carry brand, licensed and vendor terms). Show the display name instead. Use `color_display_name`."
+          },
+          "color_display_name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The color name, cleaned by the name rules (API-RULES §18): never empty, safe to show."
           },
           "batch_name": {
             "type": "string"
@@ -1522,8 +1561,10 @@
         "required": [
           "part_no",
           "name",
+          "display_name",
           "color_id",
           "color_name",
+          "color_display_name",
           "batch_name",
           "drawer_code"
         ],
@@ -1539,7 +1580,14 @@
             "$ref": "#/components/schemas/ScannerBatchId"
           },
           "fig_name": {
-            "type": "string"
+            "type": "string",
+            "deprecated": true,
+            "description": "Raw catalog text: deprecated, not for display (it can carry brand, licensed and vendor terms). Show the display name instead. Use `fig_display_name`."
+          },
+          "fig_display_name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The held fig name, cleaned by the name rules (API-RULES §18): never empty, safe to show."
           },
           "batch_name": {
             "type": "string"
@@ -1552,6 +1600,7 @@
           "fig_card_id",
           "fig_batch_id",
           "fig_name",
+          "fig_display_name",
           "batch_name",
           "drawer_code"
         ],
@@ -2038,6 +2087,9 @@
               "list"
             ]
           },
+          "name_rules_version": {
+            "$ref": "#/components/schemas/ScannerNameRulesVersion"
+          },
           "data": {
             "type": "array",
             "items": {
@@ -2066,6 +2118,7 @@
         },
         "required": [
           "object",
+          "name_rules_version",
           "data",
           "has_more",
           "next_cursor",
@@ -2505,6 +2558,9 @@
               "list"
             ]
           },
+          "name_rules_version": {
+            "$ref": "#/components/schemas/ScannerNameRulesVersion"
+          },
           "data": {
             "type": "array",
             "items": {
@@ -2523,6 +2579,7 @@
         },
         "required": [
           "object",
+          "name_rules_version",
           "data",
           "has_more",
           "next_cursor"
@@ -2561,7 +2618,14 @@
             ]
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "deprecated": true,
+            "description": "Raw catalog text: deprecated, not for display (it can carry brand, licensed and vendor terms). Show the display name instead. Use `display_name`."
+          },
+          "display_name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The part or minifig name, cleaned by the name rules (API-RULES §18): never empty, safe to show."
           },
           "color_id": {
             "anyOf": [
@@ -2606,32 +2670,7 @@
               "null"
             ],
             "items": {
-              "type": "object",
-              "properties": {
-                "part_no": {
-                  "type": "string"
-                },
-                "name": {
-                  "type": "string"
-                },
-                "color_id": {
-                  "$ref": "#/components/schemas/ScannerColorId"
-                },
-                "color_name": {
-                  "type": "string"
-                },
-                "qty": {
-                  "type": "integer",
-                  "minimum": 1
-                }
-              },
-              "required": [
-                "part_no",
-                "name",
-                "color_id",
-                "color_name",
-                "qty"
-              ]
+              "$ref": "#/components/schemas/ScannerPiece"
             },
             "maxItems": 10,
             "description": "type=held only: the pieces the sorter named as missing, as on the card. null when none were named or for other types. No values."
@@ -2673,7 +2712,16 @@
               "string",
               "null"
             ],
-            "description": "fig_completion only: the held fig this piece was found for, in its own batch and drawer. null otherwise."
+            "deprecated": true,
+            "description": "fig_completion only: the held fig this piece was found for, in its own batch and drawer. null otherwise. Raw catalog text: deprecated, not for display (it can carry brand, licensed and vendor terms). Show the display name instead. Use `fig_display_name`."
+          },
+          "fig_display_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "description": "fig_completion only: the held fig name, cleaned by the name rules (API-RULES §18). null otherwise."
           },
           "at": {
             "$ref": "#/components/schemas/Timestamp"
@@ -2687,6 +2735,7 @@
           "batch_name",
           "part_no",
           "name",
+          "display_name",
           "color_id",
           "drawer_code",
           "reason",
@@ -2698,6 +2747,7 @@
           "fig_batch_name",
           "fig_drawer_code",
           "fig_name",
+          "fig_display_name",
           "at"
         ]
       }
