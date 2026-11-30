@@ -3,6 +3,7 @@ import type { Catalog } from './adapters/catalog';
 import { CURRENCY, toCents } from '../platform/conventions';
 import { figSuggestion } from './fig-value';
 import { colorChoices, checkColorShown, colorSourceOf } from './color-guess';
+import { NAME_RULES_VERSION, colorNames, figNames, partNames, pieceNames } from './display-names';
 import { EMPTY_INDEX, type FigIndex, figMatch, foundPieces, missingFound, orderSuggestion } from './fig-completion';
 import {
   type BatchState, type Card, allowedDecisions, batchValue, cardColorId, cardState, chosen, counts, finds, itemType, wantedKind,
@@ -32,7 +33,7 @@ export function batchView(row: BatchRow, seesValue: boolean) {
     id: row.id, object: 'batch' as const, name: row.name, status: row.status, condition: row.condition, note: sum.note ?? '',
     owner: { id: row.owner_user_id, name: sum.owner_name ?? '' }, counts: sum.counts, ...money(seesValue, sum.estimated_value_cents ?? null),
     current_drawer: sum.current_drawer ?? null, exports: sum.exports ?? 0, last_seq: row.last_seq, created_at: row.created_at,
-    updated_at: row.updated_at, finished_at: row.finished_at, processed_at: row.processed_at,
+    updated_at: row.updated_at, finished_at: row.finished_at, processed_at: row.processed_at, name_rules_version: NAME_RULES_VERSION,
   };
 }
 
@@ -66,7 +67,16 @@ function heldOrder(c: Card, fig: number | null, partOut: number | null, cat: Cat
 
 /** One match a card can show, by the order Web Boss set (Nov 30): an open order, then finishing a held fig, then Parts We Need. */
 const matchView = (m: { fig_card_id: string; fig_batch_id: string; fig_name: string; batch_name: string; drawer_code: string }) =>
-  ({ fig_card_id: m.fig_card_id, fig_batch_id: m.fig_batch_id, fig_name: m.fig_name, batch_name: m.batch_name, drawer_code: m.drawer_code });
+  ({ fig_card_id: m.fig_card_id, fig_batch_id: m.fig_batch_id, fig_name: m.fig_name, ...figNames(m), batch_name: m.batch_name, drawer_code: m.drawer_code });
+
+/** Card-data v2 step 1 (API-RULES §18): every catalog name goes out with its display-safe twin. */
+type Cand = { part_no: string; name: string; item_type: 'P' | 'M'; score: number };
+const candidateView = <T extends Cand>(x: T) => ({ ...x, ...partNames(x) });
+/** A fig piece or a missing piece, with the raw and display names of the part and its color. */
+export const pieceView = (cat: Catalog, x: { part_no: string; color_id: number; qty: number }) => {
+  const v = { part_no: x.part_no, name: cat.part(x.part_no)?.name ?? '', color_id: x.color_id, color_name: cat.colorName(x.color_id), qty: x.qty };
+  return { ...v, ...pieceNames(v) };
+};
 
 /** The answer to include[]=values (card-data v2 item 2): granted only to the roles that may see part values (team, admin). */
 export function valuesStatus(opts: { values?: boolean; seesValue?: boolean }) {
@@ -95,33 +105,34 @@ export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: 
       if (tier) badges.push(tier[1]);
     }
   }
-  const chip = (x: { color_id: number; fit: number | null }) => ({ color_id: x.color_id, name: cat.colorName(x.color_id), score: x.fit });
+  const colorView = (id: number, score: number | null) => { const name = cat.colorName(id); return { color_id: id, name, ...colorNames({ name }), score }; };
+  const chip = (x: { color_id: number; fit: number | null }) => colorView(x.color_id, x.fit);
   const colors = choices ? choices.ordered.slice(0, 3).map(chip) : [];
   // A color picked from More colors takes the first chip, so the chosen color is always on screen.
   if (choices && c.color_edited && c.color_id !== null && !colors.some((x) => x.color_id === c.color_id) && choices.ordered.some((x) => x.color_id === c.color_id))
     colors.splice(0, 3, chip(choices.ordered.find((x) => x.color_id === c.color_id)!), ...colors.slice(0, 2));
-  const validColors = choices ? choices.ordered.map((x) => ({ color_id: x.color_id, name: cat.colorName(x.color_id), score: null }))
-    .sort((a, b) => a.name.localeCompare(b.name) || a.color_id - b.color_id) : [];
+  const validColors = choices ? choices.ordered.map((x) => colorView(x.color_id, null))
+    .sort((a, b) => a.display_name.localeCompare(b.display_name) || a.color_id - b.color_id) : [];
   const figPieces = t === 'M' && p ? cat.figPieces(p.part_no) : null;
   let minifig = null;
   if (figPieces && p && opts.seesFigValue) minifig = minifigValues(s, c, p.part_no, figPieces, cat, Boolean(opts.seesValue));
   const photo = c.photo_id ? s.photos.find((x) => x.id === c.photo_id) : undefined;
   const identify: Record<string, unknown> = { status: c.identify.status };
-  if (c.identify.candidates) identify.candidates = c.identify.candidates;
+  if (c.identify.candidates) identify.candidates = c.identify.candidates.map(candidateView);
   if (c.identify.source) identify.source = c.identify.source;
   if (c.identify.error_code) identify.error_code = c.identify.error_code;
   if (c.identify.retry_after_s !== undefined) identify.retry_after_s = c.identify.retry_after_s;
   const out: Record<string, unknown> = {
     id: c.id, object: 'card', batch_id: s.batch.id, photo_id: c.photo_id, photo_number: photo?.number ?? null, box: c.box, drawer_code: c.drawer,
-    parent_card_id: c.parent_card_id, item_type: t, state: cardState(c), identify, pick: c.pick, chosen: p, qty: c.qty, color_id: color,
+    parent_card_id: c.parent_card_id, item_type: t, state: cardState(c), identify, pick: c.pick, chosen: p ? candidateView(p) : null, qty: c.qty, color_id: color,
     colors, valid_colors: validColors, color_source: colorSourceOf(c.color_edited, choices), note: c.note, badges, allowed_decisions: allowedDecisions(c, cat), held: c.held, hold_reason: c.hold_reason, help_text: c.help_text,
     merges_into: mergesInto(s, c, cat), fig_piece_count: figPieces ? figPieces.length : null,
-    fig_pieces: figPieces ? figPieces.map((x) => ({ part_no: x.part_no, name: cat.part(x.part_no)?.name ?? '', color_id: x.color_id, color_name: cat.colorName(x.color_id), qty: x.qty })) : null,
-    minifig, missing_pieces: c.held && c.missing?.length ? c.missing.map((m) => ({ part_no: m.part_no, name: cat.part(m.part_no)?.name ?? '', color_id: m.color_id, color_name: cat.colorName(m.color_id), qty: m.qty })) : null,
+    fig_pieces: figPieces ? figPieces.map((x) => pieceView(cat, x)) : null,
+    minifig, missing_pieces: c.held && c.missing?.length ? c.missing.map((m) => pieceView(cat, m)) : null,
     missing_found: missingFound(c, cat, new Map([...(opts.figs ?? EMPTY_INDEX).found, ...foundPieces(s)])),
     fig_match: match ? matchView(match) : null,
     completes: c.completes && c.decision === 'set_aside' ? matchView({ fig_card_id: c.completes.card_id, fig_batch_id: c.completes.batch_id, fig_name: c.completes.fig_name, batch_name: c.completes.batch_name, drawer_code: c.completes.drawer_code }) : null,
-    created_at: c.created_at, updated_at: c.updated_at,
+    name_rules_version: NAME_RULES_VERSION, created_at: c.created_at, updated_at: c.updated_at,
   };
   out.values = valuesStatus(opts);
   if (opts.values && opts.seesValue) { out.value_cents = p ? toCents(cat.value(p.part_no, color)) : null; out.currency = CURRENCY; }

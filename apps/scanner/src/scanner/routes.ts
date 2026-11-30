@@ -38,13 +38,13 @@ const W = { headers: IdempotencyHeaders };
 const WRITE_PROBLEMS = [400, 401, 403, 404, 409, 413, 415, 422] as const;
 
 export const BatchList = listOf(S.Batch, 'ScannerBatchList');
-// listOf plus the request's values status (card-data v2 item 2); built in one piece so the spec has a single ScannerCardList.
+// listOf plus the request's values status (card-data v2 item 2) and the name rules version (item 1); built in one piece so the spec has a single ScannerCardList.
 export const CardList = z.object({
-  object: z.literal('list'), data: z.array(S.Card), has_more: z.boolean(), next_cursor: z.string().nullable(),
+  object: z.literal('list'), name_rules_version: S.NameRulesVersion, data: z.array(S.Card), has_more: z.boolean(), next_cursor: z.string().nullable(),
   values: S.ValuesStatus.openapi({ description: 'The same values status as on each card in `data` (one answer per request).' }),
 }).openapi('ScannerCardList');
 export const DrawerList = listOf(S.Drawer, 'ScannerDrawerList');
-export const FindList = listOf(S.Find, 'ScannerFindList');
+export const FindList = listOf(S.Find, 'ScannerFindList', { name_rules_version: S.NameRulesVersion });
 export const EventList = z.object({ object: z.literal('list'), data: z.array(S.Event), last_seq: z.number().int(), has_more: z.boolean(), next_cursor: z.string().nullable() }).openapi('ScannerEventList');
 
 export const R = {

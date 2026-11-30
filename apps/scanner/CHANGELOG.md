@@ -2,6 +2,11 @@
 All notable changes. Format: Keep a Changelog. Contract versions follow Chris's draft process (DRAFT 1 → review → rebuild ×2 → final).
 
 ## [Unreleased] DRAFT 1, 2026-11-24 (local only, never deployed)
+### Added (Nov 30, card-data v2 step 1, name rules `names-2026-11-30.1`)
+- Display-safe names (API-RULES §18): `display_name` / `color_display_name` / `fig_display_name` beside every catalog name on cards,
+  candidates, colors, fig and missing pieces, missing-found, fig links and finds; `name_rules_version` on cards, the card list, batches and
+  the finds list. Raw `name` / `color_name` / `fig_name` are deprecated and not for display. Term list v1 is pending approval. Slice doc
+  `slices/cd1-display-names.md`.
 ### Added
 - 28 operations under `/api/v1/scanner/...`: batches, events (offline sync), drawers, photo counts, cards (crop → name), decisions, minifig part-out / hold / need-help, exports (BSX, CSV, JSON), finds, me, spec.
 - Contract generated from Zod (`contract/openapi.{json,yaml}`), Spectral rules (snake_case, Idempotency-Key on writes, 401 on every op).
