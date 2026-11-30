@@ -26,6 +26,7 @@ afterAll(async () => { await h.close(); });
 
 type Req = { method: string; path: () => string; body?: () => unknown; form?: () => FormData; tpl: string };
 const ROUTES: Record<string, Req> = {
+  scannerGetStore: { method: 'GET', tpl: '/scanner/store', path: () => '/scanner/store' },
   scannerGetMe: { method: 'GET', tpl: '/scanner/me', path: () => '/scanner/me' },
   scannerListBatches: { method: 'GET', tpl: '/scanner/batches', path: () => '/scanner/batches' },
   scannerCreateBatch: { method: 'POST', tpl: '/scanner/batches', path: () => '/scanner/batches', body: () => ({ condition: 'U' }) },
