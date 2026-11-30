@@ -64,6 +64,7 @@ export const Identify = z.object({
 
 export const Color = z.object({ color_id: z.number().int().min(0), name: z.string(), score: z.number().min(0).max(1).nullable() }).openapi('ScannerColor');
 
+export const MissingFound = z.object({ part_no: z.string(), name: z.string(), color_id: z.number().int().min(0), color_name: z.string(), batch_name: z.string(), drawer_code: z.string() }).strict().openapi('ScannerMissingFound');
 const FigLink = z.object({ fig_card_id: CardId, fig_batch_id: BatchId, fig_name: z.string(), batch_name: z.string(), drawer_code: z.string() }).strict().openapi('ScannerFigLink');
 
 export const Card = z.object({
@@ -85,6 +86,7 @@ export const Card = z.object({
     .openapi({ description: 'This minifig card\'s own values (whole fig, each piece, the parts total) and the keep / part-out suggestion. Sent to the sorter, team and admin roles by name (Chris, Nov 29 9:16 PM); any other role gets null. null for parts. Batch, finish and per-part values stay team and admin only. On a held fig with named missing pieces, team and admin also get missing_value_cents, net_if_ordered_cents, present_parts_value_cents and order_suggestion (L-56); sorters never do.' }),
   missing_pieces: z.array(z.object({ part_no: z.string(), name: z.string(), color_id: z.number().int().min(0), color_name: z.string(), qty: z.number().int().min(1) })).max(10).nullable()
     .openapi({ description: 'The pieces a held fig is missing, when the sorter named them. null otherwise. No values.' }),
+  missing_found: z.array(MissingFound).nullable().openapi({ description: 'A held fig only: its named missing pieces that were found and set aside, with the batch and drawer each went to (derived from the completion events; no money). The fig stays held. null when none.' }),
   fig_match: orNull(FigLink).openapi({ description: 'The batch owner\'s held fig this undecided part would finish, or null. Same owner only (L-56).' }),
   completes: orNull(FigLink).openapi({ description: 'The held fig this set-aside piece was used for, or null.' }),
   order_refs: z.array(z.string().min(1).max(40)).max(10).optional().openapi({ description: 'Open-order references for this part. Sent only to the team and admin roles, and only on an order_needs card. Omitted for sorters. No amounts.' }),
@@ -137,6 +139,7 @@ export const Find = z.object({
   object: z.literal('find'), type: z.enum(['held', 'parts_we_need', 'fig_completion']), card_id: CardId, batch_id: BatchId, batch_name: z.string(),
   part_no: z.string().nullable(), name: z.string(), color_id: z.number().int().nullable(), drawer_code: DrawerCode, reason: z.string().nullable(),
   order_ref: z.string().max(40).nullable().openapi({ description: 'The open order this set-aside part is for, or null. This list is team and admin only. No amount.' }),
+  missing_found: z.array(MissingFound).nullable().openapi({ description: 'type=held only: pieces of this held fig that were found and set aside, with the batch and drawer. null otherwise.' }),
   fig_card_id: orNull(CardId), fig_batch_id: orNull(BatchId), fig_batch_name: z.string().nullable(), fig_drawer_code: z.string().nullable(), fig_name: z.string().nullable()
     .openapi({ description: 'fig_completion only: the held fig this piece was found for, in its own batch and drawer. null otherwise.' }),
   at: Timestamp,

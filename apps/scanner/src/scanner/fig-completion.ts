@@ -7,9 +7,11 @@ import { CLOSE_ABS, CLOSE_PCT } from './fig-value';
 
 /** One missing piece of one held fig. */
 export interface HeldPiece { fig_card_id: string; fig_batch_id: string; fig_name: string; batch_name: string; drawer_code: string; part_no: string; color_id: number; at: string }
-/** The owner's held missing pieces in OTHER batches, and the pieces already found for a fig (fig|part|color). */
-export interface FigIndex { pieces: HeldPiece[]; found: Set<string> }
-export const EMPTY_INDEX: FigIndex = { pieces: [], found: new Set() };
+/** Where a found piece was set aside: its own batch and drawer (never money). */
+export interface Filled { part_no: string; color_id: number; batch_name: string; drawer_code: string }
+/** The owner's held missing pieces in OTHER batches, and the slots already filled (fig|part|color), with where each piece went. */
+export interface FigIndex { pieces: HeldPiece[]; found: Map<string, Filled> }
+export const EMPTY_INDEX: FigIndex = { pieces: [], found: new Map() };
 
 export const foundKey = (fig: string, part: string, color: number) => `${fig}|${part}|${color}`;
 
@@ -26,8 +28,17 @@ export function heldPieces(s: BatchState, cat: Catalog): HeldPiece[] {
 }
 
 /** Pieces in this batch already used for a held fig. */
-export function foundPieces(s: BatchState): string[] {
-  return s.cards.filter((c) => c.decision === 'set_aside' && c.completes).map((c) => foundKey(c.completes!.card_id, c.completes!.part_no, c.completes!.color_id));
+export function foundPieces(s: BatchState): [string, Filled][] {
+  return s.cards.filter((c) => c.decision === 'set_aside' && c.completes).map((c) => [foundKey(c.completes!.card_id, c.completes!.part_no, c.completes!.color_id),
+    { part_no: c.completes!.part_no, color_id: c.completes!.color_id, batch_name: s.batch.name, drawer_code: c.drawer }]);
+}
+
+/** The missing pieces of a held card that were found and set aside, with where they went (the owner's own card, and team and admin). */
+export function missingFound(c: Card, cat: Catalog, found: Map<string, Filled>) {
+  if (!c.held || !c.missing?.length) return null;
+  const out = c.missing.flatMap((m) => { const f = found.get(foundKey(c.id, m.part_no, m.color_id)); return f ? [{ part_no: m.part_no, name: cat.part(m.part_no)?.name ?? '', color_id: m.color_id,
+    color_name: cat.colorName(m.color_id), batch_name: f.batch_name, drawer_code: f.drawer_code }] : []; });
+  return out.length ? out : null;
 }
 
 /** The held fig this undecided part card would finish, newest held first, or null. */
@@ -36,7 +47,7 @@ export function figMatch(s: BatchState, c: Card, cat: Catalog, idx: FigIndex): H
   if (!p || itemType(c) !== 'P' || !isUndecided(c)) return null;
   const color = cardColorId(c, cat);
   if (color === null) return null;
-  const found = new Set([...idx.found, ...foundPieces(s)]);
+  const found = new Map([...idx.found, ...foundPieces(s)]);
   const all = [...heldPieces(s, cat), ...idx.pieces].filter((x) => x.fig_card_id !== c.id && x.part_no === p.part_no && x.color_id === color
     && !found.has(foundKey(x.fig_card_id, x.part_no, x.color_id)));
   all.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));

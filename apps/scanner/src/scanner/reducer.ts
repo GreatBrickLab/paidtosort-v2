@@ -245,7 +245,7 @@ export function finds(s: BatchState, cat: Catalog) {
   for (const c of s.cards) {
     const p = chosen(c);
     const base = { card_id: c.id, part_no: p?.part_no ?? null, name: p?.name || (p ? cat.part(p.part_no)?.name ?? '' : ''), color_id: cardColorId(c, cat), drawer_code: c.drawer, at: c.updated_at };
-    const none = { order_ref: null, fig_card_id: null, fig_batch_id: null, fig_batch_name: null, fig_drawer_code: null, fig_name: null };
+    const none = { order_ref: null, fig_card_id: null, fig_batch_id: null, fig_batch_name: null, fig_drawer_code: null, fig_name: null, missing_found: null };
     if (c.held) out.push({ type: 'held', ...base, reason: c.hold_reason, ...none });
     else if (c.decision === 'set_aside' && c.completes) {
       const f = c.completes;

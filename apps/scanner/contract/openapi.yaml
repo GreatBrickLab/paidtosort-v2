@@ -640,6 +640,13 @@ components:
               - qty
           maxItems: 10
           description: The pieces a held fig is missing, when the sorter named them. null otherwise. No values.
+        missing_found:
+          type:
+            - array
+            - "null"
+          items:
+            $ref: "#/components/schemas/ScannerMissingFound"
+          description: "A held fig only: its named missing pieces that were found and set aside, with the batch and drawer each went to (derived from the completion events; no money). The fig stays held. null when none."
         fig_match:
           anyOf:
             - $ref: "#/components/schemas/ScannerFigLink"
@@ -700,6 +707,7 @@ components:
         - fig_pieces
         - minifig
         - missing_pieces
+        - missing_found
         - fig_match
         - completes
         - created_at
@@ -814,6 +822,30 @@ components:
         - dropped
         - set_aside
         - unknown
+    ScannerMissingFound:
+      type: object
+      properties:
+        part_no:
+          type: string
+        name:
+          type: string
+        color_id:
+          type: integer
+          minimum: 0
+        color_name:
+          type: string
+        batch_name:
+          type: string
+        drawer_code:
+          type: string
+      required:
+        - part_no
+        - name
+        - color_id
+        - color_name
+        - batch_name
+        - drawer_code
+      additionalProperties: false
     ScannerFigLink:
       type: object
       properties:
@@ -1485,6 +1517,13 @@ components:
             - "null"
           maxLength: 40
           description: The open order this set-aside part is for, or null. This list is team and admin only. No amount.
+        missing_found:
+          type:
+            - array
+            - "null"
+          items:
+            $ref: "#/components/schemas/ScannerMissingFound"
+          description: "type=held only: pieces of this held fig that were found and set aside, with the batch and drawer. null otherwise."
         fig_card_id:
           anyOf:
             - $ref: "#/components/schemas/ScannerCardId"
@@ -1520,6 +1559,7 @@ components:
         - drawer_code
         - reason
         - order_ref
+        - missing_found
         - fig_card_id
         - fig_batch_id
         - fig_batch_name

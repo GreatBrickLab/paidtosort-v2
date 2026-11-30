@@ -23,7 +23,7 @@ import { Conflict, type NewEvent, Store } from './store';
 import { CROP_MAX_PX, jpegSize } from './crop';
 import { type BatchRow, batchView, cardView, drawerViews, finishSummary, summaryOf } from './views';
 import { componentFigChoice, figClearsCutoff, partsWorthAFigSearch, topIsMinifigComponent } from './fig-search';
-import { EMPTY_INDEX, type FigIndex, figMatch, foundPieces, heldPieces } from './fig-completion';
+import { EMPTY_INDEX, type FigIndex, type Filled, figMatch, foundPieces, heldPieces, missingFound } from './fig-completion';
 import { R } from './routes';
 
 registerProblemTitles({
@@ -133,11 +133,16 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
   const figsOf = new WeakMap<Ctx, FigIndex>();
   async function loadFigs(c: Ctx, row: BatchRow) {
     const e = env(c);
-    const [held, done] = await Promise.all([e.store.ownerBatchesWithFinds(row.owner_user_id, 'held'), e.store.ownerBatchesWithFinds(row.owner_user_id, 'fig_completion')]);
-    const idx: FigIndex = { pieces: [], found: new Set() };
-    for (const b of held) if (b.id !== row.id) idx.pieces.push(...heldPieces(reduce(b.id, await e.store.events(b.id)), e.catalog));
-    for (const b of done) if (b.id !== row.id) for (const k of foundPieces(reduce(b.id, await e.store.events(b.id)))) idx.found.add(k);
+    const held = (await e.store.ownerBatchesWithFinds(row.owner_user_id, 'held')).filter((b) => b.id !== row.id);
+    const idx: FigIndex = { pieces: [], found: await filledSlots(c, row.owner_user_id, [row.id, ...held.map((b) => b.id)], row.id) };
+    for (const b of held) idx.pieces.push(...heldPieces(reduce(b.id, await e.store.events(b.id)), e.catalog));
     figsOf.set(c, idx);
+  }
+  /** The slots already filled for figs held in these batches, asked of the store directly (no limit on how many newer batches there are). `skip` is read from its own state by the caller. */
+  async function filledSlots(c: Ctx, owner: string, figBatchIds: string[], skip: string | null) {
+    const e = env(c); const found = new Map<string, Filled>();
+    for (const id of await e.store.batchesFillingFigsIn(owner, figBatchIds)) if (id !== skip) for (const [k, v] of foundPieces(reduce(id, await e.store.events(id)))) found.set(k, v);
+    return found;
   }
   // Fail closed: only roles named here see batch money; sorters and any future role don't.
   const seesValue = (c: Ctx) => ['team', 'admin'].includes(principalOf(c).role);
@@ -807,8 +812,12 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
     const e = env(c); const q = valid(c, 'query');
     const p = requireScope(c, 'batches:read_all');
     const rows = (await e.store.batchesWithFinds(q.type)).filter((row) => canRead(p, row));
-    const per = await Promise.all(rows.map(async (row) => finds(reduce(row.id, await e.store.events(row.id)), e.catalog)
-      .filter((f: any) => f.type === q.type).map((f: any) => ({ object: 'find', ...f, batch_id: row.id, batch_name: row.name }))));
+    const per = await Promise.all(rows.map(async (row) => {
+      const s = reduce(row.id, await e.store.events(row.id));
+      const found = q.type === 'held' ? new Map([...await filledSlots(c, row.owner_user_id, [row.id], null), ...foundPieces(s)]) : null;
+      return finds(s, e.catalog).filter((f: any) => f.type === q.type)
+        .map((f: any) => ({ object: 'find', ...f, ...(found ? { missing_found: missingFound(findCard(s, f.card_id), e.catalog, found) } : {}), batch_id: row.id, batch_name: row.name }));
+    }));
     let all = per.flat()
       .sort((a: any, b: any) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.card_id < b.card_id ? 1 : -1));
     const cur = decodeCursor(q.cursor);
