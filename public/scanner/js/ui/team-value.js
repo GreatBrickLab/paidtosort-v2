@@ -41,3 +41,16 @@ export function pieceValue(card, i) {
   if (!m || !v || !Number.isInteger(v.value_cents) || typeof m.currency !== 'string') return null;
   return h('span', {class: 'piece-value', 'data-slot': 'piece-value'}, valueText(v.value_cents, m.currency));
 }
+
+/** A held fig that named its missing pieces (L-56): what ordering them costs, the fig after ordering vs the pieces here parted out. Team and admin only: the server sends these fields to no one else. */
+export function heldFigOrder(card) {
+  const m = card?.minifig;
+  if (!m || typeof m.currency !== 'string' || !('order_suggestion' in m)) return null;
+  const v = c => valueText(c, m.currency);
+  const cost = Number.isInteger(m.missing_value_cents) ? `Missing piece: ${v(m.missing_value_cents)}` : null;
+  const both = Number.isInteger(m.net_if_ordered_cents) && Number.isInteger(m.present_parts_value_cents)
+    ? `fig after ordering ${v(m.net_if_ordered_cents)} vs parted out ${v(m.present_parts_value_cents)}` : null;
+  const say = m.order_suggestion === 'order_piece' ? `Order the missing piece: ${both}`
+    : m.order_suggestion === 'part_out' ? `Suggested: part it out (${both})` : 'Not enough value data to suggest.';
+  return h('p', {class: 'muted', 'data-slot': 'held-fig-order'}, [cost, say].filter(Boolean).join(' · '));
+}

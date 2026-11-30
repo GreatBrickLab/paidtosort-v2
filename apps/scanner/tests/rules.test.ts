@@ -729,19 +729,22 @@ describe('Wanted finds (L-55)', () => {
 
     const loose = await addCard(h, batch.id, 'part=3005,score=0.9');
     await h.call('sorterA', 'PATCH', `/scanner/cards/${loose.json.id}`, { body: { color_id: 3 } });
-    expect((await h.call('sorterA', 'GET', `/scanner/cards/${loose.json.id}`)).json).toMatchObject({ badges: ['parts_we_need'], allowed_decisions: ['set_aside'] });
+    expect((await h.call('sorterA', 'GET', `/scanner/cards/${loose.json.id}`)).json).toMatchObject({ badges: ['wanted'], allowed_decisions: ['set_aside'] });
+    expect((await h.call('team', 'GET', `/scanner/cards/${loose.json.id}`)).json).toMatchObject({ badges: ['parts_we_need'], allowed_decisions: ['set_aside'] });
     expect((await h.call('sorterA', 'POST', `/scanner/cards/${loose.json.id}/decision`, { body: { state: 'approved' } })).status).toBe(409);
     expect((await h.call('sorterA', 'POST', `/scanner/cards/${loose.json.id}/decision`, { body: { state: 'set_aside' } })).json.state).toBe('set_aside');
 
     const head = await addCard(h, batch.id, 'part=3626');
-    expect(head.json).toMatchObject({ badges: ['parts_we_need'], allowed_decisions: ['set_aside'], chosen: { part_no: '3626' } });
+    expect(head.json).toMatchObject({ badges: ['wanted'], allowed_decisions: ['set_aside'], chosen: { part_no: '3626' } });
     expect((await h.call('sorterA', 'POST', `/scanner/cards/${head.json.id}/decision`, { body: { state: 'set_aside' } })).json.state).toBe('set_aside');
     const out = await h.call('sorterA', 'POST', `/scanner/cards/${fig.json.id}/part-out`, { body: {} });
     const piece = out.json.pieces.find((p: { chosen: { part_no: string } }) => p.chosen.part_no === '3626');
-    expect(piece).toMatchObject({ badges: ['parts_we_need'], allowed_decisions: ['set_aside'] });
+    expect(piece).toMatchObject({ badges: ['wanted'], allowed_decisions: ['set_aside'] });
+    expect((await h.call('admin', 'GET', `/scanner/cards/${piece.id}`)).json.badges).toEqual(['parts_we_need']);
 
     const order = await addCard(h, batch.id, 'part=3624');
-    expect(order.json).toMatchObject({ badges: ['order_needs'], allowed_decisions: ['set_aside'], chosen: { part_no: '3624' } });
+    expect(order.json).toMatchObject({ badges: ['wanted'], allowed_decisions: ['set_aside'], chosen: { part_no: '3624' } });
+    expect((await h.call('team', 'GET', `/scanner/cards/${order.json.id}`)).json.badges).toEqual(['order_needs']);
     expect((await h.call('sorterA', 'POST', `/scanner/cards/${order.json.id}/decision`, { body: { state: 'dropped' } })).status).toBe(409);
     expect((await h.call('sorterA', 'POST', `/scanner/cards/${order.json.id}/decision`, { body: { state: 'set_aside' } })).json.state).toBe('set_aside');
 
@@ -749,7 +752,7 @@ describe('Wanted finds (L-55)', () => {
       { client_event_id: 'want-0001-aaaa', type: 'card.decided', payload: { card_id: piece.id, state: 'set_aside' } },
     ] } });
     expect(sync.json.rejected).toEqual([]);
-    const log = (await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}/events?limit=200`)).json.data as { type: string; payload: Record<string, string> }[];
+    const log = (await h.call('team', 'GET', `/scanner/batches/${batch.id}/events?limit=200`)).json.data as { type: string; payload: Record<string, string> }[];
     const why = (id: string) => log.find((e) => e.type === 'card.decided' && e.payload.card_id === id)?.payload.wanted;
     expect(why(loose.json.id)).toBe('parts_we_need');
     expect(why(order.json.id)).toBe('order');
@@ -776,7 +779,7 @@ describe('Wanted finds (L-55)', () => {
     const { batch } = await batchWithDrawer(h);
     const id = (await addCard(h, batch.id, 'part=3624')).json.id;
     const sorter = (await h.call('sorterA', 'GET', `/scanner/cards/${id}?include[]=values`)).json;
-    expect(sorter.badges).toContain('order_needs');
+    expect(sorter.badges).toEqual(['wanted']);
     expect(sorter.allowed_decisions).toEqual(['set_aside']);
     expect(sorter).not.toHaveProperty('order_refs');
     expect(sorter).not.toHaveProperty('value_cents');
@@ -793,7 +796,8 @@ describe('Wanted finds (L-55)', () => {
     await h.call('sorterA', 'POST', `/scanner/cards/${id}/decision`, { body: { state: 'set_aside' } });
     const events = JSON.stringify((await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}/events?limit=50`)).json);
     expect(events).not.toContain('ORD-TEST-1');
-    expect(events).toMatch(/"wanted":\s*"order"/);
+    expect(events).toMatch(/"wanted":\s*true/);
+    expect(JSON.stringify((await h.call('team', 'GET', `/scanner/batches/${batch.id}/events?limit=50`)).json)).toMatch(/"wanted":\s*"order"/);
     const teamFind = (await h.call('team', 'GET', '/scanner/finds?type=parts_we_need')).json.data[0];
     expect(teamFind).toMatchObject({ part_no: '3624', reason: 'order', order_ref: 'ORD-TEST-1' });
     expect(JSON.stringify(teamFind)).not.toMatch(/"qty"|value_cents/);
@@ -812,5 +816,176 @@ describe('Wanted finds (L-55)', () => {
     }
     expect((await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}`)).json.last_seq).toBe(before);
     expect((await h.call('sorterA', 'GET', `/scanner/cards/${id}`)).json.state).toBe('pending');
+  });
+});
+
+describe('Held fig completion (L-56)', () => {
+  const HEAD = { part_no: '3626', color_id: 3, qty: 1 }; const TORSO = { part_no: '973', color_id: 1, qty: 1 };
+  /** A fig held in one finished batch of `who`, naming its missing pieces, then a later open batch of the same sorter. */
+  async function heldThenLater(who: 'sorterA' | 'sorterB' = 'sorterA', missing = [HEAD]) {
+    const first = await batchWithDrawer(h, who);
+    const fig = (await addCard(h, first.batch.id, 'fig', {}, who)).json;
+    const held = await h.call(who, 'POST', `/scanner/cards/${fig.id}/hold`, { body: { reason: 'missing_piece', missing } });
+    expect(held.status, held.text).toBe(200);
+    expect((await h.call(who, 'POST', `/scanner/batches/${first.batch.id}/finish`)).status).toBe(200);
+    const later = await batchWithDrawer(h, who);
+    return { figBatch: first.batch.id, fig: fig.id, batch: later.batch.id, figSeq: (await h.call(who, 'GET', `/scanner/batches/${first.batch.id}`)).json.last_seq };
+  }
+
+  test('LOCK hold-missing-piece: Hold can name the missing pieces of that fig only; anything else is 400', async () => {
+    const { batch } = await batchWithDrawer(h);
+    const fig = (await addCard(h, batch.id, 'fig')).json.id;
+    const hold = (missing: unknown) => h.call('sorterA', 'POST', `/scanner/cards/${fig}/hold`, { body: { reason: 'missing_piece', missing } });
+    for (const bad of [[{ part_no: '3005', color_id: 3, qty: 1 }], [{ ...TORSO, color_id: 7 }], [{ ...TORSO, qty: 2 }], [TORSO, TORSO], []]) {
+      const r = conforms(await hold(bad), 'POST', '/scanner/cards/{card_id}/hold');
+      expect(r.status, JSON.stringify(bad)).toBe(400);
+      expect(r.json.code).toBe('invalid_request');
+    }
+    expect((await h.call('sorterA', 'GET', `/scanner/cards/${fig}`)).json.state).toBe('pending');
+    const plain = conforms(await h.call('sorterA', 'POST', `/scanner/cards/${fig}/hold`, { body: { reason: 'missing_piece' } }), 'POST', '/scanner/cards/{card_id}/hold');
+    expect(plain.json).toMatchObject({ state: 'set_aside', held: true, missing_pieces: null });
+    await h.call('sorterA', 'POST', `/scanner/cards/${fig}/reopen`);
+    const named = conforms(await hold([TORSO, HEAD]), 'POST', '/scanner/cards/{card_id}/hold');
+    expect(named.status).toBe(200);
+    expect(named.json.missing_pieces).toEqual([
+      { part_no: '973', name: 'Torso', color_id: 1, color_name: expect.any(String), qty: 1 },
+      { part_no: '3626', name: 'Minifigure, Head', color_id: 3, color_name: expect.any(String), qty: 1 }]);
+    await h.call('sorterA', 'POST', `/scanner/cards/${fig}/reopen`);
+    expect((await h.call('sorterA', 'GET', `/scanner/cards/${fig}`)).json.missing_pieces).toBeNull();
+    const part = (await addCard(h, batch.id, 'part=973,score=0.97')).json.id;
+    expect((await h.call('sorterA', 'POST', `/scanner/cards/${part}/hold`, { body: { reason: 'missing_piece', missing: [TORSO] } })).json.code).toBe('not_a_minifig');
+  });
+
+  test('LOCK fig-completion-match: a part and color that a held fig is missing shows the match only for the same owner\'s held figs', async () => {
+    const a = await heldThenLater('sorterA', [TORSO, HEAD]);
+    const head = conforms(await addCard(h, a.batch, 'part=3626'), 'POST', T).json;
+    expect(head).toMatchObject({ badges: ['held_fig'], allowed_decisions: ['set_aside'], fig_match: { fig_card_id: a.fig, fig_batch_id: a.figBatch, fig_name: 'Town Figure (test)', drawer_code: 'TEST-A1' } });
+    expect((await h.call('team', 'GET', `/scanner/cards/${head.id}`)).json.fig_match).toMatchObject({ fig_card_id: a.fig });
+    const torso = (await addCard(h, a.batch, 'part=973,score=0.97')).json.id;
+    const t1 = (await h.call('sorterA', 'PATCH', `/scanner/cards/${torso}`, { body: { color_id: 1 } })).json;
+    expect(t1).toMatchObject({ badges: ['held_fig'], fig_match: { fig_card_id: a.fig } });
+    expect(t1.allowed_decisions).toContain('approved'); // Keep as part
+    const kept = (await h.call('sorterA', 'POST', `/scanner/cards/${torso}/decision`, { body: { state: 'approved' } })).json;
+    expect(kept).toMatchObject({ state: 'approved', fig_match: null, completes: null });
+    const other = (await addCard(h, a.batch, 'part=973,score=0.97')).json.id;
+    expect((await h.call('sorterA', 'PATCH', `/scanner/cards/${other}`, { body: { color_id: 7 } })).json.fig_match).toBeNull(); // another color
+
+    const b = await batchWithDrawer(h, 'sorterB');
+    const bHead = (await addCard(h, b.batch.id, 'part=3626', {}, 'sorterB')).json;
+    expect(bHead).toMatchObject({ badges: ['wanted'], fig_match: null });
+    for (const path of [`/scanner/cards/${bHead.id}`, `/scanner/batches/${b.batch.id}?expand[]=cards`, `/scanner/batches/${b.batch.id}/cards`, `/scanner/batches/${b.batch.id}/events?limit=50`]) {
+      const text = (await h.call('sorterB', 'GET', path)).text;
+      expect(text, path).not.toContain(a.fig); expect(text, path).not.toContain(a.figBatch);
+    }
+    expect((await h.call('sorterB', 'GET', `/scanner/cards/${a.fig}`)).status).toBe(404);
+  });
+
+  test('LOCK fig-completion-use: Use for that fig re-checks the match, sets the piece aside with the link, never writes the other batch, and lists a fig_completion find', async () => {
+    const a = await heldThenLater();
+    const head = (await addCard(h, a.batch, 'part=3626')).json.id;
+    const use = (card: string, body: Record<string, string>, who: 'sorterA' | 'sorterB' = 'sorterA') => h.call(who, 'POST', `/scanner/cards/${card}/use-for-fig`, { body });
+    const plain = (await addCard(h, a.batch)).json.id; // a Plate 1 x 2: not a piece of that fig
+    expect(conforms(await use(plain, { fig_card_id: a.fig, fig_batch_id: a.figBatch }), 'POST', '/scanner/cards/{card_id}/use-for-fig').json.code).toBe('no_fig_match');
+    expect((await use(head, { fig_card_id: plain, fig_batch_id: a.figBatch })).json.code).toBe('no_fig_match');
+    expect((await use(head, { fig_card_id: a.fig, fig_batch_id: a.batch })).json.code).toBe('no_fig_match');
+    const ok = conforms(await use(head, { fig_card_id: a.fig, fig_batch_id: a.figBatch }), 'POST', '/scanner/cards/{card_id}/use-for-fig');
+    expect(ok.status).toBe(200);
+    expect(ok.json).toMatchObject({ state: 'set_aside', fig_match: null, completes: { fig_card_id: a.fig, fig_batch_id: a.figBatch, fig_name: 'Town Figure (test)', drawer_code: 'TEST-A1' } });
+    expect(ok.json.badges).toEqual(['held_fig']); // used for the fig, not Wanted found
+    expect((await h.call('sorterA', 'GET', `/scanner/batches/${a.figBatch}`)).json.last_seq).toBe(a.figSeq);
+    expect((await h.call('sorterA', 'GET', `/scanner/cards/${a.fig}`)).json).toMatchObject({ state: 'set_aside', held: true });
+    const again = (await addCard(h, a.batch, 'part=3626')).json;
+    expect(again).toMatchObject({ fig_match: null, badges: ['wanted'] }); // that piece is found already
+    expect((await use(again.id, { fig_card_id: a.fig, fig_batch_id: a.figBatch })).json.code).toBe('no_fig_match');
+
+    const b = await batchWithDrawer(h, 'sorterB');
+    const bHead = (await addCard(h, b.batch.id, 'part=3626', {}, 'sorterB')).json.id;
+    expect((await use(bHead, { fig_card_id: a.fig, fig_batch_id: a.figBatch }, 'sorterB')).json.code).toBe('no_fig_match');
+
+    const found = conforms(await h.call('admin', 'GET', '/scanner/finds?type=fig_completion'), 'GET', '/scanner/finds').json.data;
+    expect(found).toEqual([expect.objectContaining({ type: 'fig_completion', card_id: head, batch_id: a.batch, part_no: '3626', color_id: 3,
+      fig_card_id: a.fig, fig_batch_id: a.figBatch, fig_name: 'Town Figure (test)', fig_drawer_code: 'TEST-A1', order_ref: null })]);
+    expect(JSON.stringify(found)).not.toMatch(/value_cents|"currency"/);
+    expect((await h.call('sorterA', 'GET', '/scanner/finds?type=fig_completion')).status).toBe(403);
+    expect((await h.call('sorterA', 'POST', `/scanner/cards/${head}/reopen`)).json).toMatchObject({ completes: null, fig_match: { fig_card_id: a.fig } });
+  });
+
+  test('LOCK held-fig-order-suggestion: missing piece cost, value after ordering and the order or part-out suggestion are team and admin only', async () => {
+    const { batch } = await batchWithDrawer(h);
+    const fig = (await addCard(h, batch.id, 'fig')).json.id;
+    await h.call('sorterA', 'POST', `/scanner/cards/${fig}/hold`, { body: { reason: 'missing_piece', missing: [HEAD] } });
+    for (const who of ['team', 'admin'] as const) {
+      const m = conforms(await h.call(who, 'GET', `/scanner/cards/${fig}`), 'GET', '/scanner/cards/{card_id}').json.minifig;
+      expect(m, who).toMatchObject({ fig_value_cents: 450, part_out_value_cents: 830, missing_value_cents: 600, net_if_ordered_cents: -150, present_parts_value_cents: 230, order_suggestion: 'part_out' });
+    }
+    const sorter = conforms(await h.call('sorterA', 'GET', `/scanner/cards/${fig}?include[]=values`), 'GET', '/scanner/cards/{card_id}').json;
+    expect(sorter.minifig).toMatchObject({ fig_value_cents: 450 });
+    for (const k of ['missing_value_cents', 'net_if_ordered_cents', 'present_parts_value_cents', 'order_suggestion']) expect(sorter.minifig, k).not.toHaveProperty(k);
+    expect(sorter.missing_pieces).toEqual([expect.objectContaining({ part_no: '3626', color_id: 3 })]);
+    expect(JSON.stringify(sorter.missing_pieces)).not.toMatch(/cents|currency/);
+    const plain = (await addCard(h, batch.id, 'fig')).json.id;
+    await h.call('sorterA', 'POST', `/scanner/cards/${plain}/hold`, { body: { reason: 'missing_piece' } });
+    expect((await h.call('admin', 'GET', `/scanner/cards/${plain}`)).json.minifig).not.toHaveProperty('order_suggestion');
+  });
+
+  test('LOCK fig-completion-route-only: a device can\'t send completes or missing through sync', async () => {
+    const a = await heldThenLater();
+    const head = (await addCard(h, a.batch, 'part=3626')).json.id;
+    const fig = (await addCard(h, a.batch, 'fig')).json.id;
+    const before = (await h.call('sorterA', 'GET', `/scanner/batches/${a.batch}`)).json.last_seq;
+    const send = (payload: Record<string, unknown>, key: string) => h.call('sorterA', 'POST', `/scanner/batches/${a.batch}/events`,
+      { body: { events: [{ client_event_id: key, type: 'card.decided', payload }] } });
+    const sends: [Record<string, unknown>, string][] = [
+      [{ card_id: head, state: 'set_aside', completes: { batch_id: a.figBatch, card_id: a.fig, part_no: '3626', color_id: 3, fig_name: 'x', batch_name: 'x', drawer_code: 'TEST-A1' } }, 'fig-route-0001'],
+      [{ card_id: fig, state: 'set_aside', held: true, hold_reason: 'missing_piece', missing: [HEAD] }, 'fig-route-0002'],
+    ];
+    for (const [payload, key] of sends) {
+      const r = await send(payload, key);
+      expect(r.json.acks).toEqual([]);
+      expect(r.json.rejected[0].reason).toBe('route_only');
+    }
+    expect((await h.call('sorterA', 'GET', `/scanner/batches/${a.batch}`)).json.last_seq).toBe(before);
+    expect((await h.call('admin', 'GET', '/scanner/finds?type=fig_completion')).json.data).toEqual([]);
+  });
+
+  test('LOCK wanted-kind-team-only: a sorter\'s card, finds and events answers never reveal order_needs or wanted order', async () => {
+    const { batch } = await batchWithDrawer(h);
+    const order = (await addCard(h, batch.id, 'part=3624')).json.id;
+    const pwn = (await addCard(h, batch.id, 'part=3626')).json.id;
+    for (const id of [order, pwn]) await h.call('sorterA', 'POST', `/scanner/cards/${id}/decision`, { body: { state: 'set_aside' } });
+    const order2 = (await addCard(h, batch.id, 'part=3624')).json.id;
+    const NEVER = /order_needs|parts_we_need|"wanted":\s*"|ORD-TEST-1|order_ref/;
+    const paths = [`/scanner/cards/${order}`, `/scanner/cards/${order2}?include[]=values`, `/scanner/cards/${pwn}`, `/scanner/batches/${batch.id}/cards`,
+      `/scanner/batches/${batch.id}?expand[]=cards&include[]=values`, `/scanner/batches/${batch.id}/events?limit=50`];
+    for (const path of paths) expect((await h.call('sorterA', 'GET', path)).text, path).not.toMatch(NEVER);
+    expect((await h.call('sorterA', 'GET', `/scanner/cards/${order2}`)).json.badges).toEqual(['wanted']);
+    for (const type of ['held', 'parts_we_need', 'fig_completion']) expect((await h.call('sorterA', 'GET', `/scanner/finds?type=${type}`)).status, type).toBe(403);
+    expect((await h.call('team', 'GET', `/scanner/cards/${order2}`)).json.badges).toEqual(['order_needs']);
+    expect((await h.call('team', 'GET', `/scanner/batches/${batch.id}/events?limit=50`)).text).toMatch(/"wanted":\s*"order"/);
+  });
+
+  test('Wanted found leaves out ordinary set-asides (A&S #43 I4)', async () => {
+    const { batch } = await batchWithDrawer(h);
+    const plain = (await addCard(h, batch.id)).json.id;
+    const wanted = (await addCard(h, batch.id, 'part=3626')).json.id;
+    for (const id of [plain, wanted]) expect((await h.call('sorterA', 'POST', `/scanner/cards/${id}/decision`, { body: { state: 'set_aside' } })).status).toBe(200);
+    const ids = (await h.call('admin', 'GET', '/scanner/finds?type=parts_we_need')).json.data.map((f: { card_id: string }) => f.card_id);
+    expect(ids).toContain(wanted);
+    expect(ids).not.toContain(plain);
+  });
+
+  test('LOCK whole-fig-not-wanted: a fig on the wanted list is still a fig, never the wanted flag (A&S #43 I5)', async () => {
+    const cat = new FixtureCatalog();
+    expect(cat.wantedFor('cty0002', 0)).toEqual({ qty: 1 }); // the fixture lists this whole fig
+    const { batch } = await batchWithDrawer(h);
+    const fig = (await addCard(h, batch.id, 'fig=cty0002')).json;
+    expect(fig).toMatchObject({ item_type: 'M', chosen: { part_no: 'cty0002' } });
+    for (const who of ['sorterA', 'team'] as const) {
+      const c = (await h.call(who, 'GET', `/scanner/cards/${fig.id}`)).json;
+      expect(c.badges, who).toEqual([]);
+      expect(c.allowed_decisions, who).toContain('approved');
+    }
+    expect((await h.call('sorterA', 'POST', `/scanner/cards/${fig.id}/decision`, { body: { state: 'approved' } })).status).toBe(200);
+    expect((await h.call('admin', 'GET', '/scanner/finds?type=parts_we_need')).json.data).toEqual([]);
   });
 });

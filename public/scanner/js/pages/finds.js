@@ -1,4 +1,4 @@
-// Finds for team and admin: Held figs and Wanted found. A sorter gets the closed panel and no request.
+// Finds for team and admin: Held figs, Wanted found and Pieces found (for held figs). A sorter gets the closed panel and no request.
 // Neither list has an amount. Order refs show only here, and only for an open-order find.
 import {h, clear, put} from '../ui/dom.js';
 import {swatch} from '../ui/card.js';
@@ -6,7 +6,8 @@ import {listFinds, reason} from '../api.js';
 import {gatePanel, whoAmI} from '../ui/gate.js';
 import {applyTheme} from '../prefs.js';
 
-const TABS = [{id: 'held', label: 'Held figs', type: 'held'}, {id: 'wanted', label: 'Wanted found', type: 'parts_we_need'}];
+const TABS = [{id: 'held', label: 'Held figs', type: 'held'}, {id: 'wanted', label: 'Wanted found', type: 'parts_we_need'}, {id: 'completion', label: 'Pieces found', type: 'fig_completion'}];
+const EMPTY = {held: 'No held figs.', wanted: 'No wanted parts found.', completion: 'No pieces found for held figs.'};
 const HELD = {missing_piece: 'Held: a piece is missing'};
 const day = t => new Date(t).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago'});
 const canSee = me => (me?.key.scopes ?? []).includes('batches:read_all');
@@ -34,14 +35,14 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
   function row(f) {
     const title = f.part_no ? [h('span', {class: 'mono part-no'}, f.part_no), f.name ? [' ', h('span', {class: 'part-name'}, f.name)] : null] : (f.name || 'Held fig');
     const dot = Number.isInteger(f.color_id) && f.color_id > 0 ? swatch(f.color_id) : null;
-    const why = ui.tab === 'wanted'
-      ? (f.reason === 'order' ? 'An open order needs this part.' : 'Parts We Need')
-      : (HELD[f.reason] || 'Held');
+    const why = ui.tab === 'wanted' ? (f.reason === 'order' ? 'An open order needs this part.' : 'Parts We Need')
+      : ui.tab === 'completion' ? `Piece found for held fig ${f.fig_name}` : (HELD[f.reason] || 'Held');
     return h('li', {class: 'batch-row', 'data-card': f.card_id},
       h('h2', {class: 'batch-name'}, dot, dot ? ' ' : null, title),
       h('p', {}, why),
       f.order_ref ? h('p', {class: 'mono'}, f.order_ref) : null,
-      h('p', {class: 'muted'}, [`Drawer ${f.drawer_code}`, f.batch_name, day(f.at)].filter(Boolean).join(' · ')),
+      h('p', {class: 'muted'}, [`${f.fig_batch_id ? 'Piece in drawer' : 'Drawer'} ${f.drawer_code}`, f.batch_name, day(f.at)].filter(Boolean).join(' · ')),
+      f.fig_batch_id ? h('p', {class: 'muted'}, [`Fig in drawer ${f.fig_drawer_code}`, f.fig_batch_name].join(' · ')) : null,
       h('div', {class: 'row-inline'}, h('a', {class: 'btn btn-line', href: `/scanner/batch?id=${encodeURIComponent(f.batch_id)}`, 'data-action': 'open-find'},
         'Open', h('span', {class: 'sr-only'}, ` ${f.name || f.part_no || 'find'} in ${f.batch_name}`))));
   }
@@ -64,7 +65,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
       page.push(tabs());
       if (ui.loadError) page.push(h('div', {class: 'row-note tone-bad'}, h('p', {}, `Couldn't load finds. ${ui.loadError}`),
         h('div', {class: 'row-inline'}, h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'reload-list'}, 'Try again'))));
-      const empty = ui.tab === 'wanted' ? 'No wanted parts found.' : 'No held figs.';
+      const empty = EMPTY[ui.tab];
       page.push(h('section', {id: 'finds-panel', role: 'tabpanel', 'aria-labelledby': `finds-tab-${ui.tab}`},
         ui.rows.length ? h('ul', {class: 'plain'}, ui.rows.map(row)) : h('p', {class: 'muted'}, empty),
         ui.cursor ? h('div', {class: 'row-inline'}, h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'more-finds'}, 'Show more')) : null));
@@ -77,7 +78,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
   root.addEventListener('click', async e => {
     const el = e.target.closest('[data-action]'); if (!el || el.tagName === 'A') return;
     if (el.dataset.action === 'finds-tab' && canSee(ui.me)) {
-      const next = el.dataset.index === 'wanted' ? 'wanted' : 'held';
+      const next = tabOf(el.dataset.index).id;
       if (next === ui.tab) return;
       ui.tab = next; ui.cursor = null; ui.rows = []; ui.loadError = null;
       await load(); ui.focus = `#finds-tab-${ui.tab}`; return render();

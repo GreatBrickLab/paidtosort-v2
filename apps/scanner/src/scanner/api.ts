@@ -23,12 +23,13 @@ import { Conflict, type NewEvent, Store } from './store';
 import { CROP_MAX_PX, jpegSize } from './crop';
 import { type BatchRow, batchView, cardView, drawerViews, finishSummary, summaryOf } from './views';
 import { componentFigChoice, figClearsCutoff, partsWorthAFigSearch, topIsMinifigComponent } from './fig-search';
+import { EMPTY_INDEX, type FigIndex, figMatch, foundPieces, heldPieces } from './fig-completion';
 import { R } from './routes';
 
 registerProblemTitles({
   open_batch_exists: 'You already have an open batch', no_cards: 'This batch has no cards', cards_undecided: 'Some cards are not decided yet',
   batch_finished: 'This batch is finished', batch_processed: 'This batch is processed', not_finished: 'This batch is not finished',
-  decision_not_allowed: 'That choice is not allowed for this card', not_a_minifig: 'This card is not a minifig', pieces_decided: 'Some of this fig\'s pieces are already decided', retry_not_needed: 'This card does not need a retry',
+  decision_not_allowed: 'That choice is not allowed for this card', not_a_minifig: 'This card is not a minifig', pieces_decided: 'Some of this fig\'s pieces are already decided', no_fig_match: 'This piece does not finish that held fig', retry_not_needed: 'This card does not need a retry',
   card_decided: 'Reopen this card before changing it', no_drawer_open: 'Scan a drawer label first', crop_too_large: 'The crop is too large (max 300 KB)',
   rate_limited: 'Naming limit reached', recognizer_not_configured: 'Part naming is not switched on here', catalog_not_configured: 'The part catalog is not connected here', batch_event_limit: 'This batch is full; finish it and start a new one', too_many_crops: 'Send one crop per request', write_conflict: 'Too many changes to this batch at once', constraint_violation: 'A value broke a storage rule', id_service_busy: 'The part namer is busy', id_service_error: 'The part namer had an error', id_service_timeout: 'The part namer timed out',
 });
@@ -122,13 +123,27 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
     const batchId = await e.store.cardBatch(cardId);
     if (mode === 'write') requireScope(c, 'scan:write');
     if (!batchId) throw problem(404, 'not_found', { detail: 'No such card' });
-    return mode === 'write' ? ownedBatch(c, e.store, batchId) : readableBatch(c, e.store, batchId);
+    const got = await (mode === 'write' ? ownedBatch(c, e.store, batchId) : readableBatch(c, e.store, batchId));
+    await loadFigs(c, got.row);
+    return got;
+  }
+
+  // Slice 6c.4 (L-56): the held figs a scan in this batch could finish. Built from the batch OWNER's other batches only, never the
+  // reader's, so a team member opening a sorter's batch sees that sorter's matches and no sorter sees another sorter's held figs.
+  const figsOf = new WeakMap<Ctx, FigIndex>();
+  async function loadFigs(c: Ctx, row: BatchRow) {
+    const e = env(c);
+    const [held, done] = await Promise.all([e.store.ownerBatchesWithFinds(row.owner_user_id, 'held'), e.store.ownerBatchesWithFinds(row.owner_user_id, 'fig_completion')]);
+    const idx: FigIndex = { pieces: [], found: new Set() };
+    for (const b of held) if (b.id !== row.id) idx.pieces.push(...heldPieces(reduce(b.id, await e.store.events(b.id)), e.catalog));
+    for (const b of done) if (b.id !== row.id) for (const k of foundPieces(reduce(b.id, await e.store.events(b.id)))) idx.found.add(k);
+    figsOf.set(c, idx);
   }
   // Fail closed: only roles named here see batch money; sorters and any future role don't.
   const seesValue = (c: Ctx) => ['team', 'admin'].includes(principalOf(c).role);
   const includeValues = (c: Ctx) => (valid(c, 'query')?.['include[]'] ?? []).includes('values');
   const seesFigValue = (c: Ctx) => seesFigValues(principalOf(c).role); // L-40 narrowed for the minifig object only (L-54)
-  const cardOut = (c: Ctx, s: BatchState, card: Card) => cardView(s, card, env(c).catalog, { values: includeValues(c), seesValue: seesValue(c), seesFigValue: seesFigValue(c) });
+  const cardOut = (c: Ctx, s: BatchState, card: Card) => cardView(s, card, env(c).catalog, { values: includeValues(c), seesValue: seesValue(c), seesFigValue: seesFigValue(c), figs: figsOf.get(c) ?? EMPTY_INDEX });
 
   // ---------- me ----------
   const gate = (c: Ctx) => { const p = principalOf(c); if (!hasScope(p, 'batches:read')) throw problem(403, 'forbidden', { need: 'batches:read' }); return p; };
@@ -185,7 +200,7 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
     if (exp.length) {
       const s = reduce(batch_id, await e.store.events(batch_id));
       if (exp.includes('drawers')) out.drawers = drawerViews(s);
-      if (exp.includes('cards')) out.cards = orderedCards(s).map((card) => cardOut(c, s, card));
+      if (exp.includes('cards')) { await loadFigs(c, row); out.cards = orderedCards(s).map((card) => cardOut(c, s, card)); }
     }
     return json(c, out);
   });
@@ -254,7 +269,7 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
     const page = evs.slice(0, q.limit);
     const more = evs.length > q.limit;
     return json(c, { object: 'list', data: page.map((x) => ({ id: `evt_${batch_id.slice(4)}${String(x.seq).padStart(6, '0')}`, seq: x.seq, type: x.type,
-      payload: stripInternal(x.payload), user_id: x.user_id, key_id: x.key_id ?? null, device_id: x.device_id, at: x.at })),
+      payload: stripInternal(x.payload, seesValue(c)), user_id: x.user_id, key_id: x.key_id ?? null, device_id: x.device_id, at: x.at })),
       last_seq: row.last_seq, has_more: more, next_cursor: more ? encodeCursor({ s: page[page.length - 1].seq }) : null });
   });
 
@@ -273,7 +288,7 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
       const all = [...events];
       for (const ev of body.events) {
         if (known.has(ev.client_event_id)) { acks.push({ client_event_id: ev.client_event_id, seq: known.get(ev.client_event_id)!, replayed: true }); continue; }
-        const payload = stripInternal(ev.payload as Record<string, any>);
+        const payload = stripInternal(ev.payload as Record<string, any>, true);
         if (ev.type === 'drawer.opened' && normDrawer(payload.code)) payload.code = normDrawer(payload.code);
         if (JSON.stringify(payload).length > 7000) { rejected.push({ client_event_id: ev.client_event_id, reason: 'payload_too_large' }); continue; }
         if (row.last_seq + fresh.length + 1 > e.maxEvents) { rejected.push({ client_event_id: ev.client_event_id, reason: 'batch_event_limit' }); continue; }
@@ -338,7 +353,8 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
   // ---------- cards ----------
   add(R.listCards, async (c) => {
     const e = env(c); const { batch_id } = valid(c, 'param'); const q = valid(c, 'query');
-    await readableBatch(c, e.store, batch_id);
+    const { row } = await readableBatch(c, e.store, batch_id);
+    await loadFigs(c, row);
     const s = reduce(batch_id, await e.store.events(batch_id));
     const drawer = q.drawer !== undefined ? normDrawer(q.drawer) : undefined;
     let list = orderedCards(s).filter((card) => {
@@ -440,7 +456,8 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
 
   add(R.createCard, async (c) => {
     const e = env(c); const { batch_id } = valid(c, 'param');
-    const { p } = await ownedBatch(c, e.store, batch_id);
+    const { p, row } = await ownedBatch(c, e.store, batch_id);
+    await loadFigs(c, row);
     const crop = await cropFrom(c);
     let meta: any;
     try { meta = JSON.parse(valid(c, 'form').meta); } catch { throw problem(400, 'invalid_request', { errors: [{ field: 'form.meta', message: 'meta must be JSON text' }] }); }
@@ -688,7 +705,37 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
         const fig = findCard(s, card_id);
         if (itemType(fig) !== 'M') throw problem(409, 'not_a_minifig', { card_id });
         if (!isUndecided(fig)) throw problem(409, 'decision_not_allowed', { card_id, detail: 'Reopen the fig first.' });
-        return [{ type: 'card.decided', payload: { card_id, state: 'set_aside', held: true, hold_reason: body.reason } }];
+        if (!body.missing) return [{ type: 'card.decided', payload: { card_id, state: 'set_aside', held: true, hold_reason: body.reason } }];
+        const known = e.catalog.figPieces(chosen(fig)!.part_no);
+        const seen = new Set<string>();
+        const missing = (body.missing as { part_no: string; color_id: number; qty: number }[]).map((m, i) => {
+          const no = e.catalog.mainNumber(m.part_no); const k = `${no}|${m.color_id}`;
+          const piece = known.find((x) => e.catalog.mainNumber(x.part_no) === no && x.color_id === m.color_id);
+          if (!piece || seen.has(k) || m.qty > (piece.qty ?? 1)) throw problem(400, 'invalid_request', { errors: [{ field: `json.missing.${i}`, message: piece && !seen.has(k) ? 'More than this fig has' : 'Not a piece of this fig' }] });
+          seen.add(k);
+          return { part_no: no, color_id: m.color_id, qty: m.qty };
+        });
+        return [{ type: 'card.decided', payload: { card_id, state: 'set_aside', held: true, hold_reason: body.reason, missing } }];
+      },
+      respond: (s, _r, _f, replay) => json(c, cardOut(c, s, findCard(s, card_id)), 200, replay) });
+  });
+
+  // Slice 6c.4 (L-56). Writes only this piece's batch; the fig's batch is read for the re-check and never changed.
+  add(R.useForFig, async (c) => {
+    const e = env(c); const { card_id } = valid(c, 'param'); const body = valid(c, 'json');
+    const { row } = await cardBatch(c, card_id, 'write');
+    const noMatch = () => problem(409, 'no_fig_match', { card_id, detail: 'This piece no longer matches that held fig.' });
+    return write(c, row.id, { body, status: 200,
+      run: (s) => {
+        openOnly(s);
+        const card = findCard(s, card_id);
+        // An open order comes first: the piece goes to the order, and the sorter is not told why (A&S #43 I1).
+        if (!allowedDecisions(card, e.catalog).includes('set_aside') || wantedKind(card, e.catalog) === 'order') throw problem(409, 'decision_not_allowed', { card_id });
+        const idx = figsOf.get(c) ?? EMPTY_INDEX;
+        const m = figMatch(s, card, e.catalog, { pieces: idx.pieces.filter((x) => x.fig_card_id === body.fig_card_id && x.fig_batch_id === body.fig_batch_id), found: idx.found });
+        if (!m || m.fig_card_id !== body.fig_card_id || m.fig_batch_id !== body.fig_batch_id) throw noMatch();
+        return [{ type: 'card.decided', payload: { card_id, state: 'set_aside', completes: { batch_id: m.fig_batch_id, card_id: m.fig_card_id, part_no: m.part_no, color_id: m.color_id,
+          fig_name: m.fig_name, batch_name: m.batch_name, drawer_code: m.drawer_code } } }];
       },
       respond: (s, _r, _f, replay) => json(c, cardOut(c, s, findCard(s, card_id)), 200, replay) });
   });
@@ -775,4 +822,9 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
 }
 
 const INTERNAL = new Set(['request_hash', 'response_status', 'identify_call']);
-function stripInternal(p: Record<string, any>) { const o: Record<string, any> = {}; for (const [k, v] of Object.entries(p || {})) if (!INTERNAL.has(k)) o[k] = v; return o; }
+// Which list wanted a set-aside part (an open order or Parts We Need) is team and admin only; a sorter's log says only that it was wanted (A&S #43 I1).
+function stripInternal(p: Record<string, any>, seesValue: boolean) {
+  const o: Record<string, any> = {};
+  for (const [k, v] of Object.entries(p || {})) if (!INTERNAL.has(k)) o[k] = k === 'wanted' && !seesValue ? true : v;
+  return o;
+}

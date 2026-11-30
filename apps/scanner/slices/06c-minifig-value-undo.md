@@ -256,8 +256,10 @@ Tests (L-56)
 
 1. Sorters and fig values: Nov 23 R1 #25 said whole-fig and part-out values show to everyone; L-40 (Nov 29) said sorters never see a
    value. Answered Nov 29 9:16 PM: "Sorters can see the fig and part prices too." Built in 6c.2: L-40 is narrowed for the minifig card only.
-2. "Same team" for a fig-completion match: built as the same owner's held figs. Should other sorters' held figs match?
-3. When a piece is wanted by an open order and also finishes a held fig, which wins? Built as: order first.
+2. "Same team" for a fig-completion match. Answered by Web Boss, Nov 30: the same owner (the sorter who held the fig); team and
+   admin may see that owner's matches; no sorter sees another sorter's held figs.
+3. When a piece is wanted by an open order and also finishes a held fig, which wins? Answered by Web Boss, Nov 30: an open order
+   first, then a held fig, then Parts We Need. One badge only.
 4. A wanted whole fig (on Parts We Need or an order): not handled yet.
 
 ## Results: 6c.1
@@ -323,3 +325,42 @@ Tests (L-56)
 - A&S PR #42 L1: `sorter-money-only-in-fig-slots.spec.js` committed as A&S wrote it, its title on L-40, and the page-wide
   `$` check (outside the fig slots) is back in `minifigs.spec.js`.
 - No D1 schema, no new event type, no new route, no wrangler, workflow, dependency, header or auth change. 6c.4 is not started.
+
+## Results: 6c.4
+
+- Hold on a fig with known pieces opens the chooser in place (`missing-piece` chips, `hold-confirm`, `hold-unsure`). "Not sure
+  which" sends the same request as before; a fig with no known pieces still holds in one tap. The named pieces ride on the
+  existing `card.decided` as `missing` (part, color, qty), checked against the fig's catalog pieces (unknown piece, other color,
+  more than the fig has, the same piece twice: 400 `invalid_request` on `json.missing.N`). The held row says
+  "Held: missing Torso (White)". Reopening clears `missing`.
+- The match is read-time. On card reads, card lists, card writes and `expand[]=cards`, the server builds one index from the
+  batch OWNER's other batches (`ownerBatchesWithFinds`: newest 20 with a held find, processed left out, plus the batches with a
+  `fig_completion` find so a piece already used is not offered twice). The current batch's own held figs count too. Newest held
+  fig wins when several match. No new table, index or cache.
+- Badges: one only. An open order first (team `order_needs`, sorter `wanted`), then `held_fig`, then Parts We Need (team
+  `parts_we_need`, sorter `wanted`). Under an open order the card sends no `fig_match` and Use for that fig is refused with the
+  generic `decision_not_allowed`, so a sorter never learns an order wants it. A held-fig match that is also on Parts We Need
+  shows Use for that fig and Set aside (Approve stays refused). The slice's "mention the others in one quiet line" is not built:
+  with one badge and order kinds team-only, that line would tell a sorter what I1 hides.
+- `POST /scanner/cards/{card_id}/use-for-fig {fig_card_id, fig_batch_id}` (owner write; in the owner-write and security tables).
+  It re-checks the match against that one fig, then writes `card.decided {state: 'set_aside', completes: {...}}` on the piece's
+  batch only (no `wanted` stamp). 409 `no_fig_match` when it is not a match (other part, other fig, other owner, already found).
+  The piece shows "Set aside for held fig X" with the `held_fig` badge, and is a `fig_completion` find (not Wanted found). A device
+  that sends `completes` or `missing` is `route_only`.
+- Finds: third tab "Pieces found" (`finds-tab` `data-index="completion"`): "Piece found for held fig X", the piece's drawer and
+  batch, the fig's drawer and batch, Open (to the piece's batch). Every find now carries `fig_card_id`, `fig_batch_id`,
+  `fig_batch_name`, `fig_drawer_code`, `fig_name` (null except on `fig_completion`). `finds_count` gains `fig_completion`.
+- Team and admin, on a held fig with named pieces: `missing_value_cents`, `net_if_ordered_cents`, `present_parts_value_cents`,
+  `order_suggestion` (6c.2 margin), shown by `team-value.js` as "Missing piece: $1.50 · Suggested: part it out (fig after ordering
+  $3.00 vs parted out $6.80)". Sorters get none of these keys.
+- A&S #43: I1 (sorters see `wanted`, their event log shows `wanted: true`, the order line on the card is team-only; new LOCK
+  `wanted-kind-team-only`), I4 (Wanted found leaves out ordinary set-asides) and I5 (`cty0002|0` is on the fixture wanted list;
+  a whole fig is still a fig with no wanted badge). The L-55 tests now check the sorter's `wanted` badge and the team's specific one.
+- Preview at 390 (Web Boss, Nov 30): piece names wrap to two lines instead of an ellipsis, and color, qty and value stay on one
+  line with the value at the right. On a phone the name now takes the row's full width (the info column is only 170 px wide, so
+  beside the swatch it had 82 px), with the swatch beside the color line. The L-54 piece-list test's 390 layout check follows the
+  new layout.
+- The 6c.4 browser tests live in `fig-completion.spec.js` (`minifigs.spec.js` is near the 300-line cap); LOCKED.md names that file.
+  A test-only recognizer answer `plaintorso` (973 with no category) gives a loose torso without a fig search.
+- No D1 schema, no new event type, no wrangler, workflow, dependency, header or auth change. One new route (`use-for-fig`), as
+  this slice specifies.

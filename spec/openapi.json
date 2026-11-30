@@ -3428,7 +3428,7 @@
           "scanner-minifigs"
         ],
         "summary": "Hold a minifig that is missing a piece",
-        "description": "Decision `set_aside` with `held` true; shows on the admin Held figs list; left out of export.",
+        "description": "Decision `set_aside` with `held` true; shows on the admin Held figs list; left out of export. `missing` is optional: which of this fig's pieces are missing (each a piece of this fig in the catalog, else 400). A later scan of that part and color in the same owner's batches is offered for this fig.",
         "parameters": [
           {
             "schema": {
@@ -3464,6 +3464,163 @@
         "responses": {
           "200": {
             "description": "Held",
+            "headers": {
+              "Idempotent-Replayed": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                },
+                "description": "`true` when this answer replays an earlier request with the same Idempotency-Key"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScannerCard"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request` (with `errors[]`), `idempotency_key_missing`, `ambiguous_credentials` (session cookie and API key on one request) or `too_many_crops`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found` (also for batches the key may not see, so ids do not leak)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A state rule refused the write (see `code`), including `batch_event_limit` when a batch is full, or `write_conflict` (other changes to this batch landed first; nothing saved; `Retry-After`; retry with the same Idempotency-Key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`crop_too_large` (crop over 300 KB or over 1024 px on its long side) or `body_too_large`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data, and they accept only `multipart/form-data`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`idempotency_mismatch` (this key was used with a different request) or `constraint_violation` (a value broke a storage rule; nothing saved)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/scanner/cards/{card_id}/use-for-fig": {
+      "post": {
+        "operationId": "scannerUseForFig",
+        "tags": [
+          "scanner-minifigs"
+        ],
+        "summary": "Use a found piece for a held fig",
+        "description": "Re-checks that this part and color is a missing piece of that held fig (same owner only), then sets this piece aside with a link to the fig. Never writes into the fig's batch. The piece shows on the admin finds list as `fig_completion`. 409 `no_fig_match` when it is not (or no longer) a match; `decision_not_allowed` when the card cannot be set aside or is wanted elsewhere. A device cannot do this through the event log.",
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/ScannerCardId"
+            },
+            "required": true,
+            "name": "card_id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+              "description": "Unique per logical write (UUID v4 is fine). Reuse it to retry safely.",
+              "example": "4b0c5e2a-1f7e-4c1a-9d3b-2b8f0a6c7d11"
+            },
+            "required": true,
+            "description": "Unique per logical write (UUID v4 is fine). Reuse it to retry safely.",
+            "name": "idempotency-key",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScannerUseForFigRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Set aside for that fig",
             "headers": {
               "Idempotent-Replayed": {
                 "schema": {
@@ -4084,15 +4241,16 @@
         "tags": [
           "scanner-finds"
         ],
-        "summary": "Admin lists: held figs, wanted parts found",
-        "description": "Scope `batches:read_all`. `type=parts_we_need` is Wanted found: a set-aside part on Parts We Need (`reason` `parts_we_need`) or an open order (`reason` `order`, with `order_ref`). Newest first. No amounts.",
+        "summary": "Admin lists: held figs, wanted parts found, pieces found for held figs",
+        "description": "Scope `batches:read_all`. `type=parts_we_need` is Wanted found: a set-aside part on Parts We Need (`reason` `parts_we_need`) or an open order (`reason` `order`, with `order_ref`). `type=fig_completion` is a piece set aside for a held fig, with the fig's batch and drawer (`fig_*`). Newest first. No amounts.",
         "parameters": [
           {
             "schema": {
               "type": "string",
               "enum": [
                 "held",
-                "parts_we_need"
+                "parts_we_need",
+                "fig_completion"
               ]
             },
             "required": true,
@@ -5092,6 +5250,35 @@
                     "value_cents"
                   ]
                 }
+              },
+              "missing_value_cents": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "net_if_ordered_cents": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "present_parts_value_cents": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "order_suggestion": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "order_piece",
+                  "part_out",
+                  null
+                ]
               }
             },
             "required": [
@@ -5105,7 +5292,66 @@
               "new_lot_pieces",
               "piece_values"
             ],
-            "description": "This minifig card's own values (whole fig, each piece, the parts total) and the keep / part-out suggestion. Sent to the sorter, team and admin roles by name (Chris, Nov 29 9:16 PM); any other role gets null. null for parts. Batch, finish and per-part values stay team and admin only."
+            "description": "This minifig card's own values (whole fig, each piece, the parts total) and the keep / part-out suggestion. Sent to the sorter, team and admin roles by name (Chris, Nov 29 9:16 PM); any other role gets null. null for parts. Batch, finish and per-part values stay team and admin only. On a held fig with named missing pieces, team and admin also get missing_value_cents, net_if_ordered_cents, present_parts_value_cents and order_suggestion (L-56); sorters never do."
+          },
+          "missing_pieces": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "part_no": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "color_id": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "color_name": {
+                  "type": "string"
+                },
+                "qty": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "part_no",
+                "name",
+                "color_id",
+                "color_name",
+                "qty"
+              ]
+            },
+            "maxItems": 10,
+            "description": "The pieces a held fig is missing, when the sorter named them. null otherwise. No values."
+          },
+          "fig_match": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScannerFigLink"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The batch owner's held fig this undecided part would finish, or null. Same owner only (L-56)."
+          },
+          "completes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScannerFigLink"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The held fig this set-aside piece was used for, or null."
           },
           "order_refs": {
             "type": "array",
@@ -5165,6 +5411,9 @@
           "fig_piece_count",
           "fig_pieces",
           "minifig",
+          "missing_pieces",
+          "fig_match",
+          "completes",
           "created_at",
           "updated_at"
         ],
@@ -5298,9 +5547,11 @@
           "rare_5",
           "rare_20",
           "parts_we_need",
-          "order_needs"
+          "order_needs",
+          "wanted",
+          "held_fig"
         ],
-        "description": "The rare_* tiers show a value, so they are sent to the team and admin roles only: never to sorters. parts_we_need and order_needs are the quiet wanted flags (L-55)."
+        "description": "The rare_* tiers show a value, so they are sent to the team and admin roles only: never to sorters. A wanted part has one quiet flag (L-55): team and admin get parts_we_need or order_needs; a sorter gets wanted for both. held_fig: this part finishes one of the batch owner's held figs (L-56). One of these at most: an open order, then a held fig, then Parts We Need."
       },
       "ScannerDecision": {
         "type": "string",
@@ -5310,6 +5561,34 @@
           "set_aside",
           "unknown"
         ]
+      },
+      "ScannerFigLink": {
+        "type": "object",
+        "properties": {
+          "fig_card_id": {
+            "$ref": "#/components/schemas/ScannerCardId"
+          },
+          "fig_batch_id": {
+            "$ref": "#/components/schemas/ScannerBatchId"
+          },
+          "fig_name": {
+            "type": "string"
+          },
+          "batch_name": {
+            "type": "string"
+          },
+          "drawer_code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fig_card_id",
+          "fig_batch_id",
+          "fig_name",
+          "batch_name",
+          "drawer_code"
+        ],
+        "additionalProperties": false
       },
       "ScannerCreateBatchRequest": {
         "type": "object",
@@ -5896,10 +6175,56 @@
               "missing_piece",
               "other"
             ]
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "part_no": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$"
+                },
+                "color_id": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "qty": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 99
+                }
+              },
+              "required": [
+                "part_no",
+                "color_id",
+                "qty"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 10,
+            "description": "Optional (slice 6c.4): which of this fig's pieces are missing. Each must be a piece of this fig in the catalog, else 400."
           }
         },
         "required": [
           "reason"
+        ],
+        "additionalProperties": false
+      },
+      "ScannerUseForFigRequest": {
+        "type": "object",
+        "properties": {
+          "fig_card_id": {
+            "$ref": "#/components/schemas/ScannerCardId"
+          },
+          "fig_batch_id": {
+            "$ref": "#/components/schemas/ScannerBatchId"
+          }
+        },
+        "required": [
+          "fig_card_id",
+          "fig_batch_id"
         ],
         "additionalProperties": false
       },
@@ -6127,7 +6452,8 @@
             "type": "string",
             "enum": [
               "held",
-              "parts_we_need"
+              "parts_we_need",
+              "fig_completion"
             ]
           },
           "card_id": {
@@ -6171,6 +6497,45 @@
             "maxLength": 40,
             "description": "The open order this set-aside part is for, or null. This list is team and admin only. No amount."
           },
+          "fig_card_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScannerCardId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fig_batch_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScannerBatchId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fig_batch_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fig_drawer_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fig_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "fig_completion only: the held fig this piece was found for, in its own batch and drawer. null otherwise."
+          },
           "at": {
             "$ref": "#/components/schemas/Timestamp"
           }
@@ -6187,6 +6552,11 @@
           "drawer_code",
           "reason",
           "order_ref",
+          "fig_card_id",
+          "fig_batch_id",
+          "fig_batch_name",
+          "fig_drawer_code",
+          "fig_name",
           "at"
         ]
       }

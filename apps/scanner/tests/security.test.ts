@@ -51,6 +51,7 @@ const ROUTES: Record<string, Req> = {
   scannerUndoPartOut: { method: 'POST', tpl: '/scanner/cards/{card_id}/undo-part-out', path: () => `/scanner/cards/${f.fig}/undo-part-out` },
   scannerHoldFig: { method: 'POST', tpl: '/scanner/cards/{card_id}/hold', path: () => `/scanner/cards/${f.fig}/hold`, body: () => ({ reason: 'other' }) },
   scannerNeedHelp: { method: 'POST', tpl: '/scanner/cards/{card_id}/need-help', path: () => `/scanner/cards/${f.card}/need-help`, body: () => ({ text: 'help' }) },
+  scannerUseForFig: { method: 'POST', tpl: '/scanner/cards/{card_id}/use-for-fig', path: () => `/scanner/cards/${f.card}/use-for-fig`, body: () => ({ fig_card_id: f.fig, fig_batch_id: f.open }) },
   scannerCreateExport: { method: 'POST', tpl: '/scanner/batches/{batch_id}/exports', path: () => `/scanner/batches/${f.finished}/exports`, body: () => ({ format: 'json' }) },
   scannerGetExport: { method: 'GET', tpl: '/scanner/exports/{export_id}', path: () => `/scanner/exports/${f.export}` },
   scannerDownloadExport: { method: 'GET', tpl: '/scanner/exports/{export_id}/file', path: () => `/scanner/exports/${f.export}/file` },

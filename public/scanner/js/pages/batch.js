@@ -2,7 +2,8 @@
 // The batch is reduce(server events + this device's outbox) from batch-log.js; cards are the server's card views with this
 // device's waiting card events laid on top (shared/cards.js). Card taps are events in the same outbox, so they work offline.
 import {h, clear, put} from '../ui/dom.js';
-import {getBatch, holdFig, partOutFig, undoPartOut, reason, stickyAction, SLOW_CONNECTION} from '../api.js';
+import {getBatch, holdFig, partOutFig, undoPartOut, useForFig, reason, stickyAction, SLOW_CONNECTION} from '../api.js';
+import {missingFrom} from '../ui/fig-match.js';
 import {keepPlan, LANDED} from '../action-retry.js';
 import {createFigNamer, stayedPart, NO_FIG} from '../fig-name.js';
 import {openBatchLog} from '../batch-log.js';
@@ -78,8 +79,8 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     nextId = open.some(c => c.id === openId) ? openId : open[0]?.id ?? null;
     const jobs = queue.jobs();
     const keep = focusKey();
-    const changed = swap('list', JSON.stringify([st.drawers, st.current_drawer, st.photo_list, inMemory, cards, jobs, nextId, ro, figBusy, figNotes, [...figTried], [...piecesOpen]]), slots.list,
-      () => [h('h2', {id: 'drawers-h'}, 'Drawers'), timeline(st, dock.cropsFor, {cards, jobs, nextId, ro: Boolean(ro), figBusy, figs: figNotes, figTried, piecesOpen})]);
+    const changed = swap('list', JSON.stringify([st.drawers, st.current_drawer, st.photo_list, inMemory, cards, jobs, nextId, ro, figBusy, figNotes, [...figTried], [...piecesOpen], [...holdOpen].map(([k, v]) => [k, [...v]])]), slots.list,
+      () => [h('h2', {id: 'drawers-h'}, 'Drawers'), timeline(st, dock.cropsFor, {cards, jobs, nextId, ro: Boolean(ro), figBusy, figs: figNotes, figTried, piecesOpen, holdOpen})]);
     if (changed) refocus(keep);
     swap('next', `${ro}|${st.current_drawer}`, slots.next, () => h('p', {'data-slot': 'next'}, nextText(st, ro)));
     flow.sawStatus(st.status);
@@ -142,7 +143,11 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     if (a === 'approve') decide('approved');
     if (a === 'keep-fig') keepFig(c);
     if (a === 'part-out') figRoute(c, 'part-out', key => partOutFig(c.id, {key}), r => r.data?.pieces?.[0]?.id);
-    if (a === 'hold-fig') figRoute(c, 'hold', key => holdFig(c.id, {key}));
+    if (a === 'hold-fig') { if (c.fig_pieces?.length) { holdOpen.set(c.id, new Set()); render(); } else figRoute(c, 'hold', key => holdFig(c.id, {key})); }
+    if (a === 'missing-piece') { const s = holdOpen.get(c.id); const i = Number(el.dataset.index); if (s && !s.delete(i)) s.add(i); render(); }
+    if (a === 'hold-confirm') { const m = missingFrom(c, holdOpen.get(c.id) ?? new Set()); if (m.length) figRoute(c, 'hold-named', key => holdFig(c.id, {key}, m)); }
+    if (a === 'hold-unsure') figRoute(c, 'hold', key => holdFig(c.id, {key}));
+    if (a === 'use-for-fig' && c.fig_match) figRoute(c, 'use-for-fig', key => useForFig(c.id, c.fig_match, {key}));
     if (a === 'undo-part-out') figRoute(c, 'undo-part-out', key => undoPartOut(c.id, {key}), () => c.id);
     if (a === 'drop') decide('dropped');
     if (a === 'unknown') decide('unknown');
@@ -179,8 +184,10 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     decision_not_allowed: 'That choice is not allowed for this card right now.',
     fig_in_flight: 'Still looking for a minifig. Wait a moment, then tap again.',
     invalid_request: 'This fig has no known pieces, so it cannot be parted out.',
+    no_fig_match: 'This piece no longer finishes that held fig. Keep it as a part or set it aside.',
   };
   const piecesOpen = new Set(); // screen-only: opening a fig's piece list writes nothing (L-54)
+  const holdOpen = new Map(); // screen-only: card id → the chosen missing-piece indexes, until Hold is tapped (L-56)
   let figBusy = null; const figNotes = {}; const sticks = new Map();
   const stick = (name, cardId) => { const id = `${name}:${cardId}`; return sticks.get(id) ?? sticks.set(id, stickyAction()).get(id); };
   const figTried = new Set();
@@ -198,7 +205,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     figBusy = c.id; delete figNotes[c.id]; render();
     const r = await act.run(run, landed(name, c.id));
     figBusy = null;
-    if (r.already || r.ok) sticks.delete(`${name}:${c.id}`);
+    if (r.already || r.ok) { sticks.delete(`${name}:${c.id}`); holdOpen.delete(c.id); }
     if (!r.ok) { figNotes[c.id] = figSay(r); render(); return; }
     await store.refresh();
     log.sync();

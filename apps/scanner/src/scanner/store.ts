@@ -47,8 +47,15 @@ export class Store {
   }
 
   /** Batches whose counts-only summary says they hold finds of this type (ADR 0009); the finds themselves come from events. */
-  async batchesWithFinds(type: 'held' | 'parts_we_need') {
+  async batchesWithFinds(type: 'held' | 'parts_we_need' | 'fig_completion') {
     const r = await this.db.prepare("SELECT * FROM scan_batches WHERE json_extract(summary_json, '$.finds_count.' || ?) > 0").bind(type).all<BatchRow>();
+    return r.results;
+  }
+
+  /** One owner's newest batches holding finds of this type (slice 6c.4 match index; bounded). Held figs in a processed batch are not offered. */
+  async ownerBatchesWithFinds(owner: string, type: 'held' | 'fig_completion', limit = 20) {
+    const r = await this.db.prepare("SELECT * FROM scan_batches WHERE owner_user_id = ? AND (? = 'fig_completion' OR status <> 'processed') AND json_extract(summary_json, '$.finds_count.' || ?) > 0 ORDER BY updated_at DESC LIMIT ?")
+      .bind(owner, type, type, limit).all<BatchRow>();
     return r.results;
   }
 

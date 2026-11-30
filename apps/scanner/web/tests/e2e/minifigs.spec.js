@@ -76,6 +76,7 @@ test('a minifig card: Keep as fig, Part out (its pieces appear under it) or Hold
 
   const held = await open(page, ids[1]);
   await held.locator('[data-action="hold-fig"]').click();
+  await held.locator('[data-action="hold-unsure"]').click(); // a fig with known pieces asks which one first (L-56)
   await expect(page.locator(`.card[data-card="${ids[1]}"]`)).toContainText('Held: a piece is missing');
   const kept = await open(page, ids[2]);
   await kept.locator('[data-action="keep-fig"]').click();
@@ -212,9 +213,11 @@ test('the piece list opens inline on a minifig card for a sorter with names, col
     const name = el.querySelector('.piece-name').getBoundingClientRect();
     const meta = el.querySelector('.piece-meta').getBoundingClientRect();
     const cs = getComputedStyle(el.querySelector('.swatch'));
-    return {nameLeft: name.left, swatchRight: sw.right, metaTop: meta.top, nameBottom: name.bottom, w: sw.width, h: sw.height, radius: parseFloat(cs.borderTopLeftRadius), border: parseFloat(cs.borderTopWidth)};
+    return {metaLeft: meta.left, swatchRight: sw.right, swatchTop: sw.top, metaTop: meta.top, nameBottom: name.bottom, w: sw.width, h: sw.height, radius: parseFloat(cs.borderTopLeftRadius), border: parseFloat(cs.borderTopWidth)};
   });
-  expect(layout.nameLeft).toBeGreaterThanOrEqual(layout.swatchRight - 1);
+  // At 390 the name has the row's full width on top; the swatch sits beside the color, qty and value line (Web Boss, Nov 30).
+  expect(layout.metaLeft).toBeGreaterThanOrEqual(layout.swatchRight - 1);
+  expect(layout.swatchTop).toBeGreaterThanOrEqual(layout.nameBottom - 1);
   expect(layout.metaTop).toBeGreaterThanOrEqual(layout.nameBottom - 1);
   expect(Math.abs(layout.w - layout.h)).toBeLessThan(1);
   expect(layout.radius).toBeLessThan(8);

@@ -132,8 +132,10 @@ export const partOutFig = (cardId, o) => call('POST', inCard(cardId, '/part-out'
 /** Puts a parted-out fig back together: its piece cards go. Refused (409 pieces_decided) while any piece is decided. */
 export const undoPartOut = (cardId, o) => call('POST', inCard(cardId, '/undo-part-out'), o);
 /** Holds a minifig that is missing a piece (admins see it on Held figs). */
-export const holdFig = (cardId, o) => call('POST', inCard(cardId, '/hold'), {...o, body: {reason: 'missing_piece'}});
-/** Team and admin lists. type is `held` or `parts_we_need` (Wanted found). The answer has no value or amount. */
+export const holdFig = (cardId, o, missing) => call('POST', inCard(cardId, '/hold'), {...o, body: missing?.length ? {reason: 'missing_piece', missing} : {reason: 'missing_piece'}});
+/** Sets this piece aside for one of the sorter's held figs (fig: the card's fig_match). Never changes the fig's own batch. */
+export const useForFig = (cardId, fig, o) => call('POST', inCard(cardId, '/use-for-fig'), {...o, body: {fig_card_id: fig.fig_card_id, fig_batch_id: fig.fig_batch_id}});
+/** Team and admin lists. type is `held`, `parts_we_need` (Wanted found) or `fig_completion` (pieces found for held figs). The answer has no value or amount. */
 export function listFinds(type, {cursor, limit = 50} = {}, o) {
   const q = new URLSearchParams({type, limit: String(limit)});
   if (cursor) q.set('cursor', cursor);
