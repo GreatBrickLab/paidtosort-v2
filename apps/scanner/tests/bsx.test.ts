@@ -6,7 +6,7 @@ import { exportFileName } from '../src/scanner/names';
 import { FixtureCatalog } from '../src/scanner/adapters/catalog';
 import { type H, addCard, batchWithDrawer, setup } from './helpers/harness';
 
-const lot = (o: Partial<Lot>): Lot => ({ key: 'k', drawer: 'TEST-A1', item_type: 'P', part_no: '3001', name: 'Brick 2 x 4', color_id: 5, color_name: 'Red', condition: 'U', qty: 3, note: '', card_ids: [], color_source: 'sorter', ...o });
+const lot = (o: Partial<Lot>): Lot => ({ key: 'k', drawer: 'TEST-A1', drawer_entered: o.drawer ?? 'TEST-A1', item_type: 'P', part_no: '3001', name: 'Brick 2 x 4', color_id: 5, color_name: 'Red', condition: 'U', qty: 3, note: '', card_ids: [], color_source: 'sorter', ...o });
 
 test('LOCK bsx-format snapshot: BrickStoreXML, Remarks = drawer, Comments = note, fig ColorID 0, no Price/Cost', () => {
   const out = toBSX([
@@ -26,7 +26,17 @@ test('LOCK csv-formula-guard and JSON shape', () => {
   const csv = toCSV([lot({ note: '=HYPERLINK("x")' })]);
   expect(csv.split('\r\n')[0]).toBe('Drawer,Type,Part,Name,Color ID,Color,Condition,Quantity,Note,Color source');
   expect(csv).toContain(`"'=HYPERLINK(""x"")"`);
-  expect(toJSON({ id: 'bat_x', name: 'n', condition: 'U' }, [lot({})]).lots[0]).toEqual({ part_no: '3001', item_type: 'P', color_id: 5, color_name: 'Red', name: 'Brick 2 x 4', qty: 3, condition: 'U', drawer_code: 'TEST-A1', note: '', color_source: 'sorter' });
+  expect(toJSON({ id: 'bat_x', name: 'n', condition: 'U' }, [lot({})]).lots[0]).toEqual({ part_no: '3001', item_type: 'P', color_id: 5, color_name: 'Red', name: 'Brick 2 x 4', qty: 3, condition: 'U', drawer_code: 'TEST-A1', drawer_code_entered: 'TEST-A1', note: '', color_source: 'sorter' });
+});
+
+test('A&S PR52 L2: the CSV formula guard also catches a formula sign after leading spaces or quotes, and the fullwidth signs', () => {
+  for (const v of [' =1+1', '  +SUM(A1)', '"=1', "'-2", '\u3000@x', '＝SUM(A1)', '＋1', '－1', '＠x', ' \t=1']) {
+    const row = toCSV([lot({ drawer: v, note: v })]).split('\r\n')[1];
+    const quoted = `"'${v.replace(/"/g, '""')}"`;
+    expect(row.startsWith(`${quoted},`), JSON.stringify(v)).toBe(true); // Drawer (as typed)
+    expect(row, JSON.stringify(v)).toContain(`,${quoted},`); // Note
+  }
+  for (const v of ['Shelf -1', 'A=1', 'Bin @2']) expect(toCSV([lot({ drawer: v })]).split('\r\n')[1].startsWith(`${v},`), v).toBe(true);
 });
 
 test('file names: Chicago time, slugged batch name', () => {

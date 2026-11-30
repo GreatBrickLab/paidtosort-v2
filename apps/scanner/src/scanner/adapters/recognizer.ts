@@ -26,7 +26,9 @@ const PART_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/;
 // joiners, line and paragraph separators, the byte order mark, the soft hyphen, Hangul fillers, the Mongolian vowel
 // separator, interlinear annotation and object replacement marks, variation selectors and Unicode tag characters. An
 // upstream name can't use them to spoof or break a card. Lone surrogates become U+FFFD first (toWellFormed).
-const UNSAFE_CHARS = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u115f\u1160\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff9-\ufffc\u{e0000}-\u{e007f}\u{e0100}-\u{e01ef}]/gu;
+import { UNSAFE_CHAR_CLASS } from '../names';
+// The one list lives in names.ts (UNSAFE_CHAR_CLASS), so drawer codes refuse exactly what names lose here (A&S PR52 M1).
+const UNSAFE_CHARS = new RegExp(UNSAFE_CHAR_CLASS, 'gu');
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
 /** toWellFormed where the runtime has it; the same result by regex where it doesn't. */
 export const wellFormed = (s: string) => { const w = s as string & { toWellFormed?: () => string }; return w.toWellFormed ? w.toWellFormed() : s.replace(LONE_SURROGATE, '\uFFFD'); };

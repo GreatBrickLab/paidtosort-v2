@@ -156,7 +156,7 @@ test('an admin sees the value, downloads the inventory file and the spreadsheet 
   expect(exp.file_name).toMatch(/\.bsx$/);
   const bytes = await readFile(await file.path(), 'utf8');
   expect(bytes).toContain('<BrickStoreXML>');
-  expect(bytes).toContain('<Remarks>A1</Remarks>');
+  expect(bytes).toContain('<Remarks>a1</Remarks>'); // the code as typed (drawer-code widening, export as stored)
   expect(bytes).not.toMatch(/<Price>|<Cost>/);
   const again = await page.evaluate(async url => (await fetch(url, {credentials: 'same-origin'})).text(), exp.download_url);
   expect(again).toBe(bytes);

@@ -35,7 +35,7 @@ export const MAX_JSON_BODY_BYTES = 256 * 1024;
 /** Events per batch (G8): bounds replay cost. Over → 409 `batch_event_limit` (routes) or rejected (sync). */
 export const MAX_EVENTS_PER_BATCH = 5000;
 /** Text field limits shared by the routes and the sync endpoint (G7). */
-export const TEXT_LIMITS = { batchName: 60, batchNote: 500, cardNote: 200, drawerCode: 40, helpText: 500 } as const;
+export const TEXT_LIMITS = { batchName: 60, batchNote: 500, cardNote: 200, drawerCode: 128, helpText: 500 } as const;
 
 /** Crops-per-request cap, checked after auth and before schema validation so the caller gets a clear code. */
 export function cropCountGuard(isIdRoute: (method: string, path: string) => boolean): MiddlewareHandler {
