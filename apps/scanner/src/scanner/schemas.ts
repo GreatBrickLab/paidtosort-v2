@@ -51,6 +51,15 @@ export const Problem = z.object({
     code: z.string().optional().openapi({ description: 'A stable reason for this field when there is one, e.g. `drawer_code_too_long`, `drawer_code_invalid_character`, `drawer_code_blank`. Extensible: clients must accept unknown values.' }) })).optional(),
 }).passthrough().openapi('Problem', { description: 'RFC 9457 problem details with `code` and `request_id` extension members (one error contract, platform base #5)' });
 
+export const Store = z.object({
+  object: z.literal('store'),
+  id: z.string().regex(/^sto_[a-z0-9]{10,32}$/).openapi({ description: 'Opaque store id. Taken from the signed-in account, never from a request value.', example: 'sto_examplestore' }),
+  name: z.string().min(1).max(80).openapi({ example: 'Example Store' }),
+  time_zone: z.string().regex(/^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/).openapi({ description: 'The store\'s IANA time zone, used only for server-made display text. API timestamps stay UTC.', example: 'America/Chicago' }),
+  currency: z.string().regex(/^[A-Z]{3}$/).openapi({ description: 'ISO 4217 code for money amounts (integer cents).', example: 'USD' }),
+  locale: z.string().regex(/^[a-z]{2,3}(-[A-Z]{2})?$/).openapi({ description: 'BCP 47 tag for display text.', example: 'en-US' }),
+}).openapi('ScannerStore', { description: 'The calling account\'s store settings (card-data v2 step 4). The store is bound from the credential through the tenant-scoped helper; any store id sent in a query, header or body is ignored.' });
+
 export const Me = z.object({
   object: z.literal('me'),
   user: z.object({ id: UserId, name: z.string(), role: z.enum(['sorter', 'team', 'admin']) }),

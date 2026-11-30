@@ -35,7 +35,8 @@ registerProblemTitles({
   rate_limited: 'Naming limit reached', recognizer_not_configured: 'Part naming is not switched on here', catalog_not_configured: 'The part catalog is not connected here', batch_event_limit: 'This batch is full; finish it and start a new one', too_many_crops: 'Send one crop per request', write_conflict: 'Too many changes to this batch at once', constraint_violation: 'A value broke a storage rule', id_service_busy: 'The part namer is busy', id_service_error: 'The part namer had an error', id_service_timeout: 'The part namer timed out',
 });
 
-export interface ScannerDeps { db: D1Database; catalog: Catalog; recognizer: Recognizer; now?: () => Date; identifyHourlyLimit?: number; identifyPerMinuteLimit?: number; identifyGlobalPerMinute?: number; identifyGlobalPerHour?: number; eventsPerBatch?: number; writeAttempts?: number; identifyPurgeChance?: number; spec: unknown; rateLimit?: RateLimitHook }
+export interface ScannerDeps { db: D1Database; catalog: Catalog; recognizer: Recognizer; now?: () => Date; identifyHourlyLimit?: number; identifyPerMinuteLimit?: number; identifyGlobalPerMinute?: number; identifyGlobalPerHour?: number; eventsPerBatch?: number; writeAttempts?: number; identifyPurgeChance?: number; spec: unknown; rateLimit?: RateLimitHook; stores?: StoreRegistry }
+import { type StoreRegistry, storeOf } from './tenant';
 import { ID_LIMITS, MAX_EVENTS_PER_BATCH, WRITE_LIMITS } from './limits';
 const MAX_CROP = ID_LIMITS.maxCropBytes;
 
@@ -156,6 +157,12 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
   add(R.getMe, async (c) => {
     const p = gate(c);
     return json(c, { object: 'me', user: { id: p.user_id, name: p.name, role: p.role }, key: { id: p.key_id, mode: p.mode, scopes: p.scopes } });
+  });
+
+  // ---------- store (card-data v2 step 4) ----------
+  add(R.getStore, async (c) => {
+    const s = storeOf(gate(c), env(c).stores); // bound from the principal only; request values are never read
+    return json(c, { object: 'store', id: s.id, name: s.name, time_zone: s.time_zone, currency: s.currency, locale: s.locale });
   });
 
   // ---------- batches ----------
