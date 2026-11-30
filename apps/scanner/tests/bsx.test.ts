@@ -6,7 +6,7 @@ import { exportFileName } from '../src/scanner/names';
 import { FixtureCatalog } from '../src/scanner/adapters/catalog';
 import { type H, addCard, batchWithDrawer, setup } from './helpers/harness';
 
-const lot = (o: Partial<Lot>): Lot => ({ key: 'k', drawer: 'TEST-A1', item_type: 'P', part_no: '3001', name: 'Brick 2 x 4', color_id: 5, color_name: 'Red', condition: 'U', qty: 3, note: '', card_ids: [], ...o });
+const lot = (o: Partial<Lot>): Lot => ({ key: 'k', drawer: 'TEST-A1', item_type: 'P', part_no: '3001', name: 'Brick 2 x 4', color_id: 5, color_name: 'Red', condition: 'U', qty: 3, note: '', card_ids: [], color_source: 'sorter', ...o });
 
 test('LOCK bsx-format snapshot: BrickStoreXML, Remarks = drawer, Comments = note, fig ColorID 0, no Price/Cost', () => {
   const out = toBSX([
@@ -24,9 +24,9 @@ test('LOCK bsx-format snapshot: BrickStoreXML, Remarks = drawer, Comments = note
 
 test('LOCK csv-formula-guard and JSON shape', () => {
   const csv = toCSV([lot({ note: '=HYPERLINK("x")' })]);
-  expect(csv.split('\r\n')[0]).toBe('Drawer,Type,Part,Name,Color ID,Color,Condition,Quantity,Note');
+  expect(csv.split('\r\n')[0]).toBe('Drawer,Type,Part,Name,Color ID,Color,Condition,Quantity,Note,Color source');
   expect(csv).toContain(`"'=HYPERLINK(""x"")"`);
-  expect(toJSON({ id: 'bat_x', name: 'n', condition: 'U' }, [lot({})]).lots[0]).toEqual({ part_no: '3001', item_type: 'P', color_id: 5, color_name: 'Red', name: 'Brick 2 x 4', qty: 3, condition: 'U', drawer_code: 'TEST-A1', note: '' });
+  expect(toJSON({ id: 'bat_x', name: 'n', condition: 'U' }, [lot({})]).lots[0]).toEqual({ part_no: '3001', item_type: 'P', color_id: 5, color_name: 'Red', name: 'Brick 2 x 4', qty: 3, condition: 'U', drawer_code: 'TEST-A1', note: '', color_source: 'sorter' });
 });
 
 test('file names: Chicago time, slugged batch name', () => {

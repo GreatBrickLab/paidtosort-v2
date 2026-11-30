@@ -53,8 +53,11 @@ to the lot and the BSX.
   a11y flows use a new `SAME_COLOR` picture (two parts of one color, so they still add up to one lot), and the T16 layout test now meets
   a wanted card, which exposed a doubled gap above its note (`.plain + .muted` margin inside a card): fixed in `scanner.css`.
 - **Crop reading order:** crops are read one after another so the naming requests go out in the order the crops were queued.
-- Contract: `ScannerCard.valid_colors`, `ScannerCreateCardForm.meta` takes an optional `color_guess` (`ScannerColorGuess`), and
-  `ScannerColor.score` is now described. All additive.
+- Contract: `ScannerCard.valid_colors` is new, and `ScannerColor.score` is now described. `ScannerCreateCardForm.meta` is a JSON text;
+  as first published in 6d.1 it only named `color_guess` in a description string, and the `ScannerColorGuess` component was not in the
+  published spec. That was wrong in this note and in the spec; 6d.2 publishes `ScannerCardMeta` and `ScannerColorGuess` as components and
+  points `meta` at them (`contentSchema`). The guess holds up to 12 ranked colors (plus a second 12 for printed parts); "top 3" is only the
+  response chips (`colors`).
 
 ## Tests
 

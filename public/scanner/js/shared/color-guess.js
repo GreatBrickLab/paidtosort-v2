@@ -29,6 +29,8 @@ const pct = (a, p) => { const s = Float64Array.from(a).sort(); return s.length ?
 export const GRID = 240;
 /** How far (in Lab units) a color's look can be from the part's before the fit is 1/e. */
 export const FIT_SCALE = 40;
+/** Names this method for the server: the palette, the exp(-d/FIT_SCALE) fit and the printed rule are all part of it. Change any of them and this name changes. */
+export const ALGO = 'gbl-lab-v1';
 export const MAX_RANKED = 12;
 
 /**
@@ -106,7 +108,7 @@ export function rankColors(lab, {printed = false, pal = PALETTE} = {}) {
 export function guessFrom(rgba, w, h) {
   const lab = cropLab(rgba, w, h);
   if (!lab.length) return null;
-  return {ranked: rankColors(lab).slice(0, MAX_RANKED), printed: rankColors(lab, {printed: true}).slice(0, MAX_RANKED)};
+  return {algo: ALGO, ranked: rankColors(lab).slice(0, MAX_RANKED), printed: rankColors(lab, {printed: true}).slice(0, MAX_RANKED)};
 }
 
 /** A crop file (still in memory) to its guess, or null when this browser can't read the pixels. Never throws. */

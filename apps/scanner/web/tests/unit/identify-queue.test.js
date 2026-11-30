@@ -86,7 +86,7 @@ describe('identify queue', () => {
   });
   it('reads each crop\'s color once, before the first send, and sends it with the card request; a resend and a naming retry do not read it again', async () => {
     const read = [];
-    const colorGuess = async b => { read.push(b); return {ranked: [{color_id: 7, fit: 0.9}]}; };
+    const colorGuess = async b => { read.push(b); return {algo: 'gbl-lab-v1', ranked: [{color_id: 7, fit: 0.9}]}; };
     const h = harness(i => (i === 1 ? bad(429, 'rate_limited', {}, 20) : i === 2 ? bad(502, 'id_service_error', {card_id: 'crd_err'}) : card('crd_a')), {colorGuess});
     h.q.add({photoId: 'pho_1', eventId: 'ev-1', drawer: 'A1', crops: crops(1)});
     await flush(); await h.answerAll();
@@ -94,7 +94,7 @@ describe('identify queue', () => {
     await h.advance(1000); await h.answerAll();
     expect(read).toHaveLength(1);
     expect(h.calls.map(c => c.kind)).toEqual(['create', 'create', 'retry']);
-    expect(h.calls[0].meta).toEqual({photo_id: 'pho_1', box: 1, drawer_code: 'A1', color_guess: {ranked: [{color_id: 7, fit: 0.9}]}});
+    expect(h.calls[0].meta).toEqual({photo_id: 'pho_1', box: 1, drawer_code: 'A1', color_guess: {algo: 'gbl-lab-v1', ranked: [{color_id: 7, fit: 0.9}]}});
     expect(h.calls[1].meta.color_guess).toEqual(h.calls[0].meta.color_guess);
     expect(JSON.stringify(h.q.jobs())).not.toContain('color_id');
   });

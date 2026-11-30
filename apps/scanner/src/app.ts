@@ -11,6 +11,7 @@ import { type Catalog, FixtureCatalog, NotConfiguredCatalog } from './scanner/ad
 import { BrickognizeRecognizer, NotConfiguredRecognizer, type Recognizer } from './scanner/adapters/recognizer';
 import { SampleRecognizer } from './scanner/adapters/sample-recognizer';
 import { R } from './scanner/routes';
+import * as S from './scanner/schemas';
 import spec from '../contract/openapi.json';
 
 export interface Env extends PreviewAuthEnv { DB: D1Database; RECOGNIZER?: string; IDENTIFY_HOURLY_LIMIT?: string; IDENTIFY_PER_MINUTE_LIMIT?: string }
@@ -33,6 +34,7 @@ export const SPEC_DOC = {
       'Every POST/PATCH needs `Idempotency-Key`. Errors are RFC 9457 `application/problem+json` with `code` and `request_id`. Lists use `limit` + `cursor`. snake_case, UTC ISO 8601, money in integer cents with `currency`.',
       'Photos are never uploaded or stored; one small crop per part is named on the server by the free recognizer tier and held in memory for that call only.',
       'Until the Parts and Orders catalog feed exists, a deployment without the stand-in catalog (everything except preview) answers every `/scanner/*` call except this document with 503 `catalog_not_configured` (problem+json) and saves nothing.',
+      '**Behavior changes while in draft (no version bump yet; bump before any external release).** Slice 6d.1: a card\'s `color_id` starts at the device\'s color guess for the part, not the first catalog color; `colors` are the best three by that guess (`score` is now the guess fit, was always null); `check_color` is no longer on every untouched card; `valid_colors` is new on every card. Slice 6d.2: the guess carries a required `algo`, the server stamps it `source: client`, cards and CSV/JSON exports gain `color_source`, CSV gains a last column `Color source`, and the "sure" thresholds apply only to known algos.',
     ].join('\n\n'),
   },
   servers: [{ url: '/api/v1', description: 'Platform API base' }],
@@ -55,6 +57,8 @@ export function buildScannerRouter(getDeps: Parameters<typeof createScannerRoute
   const r = createScannerRouter(getDeps);
   r.openAPIRegistry.registerComponent('securitySchemes', 'api_key', { type: 'http', scheme: 'bearer',
     description: 'Scripts send an API key (`Authorization: Bearer …`), issued and verified by the platform account service. Keys carry scopes; every query is scoped to the key owner.' });
+  r.openAPIRegistry.register('ScannerCardMeta', S.CardMeta);
+  r.openAPIRegistry.register('ScannerCardAddedPayload', S.CardAddedPayload);
   return r;
 }
 

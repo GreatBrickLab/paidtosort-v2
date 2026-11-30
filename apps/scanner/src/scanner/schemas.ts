@@ -62,15 +62,34 @@ export const Identify = z.object({
   retry_after_s: z.number().int().min(0).optional(),
 }).openapi('ScannerIdentify');
 
-export const Color = z.object({ color_id: z.number().int().min(0), name: z.string(),
-  score: z.number().min(0).max(1).nullable().openapi({ description: 'How close this color looks to the crop (1 = same look); null when the crop gave no reading for it.' }) }).openapi('ScannerColor');
-const RankedColor = z.object({ color_id: z.number().int().min(0).max(100000), fit: z.number().min(0).max(1) }).strict();
-export const ColorGuess = z.object({
-  ranked: z.array(RankedColor).min(1).max(12).openapi({ description: 'The palette colors, best first, by how close each looks to the part in the crop.' }),
-  printed: z.array(RankedColor).max(12).optional().openapi({ description: 'The same ranking judged as a printed part (its lightest areas), used when the named part is a printed one.' }),
-}).strict().openapi('ScannerColorGuess', { description: 'The browser\'s reading of the crop\'s color, worked out on the device from the untouched crop pixels. The server limits it to the colors that exist for the named part.' });
+export const ColorId = z.number().int().min(0).openapi('ScannerColorId', {
+  description: 'A color number from the Catalog. The stand-in catalog numbers colors like this (5 Red, 11 Black, 1 White, 7 Blue, 156 Medium Azure); the Parts and Orders feed will settle the scheme. 0 is used for minifigs, which have no color.',
+  example: 5,
+});
+export const Color = z.object({ color_id: ColorId, name: z.string(),
+  score: z.number().min(0).max(1).nullable().openapi({ description: 'The guess fit (see ScannerColorGuess) when a color guess ranked this color for the part; null when none did (catalog order, or in `valid_colors`).' }) }).openapi('ScannerColor');
+export const ColorSource = z.enum(['sorter', 'guess', 'catalog']).openapi('ScannerColorSource', {
+  description: 'Who chose a color. `sorter`: a person picked it (any pick, even of the color already shown). `guess`: it is the first color of the device\'s unverified color guess for this part (see ScannerColorGuess). `catalog`: no guess ranked any color for the part, so it is the first catalog color. On a lot (CSV and JSON exports) it is the weakest source among the lot\'s cards: catalog, then guess, then sorter. null for minifigs and for cards with no part picked.',
+});
 
-export const MissingFound = z.object({ part_no: z.string(), name: z.string(), color_id: z.number().int().min(0), color_name: z.string(), batch_name: z.string(), drawer_code: z.string() }).strict().openapi('ScannerMissingFound');
+const RankedColor = z.object({
+  color_id: ColorId,
+  fit: z.number().min(0).max(1).openapi({ description: 'How close this color looks to the part, from 0 (not at all) to 1 (identical). For algo `gbl-lab-v1`: exp(-d/40), d being the 8-bit Lab distance between the crop\'s color and the palette color, rounded to 0.01. A client with another method must scale its own scores so that 0.40 means "right family of color" and 0.8 of the top means "too close to call", or send an algo the server does not know.' }),
+}).strict().openapi('ScannerRankedColor');
+const uniqueColors = (a: { color_id: number }[]) => new Set(a.map((x) => x.color_id)).size === a.length;
+const ranking = (min: number) => z.array(RankedColor).min(min).max(12).refine(uniqueColors, { message: 'Each color may appear once in a ranking' });
+export const ColorGuess = z.object({
+  algo: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,39}$/).openapi({ description: 'The method that made the fits, in lower case (`gbl-lab-v1`: the staff browser\'s Lab-distance reading over a 14-color stand-in palette; the palette, the `exp(-d/40)` fit and the printed-part ranking are all part of this name, so changing any of them means a new name). The server applies its "sure" thresholds only to algos it knows (now: `gbl-lab-v1`). With any other algo the ranking still orders the chips and picks the starting color, but the card always says "Check color".', example: 'gbl-lab-v1' }),
+  ranked: ranking(1).openapi({ description: 'Palette colors, best first, 1 to 12, each color at most once. Colors that do not exist for the named part are ignored; if none remain, catalog order and "Check color" apply.' }),
+  printed: ranking(0).optional().openapi({ description: 'The same ranking judged as a printed part (its lightest areas, never a vivid color). Used instead of `ranked` when the named part number contains pb, pr or pat followed by a digit and this is present (the part is not known when the crop is read, so a client may send both).' }),
+}).strict().openapi('ScannerColorGuess', { description: 'The browser\'s reading of the crop\'s color, worked out on the device from the untouched crop pixels. It is the client\'s own unverified claim: the server stamps it `source: client` when it stores it (a request may not send `source`; unknown keys anywhere in this object are rejected, and the whole card request fails with 400 `invalid_request`), limits it to the colors that exist for the named part, and uses it to pick the starting color and the three chips. "Check color" is skipped for an untouched card when the algo is known, the top fit is at least 0.40, and the runner-up fit is at most 0.8 of the top (or the part comes in one color). Nothing here is ever a reason for a color the Catalog does not allow.' });
+export const StoredColorGuess = z.object({
+  algo: z.string().nullable().openapi({ description: 'The algo the client sent; null on a guess stored before algo existed (treated as unknown).' }),
+  source: z.literal('client').openapi({ description: 'Always `client`: stamped by the server, never taken from the request.' }),
+  ranked: z.array(RankedColor).max(12), printed: z.array(RankedColor).max(12).optional(),
+}).openapi('ScannerStoredColorGuess', { description: 'A color guess as stored on the `card.added` event.' });
+
+export const MissingFound = z.object({ part_no: z.string(), name: z.string(), color_id: ColorId, color_name: z.string(), batch_name: z.string(), drawer_code: z.string() }).strict().openapi('ScannerMissingFound');
 const FigLink = z.object({ fig_card_id: CardId, fig_batch_id: BatchId, fig_name: z.string(), batch_name: z.string(), drawer_code: z.string() }).strict().openapi('ScannerFigLink');
 
 export const Card = z.object({
@@ -78,20 +97,21 @@ export const Card = z.object({
   photo_number: z.number().int().nullable().openapi({ description: 'For "Photo 1 · box 4"' }), box: z.number().int().min(1).nullable(),
   drawer_code: DrawerCode, parent_card_id: orNull(CardId), item_type: z.enum(['P', 'M']), state: CardState, identify: Identify,
   pick: z.number().int().min(0).max(4).nullable(), chosen: orNull(Candidate), qty: z.number().int().min(1).max(9999),
-  color_id: z.number().int().min(0).nullable(), colors: z.array(Color).max(3).openapi({ description: 'The three chips: the best guesses limited to colors that exist for the part (catalog order when there is no guess). A color picked from More colors takes the first chip.' }),
+  color_id: orNull(ColorId), colors: z.array(Color).max(3).openapi({ description: 'The three chips: the best guesses limited to colors that exist for the part (catalog order when there is no guess). A color picked from More colors takes the first chip.' }),
   valid_colors: z.array(Color).openapi({ description: 'Every color that exists for the part, for the More colors grid (alphabetical, score null).' }),
+  color_source: orNull(ColorSource).openapi({ description: 'Who chose `color_id`: the sorter, the device\'s unverified guess, or the first catalog color. An approved card with `guess` or `catalog` was approved without the sorter picking its color. null for minifigs and cards with no part picked.' }),
   note: z.string().max(200), badges: z.array(Badge), allowed_decisions: z.array(Decision), held: z.boolean(),
   hold_reason: z.enum(['missing_piece', 'other']).nullable(), help_text: z.string().nullable(),
   merges_into: orNull(CardId).openapi({ description: 'The earlier approved card this one adds to ("+2 to existing lot")' }),
   fig_piece_count: z.number().int().min(0).nullable().openapi({ description: 'How many pieces the catalog knows for this minifig (0: Part out is not offered). null for parts.' }),
-  fig_pieces: z.array(z.object({ part_no: z.string(), name: z.string(), color_id: z.number().int().min(0), color_name: z.string(), qty: z.number().int().min(1) })).nullable()
+  fig_pieces: z.array(z.object({ part_no: z.string(), name: z.string(), color_id: ColorId, color_name: z.string(), qty: z.number().int().min(1) })).nullable()
     .openapi({ description: 'The pieces in this minifig, for everyone (no values). null for parts.' }),
   minifig: z.object({ fig_value_cents: Cents, part_out_value_cents: Cents, currency: Currency, suggestion: z.enum(['keep', 'part_out']).nullable(),
     suggestion_reason: z.enum(['higher', 'close', 'missing_values']), pieces_known: z.number().int().min(0), pieces_valued: z.number().int().min(0), new_lot_pieces: z.number().int().min(0),
-    piece_values: z.array(z.object({ part_no: z.string(), color_id: z.number().int().min(0), value_cents: Cents })),
+    piece_values: z.array(z.object({ part_no: z.string(), color_id: ColorId, value_cents: Cents })),
     missing_value_cents: Cents.optional(), net_if_ordered_cents: Cents.optional(), present_parts_value_cents: Cents.optional(), order_suggestion: z.enum(['order_piece', 'part_out']).nullable().optional() }).nullable()
     .openapi({ description: 'This minifig card\'s own values (whole fig, each piece, the parts total) and the keep / part-out suggestion. Sent to the sorter, team and admin roles by name (Chris, Nov 29 9:16 PM); any other role gets null. null for parts. Batch, finish and per-part values stay team and admin only. On a held fig with named missing pieces, team and admin also get missing_value_cents, net_if_ordered_cents, present_parts_value_cents and order_suggestion (L-56); sorters never do.' }),
-  missing_pieces: z.array(z.object({ part_no: z.string(), name: z.string(), color_id: z.number().int().min(0), color_name: z.string(), qty: z.number().int().min(1) })).max(10).nullable()
+  missing_pieces: z.array(z.object({ part_no: z.string(), name: z.string(), color_id: ColorId, color_name: z.string(), qty: z.number().int().min(1) })).max(10).nullable()
     .openapi({ description: 'The pieces a held fig is missing, when the sorter named them. null otherwise. No values.' }),
   missing_found: z.array(MissingFound).nullable().openapi({ description: 'A held fig only: its named missing pieces that were found and set aside, with the batch and drawer each went to (derived from the completion events; no money). The fig stays held. null when none.' }),
   fig_match: orNull(FigLink).openapi({ description: 'The batch owner\'s held fig this undecided part would finish, or null. Same owner only (L-56).' }),
@@ -123,7 +143,8 @@ export const FinishSummary = z.object({
 export const EventType = z.enum(['batch.created', 'batch.renamed', 'batch.noted', 'drawer.opened', 'photo.taken', 'card.added', 'card.updated', 'card.edited',
   'card.decided', 'card.reopened', 'batch.finished', 'batch.reopened', 'batch.exported', 'batch.processed']).openapi('ScannerEventType');
 export const Event = z.object({
-  id: z.string().regex(/^evt_/), seq: z.number().int().min(1), type: EventType, payload: z.record(z.string(), z.unknown()),
+  id: z.string().regex(/^evt_/), seq: z.number().int().min(1), type: EventType,
+  payload: z.record(z.string(), z.unknown()).openapi({ description: 'Depends on `type`. `card.added` from the card request: see ScannerCardAddedPayload (it includes the stored `color_guess`).', 'x-payload-by-type': { 'card.added': { $ref: '#/components/schemas/ScannerCardAddedPayload' } } } as never),
   user_id: UserId, key_id: z.string().nullable(), device_id: z.string().nullable(), at: Timestamp,
 }).openapi('ScannerEvent');
 
@@ -138,16 +159,17 @@ export const Export = z.object({
 
 export const ExportJson = z.object({
   object: z.literal('export_file'), batch: z.object({ id: BatchId, name: z.string(), condition: Condition }),
-  lots: z.array(z.object({ part_no: z.string(), item_type: z.enum(['P', 'M']), color_id: z.number().int(), color_name: z.string(), name: z.string(),
-    qty: z.number().int(), condition: Condition, drawer_code: DrawerCode, note: z.string() })),
+  lots: z.array(z.object({ part_no: z.string(), item_type: z.enum(['P', 'M']), color_id: ColorId, color_name: z.string(), name: z.string(),
+    qty: z.number().int(), condition: Condition, drawer_code: DrawerCode, note: z.string(),
+    color_source: orNull(ColorSource).openapi({ description: 'Who chose the lot\'s color (the weakest among its cards: catalog, guess, sorter). null for minifigs. The CSV carries it as the last column, `Color source`; BSX has no field for it.' }) })),
 }).openapi('ScannerExportFile');
 
 export const Find = z.object({
   object: z.literal('find'), type: z.enum(['held', 'parts_we_need', 'fig_completion']), card_id: CardId, batch_id: BatchId, batch_name: z.string(),
-  part_no: z.string().nullable(), name: z.string(), color_id: z.number().int().nullable(), drawer_code: DrawerCode, reason: z.string().nullable(),
+  part_no: z.string().nullable(), name: z.string(), color_id: orNull(ColorId), drawer_code: DrawerCode, reason: z.string().nullable(),
   order_ref: z.string().max(40).nullable().openapi({ description: 'The open order this set-aside part is for, or null. This list is team and admin only. No amount.' }),
   missing_found: z.array(MissingFound).nullable().openapi({ description: 'type=held only: pieces of this held fig that were found and set aside, with the batch and drawer. null otherwise.' }),
-  missing_pieces: z.array(z.object({ part_no: z.string(), name: z.string(), color_id: z.number().int().min(0), color_name: z.string(), qty: z.number().int().min(1) })).max(10).nullable()
+  missing_pieces: z.array(z.object({ part_no: z.string(), name: z.string(), color_id: ColorId, color_name: z.string(), qty: z.number().int().min(1) })).max(10).nullable()
     .openapi({ description: 'type=held only: the pieces the sorter named as missing, as on the card. null when none were named or for other types. No values.' }),
   fig_card_id: orNull(CardId), fig_batch_id: orNull(BatchId), fig_batch_name: z.string().nullable(), fig_drawer_code: z.string().nullable(), fig_name: z.string().nullable()
     .openapi({ description: 'fig_completion only: the held fig this piece was found for, in its own batch and drawer. null otherwise.' }),
@@ -173,24 +195,31 @@ export const RecordPhotoBody = z.object({
 }).strict().openapi('ScannerRecordPhotoRequest');
 export const CardMeta = z.object({
   photo_id: PhotoId.optional(), box: z.number().int().min(1).max(200).optional(), drawer_code: z.string().max(40).optional(), kind: z.enum(['part', 'fig']).optional(), color_guess: ColorGuess.optional(),
-}).strict();
+}).strict().openapi('ScannerCardMeta', { description: 'The JSON in the `meta` field of the card request (at most 2000 characters). Unknown keys are rejected. Anything invalid in it, `color_guess` included, fails the whole request with 400 `invalid_request` and makes no card: a bad hint is never dropped silently. `color_guess` is optional and only meaningful for `kind: part`; it is stored for fig cards too and not used.' });
+export const CardAddedPayload = z.looseObject({
+  card_id: CardId, photo_id: orNull(PhotoId), box: z.number().int().nullable(), drawer_code: DrawerCode, kind: z.enum(['part', 'fig']), identify: Identify, identify_call: z.number().int().min(1),
+  color_guess: StoredColorGuess.optional().openapi({ description: 'Present when the card request carried a valid color guess: the client\'s ranking as sent, with `source: client` added by the server.' }),
+}).openapi('ScannerCardAddedPayload', { description: 'The `payload` of a `card.added` event made by the card request. Cards made by part-out and as-fig carry more fields (parent card, qty, color); the event log is append-only and readers must ignore keys they do not know.' });
 const CropFile = z.custom<File>((v) => typeof File !== 'undefined' && v instanceof File, { message: 'crop must be an image file' })
   .openapi({ type: 'string', format: 'binary', description: 'One cropped part: a JPEG, max 300 KB and 1024 px on its long side. Held in memory for one call, never stored.' });
 export const CreateCardForm = z.object({
   crop: CropFile,
-  meta: z.string().max(2000).openapi({ description: 'JSON text: {"photo_id":"pho_…","box":4,"drawer_code":"test-a1","kind":"part"|"fig","color_guess":{"ranked":[{"color_id":5,"fit":0.9}]}} (color_guess optional)', example: '{"photo_id":"pho_Hn3kW8qZ2xPm5RtL","box":4}' }),
+  meta: z.string().max(2000).openapi({
+    contentMediaType: 'application/json', contentSchema: { $ref: '#/components/schemas/ScannerCardMeta' },
+    description: 'A JSON object serialized as text (a plain form field, not a file part), shaped as ScannerCardMeta. Invalid JSON or a bad field is 400 `invalid_request`.',
+    example: '{"photo_id":"pho_Hn3kW8qZ2xPm5RtL","box":4,"color_guess":{"algo":"gbl-lab-v1","ranked":[{"color_id":5,"fit":0.9},{"color_id":11,"fit":0.3}]}}' } as never),
 }).openapi('ScannerCreateCardForm');
 export const RetryIdentifyForm = z.object({ crop: CropFile }).openapi('ScannerRetryIdentifyForm');
 export const UpdateCardBody = z.object({
-  qty: z.number().int().min(1).max(9999).optional(), color_id: z.number().int().min(0).optional(), pick: z.number().int().min(0).max(4).optional(),
+  qty: z.number().int().min(1).max(9999).optional(), color_id: ColorId.optional(), pick: z.number().int().min(0).max(4).optional(),
   part_no: PartNo.optional(), note: z.string().max(200).optional(),
 }).strict().refine((v) => Object.keys(v).length > 0, { message: 'Send at least one field' }).openapi('ScannerUpdateCardRequest');
 export const DecisionBody = z.object({ state: Decision }).strict().openapi('ScannerDecisionRequest');
 export const PartOutBody = z.object({
-  pieces: z.array(z.object({ part_no: PartNo, color_id: z.number().int().min(0), qty: z.number().int().min(1).max(99).optional(), name: z.string().max(200).optional() }).strict()).min(1).max(50).optional(),
+  pieces: z.array(z.object({ part_no: PartNo, color_id: ColorId, qty: z.number().int().min(1).max(99).optional(), name: z.string().max(200).optional() }).strict()).min(1).max(50).optional(),
 }).strict().openapi('ScannerPartOutRequest');
 export const HoldBody = z.object({ reason: z.enum(['missing_piece', 'other']),
-  missing: z.array(z.object({ part_no: PartNo, color_id: z.number().int().min(0), qty: z.number().int().min(1).max(99) }).strict()).min(1).max(10).optional()
+  missing: z.array(z.object({ part_no: PartNo, color_id: ColorId, qty: z.number().int().min(1).max(99) }).strict()).min(1).max(10).optional()
     .openapi({ description: 'Optional (slice 6c.4): which of this fig\'s pieces are missing. Each must be a piece of this fig in the catalog, else 400.' }),
 }).strict().openapi('ScannerHoldRequest');
 export const UseForFigBody = z.object({ fig_card_id: CardId, fig_batch_id: BatchId }).strict().openapi('ScannerUseForFigRequest');

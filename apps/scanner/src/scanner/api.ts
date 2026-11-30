@@ -21,6 +21,7 @@ import {
 } from './reducer';
 import { Conflict, type NewEvent, Store } from './store';
 import { CROP_MAX_PX, jpegSize } from './crop';
+import { stampGuess } from './color-guess';
 import { type BatchRow, batchView, cardView, drawerViews, finishSummary, summaryOf } from './views';
 import { componentFigChoice, figClearsCutoff, partsWorthAFigSearch, topIsMinifigComponent } from './fig-search';
 import { EMPTY_INDEX, type FigIndex, type Filled, figMatch, foundPieces, heldPieces, missingFound } from './fig-completion';
@@ -513,7 +514,7 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
       }
     }
     return write(c, batch_id, { body, status: () => (ident?.status === 'error' ? identifyProblem({ identify: ident } as Card).status : 201),
-      run: (s) => [{ type: 'card.added', payload: { card_id: newId('crd'), photo_id: m.data.photo_id ?? null, box: m.data.box ?? null, drawer_code: drawerOf(s), kind, identify: ident, identify_call: 1, ...(m.data.color_guess ? { color_guess: m.data.color_guess } : {}) } }],
+      run: (s) => [{ type: 'card.added', payload: { card_id: newId('crd'), photo_id: m.data.photo_id ?? null, box: m.data.box ?? null, drawer_code: drawerOf(s), kind, identify: ident, identify_call: 1, ...(m.data.color_guess ? { color_guess: stampGuess(m.data.color_guess) } : {}) } }],
       respond: (s, _r, f, replay) => {
         const card = findCard(s, f.card_id);
         if (f.response_status >= 400 && cardState(card) === 'error') throw identifyProblem(card);

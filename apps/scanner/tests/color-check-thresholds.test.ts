@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import { colorChoices } from '../src/scanner/color-guess';
 
-const g = (...r: [number, number][]) => ({ ranked: r.map(([color_id, fit]) => ({ color_id, fit })) });
+const g = (...r: [number, number][]) => ({ algo: 'gbl-lab-v1', ranked: r.map(([color_id, fit]) => ({ color_id, fit })) });
 const BRICK = [5, 11, 1, 7];
 const sure = (...r: [number, number][]) => colorChoices(g(...r), '3001', BRICK).sure;
 
@@ -15,5 +15,6 @@ describe('color check thresholds', () => {
     expect(sure([7, 0.9], [5, 0.73])).toBe(false);
     expect(sure([7, 0.9], [5, 0.9])).toBe(false);
     expect(sure([3, 0.99], [7, 0.9], [5, 0.85])).toBe(false);
+    expect(colorChoices({ ...g([7, 0.9], [5, 0.1]), algo: 'something-else' }, '3001', BRICK).sure).toBe(false);
   });
 });

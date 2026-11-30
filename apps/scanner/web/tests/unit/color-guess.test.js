@@ -35,6 +35,7 @@ describe('color guess', () => {
 
   it('ranks every palette color, best MAX_RANKED sent, fits in 0..1, both rankings', () => {
     const g = guessFrom(crop(PALETTE_HEX[7]), 160, 160);
+    expect(g.algo).toBe('gbl-lab-v1');
     expect(g.ranked).toHaveLength(Math.min(MAX_RANKED, Object.keys(PALETTE_HEX).length));
     expect(g.printed).toHaveLength(g.ranked.length);
     expect(new Set(g.ranked.map(r => r.color_id)).size).toBe(g.ranked.length);

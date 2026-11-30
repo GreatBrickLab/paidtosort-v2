@@ -5,7 +5,7 @@ import { TEXT_LIMITS } from './limits';
 import type { Catalog } from './adapters/catalog';
 import type { Candidate } from './adapters/recognizer';
 import { normDrawer } from './names';
-import { type ColorGuess, cleanGuess, colorChoices } from './color-guess';
+import { type ColorGuess, type ColorSource, cleanGuess, colorChoices, colorSourceOf, weakestSource } from './color-guess';
 
 export const LOW = 0.7;    // below this → Check by hand (DECISIONS R2)
 export const CLOSE = 0.05; // top two this close → Check by hand
@@ -144,6 +144,12 @@ export function cardColorId(c: Card, cat: Catalog): number | null {
   return colorChoices(c.color_guess, p.part_no, cat.validColors(p.part_no)).ordered[0]?.color_id ?? null;
 }
 
+export function cardColorSource(c: Card, cat: Catalog): ColorSource | null {
+  if (itemType(c) === 'M') return null;
+  const p = chosen(c); if (!p) return null;
+  return colorSourceOf(c.color_edited, colorChoices(c.color_guess, p.part_no, cat.validColors(p.part_no)));
+}
+
 export function cardState(c: Card): CardState {
   if (c.decision) return c.decision;
   if (c.override) return 'pending';
@@ -188,7 +194,7 @@ export function orderedCards(s: BatchState): Card[] {
   return out;
 }
 
-export interface Lot { key: string; drawer: string; item_type: 'P' | 'M'; part_no: string; name: string; color_id: number | null; color_name: string; condition: 'U' | 'N'; qty: number; note: string; card_ids: string[] }
+export interface Lot { key: string; drawer: string; item_type: 'P' | 'M'; part_no: string; name: string; color_id: number | null; color_name: string; condition: 'U' | 'N'; qty: number; note: string; card_ids: string[]; color_source: ColorSource | null }
 
 /** Lots = approved cards grouped by drawer + type + part + color + condition. Everything not approved is left out. */
 export function lots(s: BatchState, cat: Catalog): Lot[] {
@@ -199,9 +205,9 @@ export function lots(s: BatchState, cat: Catalog): Lot[] {
     const t = itemType(c); const color = cardColorId(c, cat);
     const key = `${c.drawer}|${t}|${p.part_no}|${color ?? 'none'}|${s.batch.condition}`;
     const prev = out.get(key);
-    if (prev) { prev.qty += c.qty; prev.card_ids.push(c.id); if (c.note && !prev.note.includes(c.note)) prev.note = (prev.note ? `${prev.note}; ${c.note}` : c.note).slice(0, 200); continue; }
+    if (prev) { prev.qty += c.qty; prev.card_ids.push(c.id); prev.color_source = weakestSource(prev.color_source, cardColorSource(c, cat)); if (c.note && !prev.note.includes(c.note)) prev.note = (prev.note ? `${prev.note}; ${c.note}` : c.note).slice(0, 200); continue; }
     out.set(key, { key, drawer: c.drawer, item_type: t, part_no: p.part_no, name: p.name || cat.part(p.part_no)?.name || '', color_id: color,
-      color_name: t === 'M' || color === null ? '' : cat.colorName(color), condition: s.batch.condition, qty: c.qty, note: c.note, card_ids: [c.id] });
+      color_name: t === 'M' || color === null ? '' : cat.colorName(color), condition: s.batch.condition, qty: c.qty, note: c.note, card_ids: [c.id], color_source: cardColorSource(c, cat) });
   }
   return [...out.values()];
 }
