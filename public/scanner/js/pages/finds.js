@@ -2,7 +2,7 @@
 // Neither list has an amount. Order refs show only here, and only for an open-order find.
 import {h, clear, put} from '../ui/dom.js';
 import {swatch} from '../ui/card.js';
-import {foundLine} from '../ui/fig-match.js';
+import {foundLine, heldText} from '../ui/fig-match.js';
 import {listFinds, reason} from '../api.js';
 import {gatePanel, whoAmI} from '../ui/gate.js';
 import {applyTheme} from '../prefs.js';
@@ -37,7 +37,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     const title = f.part_no ? [h('span', {class: 'mono part-no'}, f.part_no), f.name ? [' ', h('span', {class: 'part-name'}, f.name)] : null] : (f.name || 'Held fig');
     const dot = Number.isInteger(f.color_id) && f.color_id > 0 ? swatch(f.color_id) : null;
     const why = ui.tab === 'wanted' ? (f.reason === 'order' ? 'An open order needs this part.' : 'Parts We Need')
-      : ui.tab === 'completion' ? `Piece found for held fig ${f.fig_name}` : (HELD[f.reason] || 'Held');
+      : ui.tab === 'completion' ? `Piece found for held fig ${f.fig_name}` : (heldText({missing_pieces: f.missing_pieces}) ?? HELD[f.reason] ?? 'Held');
     return h('li', {class: 'batch-row', 'data-card': f.card_id},
       h('h2', {class: 'batch-name'}, dot, dot ? ' ' : null, title),
       h('p', {}, why),

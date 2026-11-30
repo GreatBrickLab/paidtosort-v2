@@ -2140,6 +2140,43 @@
             },
             "description": "type=held only: pieces of this held fig that were found and set aside, with the batch and drawer. null otherwise."
           },
+          "missing_pieces": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "part_no": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "color_id": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "color_name": {
+                  "type": "string"
+                },
+                "qty": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "part_no",
+                "name",
+                "color_id",
+                "color_name",
+                "qty"
+              ]
+            },
+            "maxItems": 10,
+            "description": "type=held only: the pieces the sorter named as missing, as on the card. null when none were named or for other types. No values."
+          },
           "fig_card_id": {
             "anyOf": [
               {
@@ -2196,6 +2233,7 @@
           "reason",
           "order_ref",
           "missing_found",
+          "missing_pieces",
           "fig_card_id",
           "fig_batch_id",
           "fig_batch_name",

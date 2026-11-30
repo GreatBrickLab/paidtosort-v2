@@ -166,9 +166,37 @@ test('Missing piece found: the held fig and its Held figs row say where the piec
     const row = p.locator('.batch-row');
     await expect(row).toHaveCount(1);
     await expect(row.locator('[data-slot="missing-found"]')).toHaveText(LINE);
+    await expect(row).toContainText('Held: missing Torso (White)');
+    await expect(row).not.toContainText('a piece is missing');
     await expect(p.locator('body')).not.toContainText('$');
     expect(await duplicateActions(p)).toEqual([]);
     await ctx.close();
   }
   expect(pieceBatch).not.toBe(figBatch);
 });
+
+test('held fig card at 390: the found line and the order text span the card under the title, for the sorter and for admin', async ({page, request, browser}) => {
+  const figBatch = await holdTorso(page, request);
+  const {card} = await torsoLater(page, request);
+  await card.locator('[data-action="use-for-fig"]').click();
+  await expect(sync(page)).toHaveText(/^All changes synced/);
+  const spans = async (p, slots) => p.locator('.card-thin[data-state="set_aside"]').evaluate((el, names) => {
+    const box = el.getBoundingClientRect(); const title = el.querySelector('.card-title-sm').getBoundingClientRect();
+    return names.map(n => {
+      const s = el.querySelector(`[data-slot="${n}"]`)?.getBoundingClientRect();
+      return s ? {n, wide: s.width >= box.width * 0.8, inside: s.left >= box.left && s.right <= box.right + 1, belowTitle: s.top >= title.bottom - 1} : {n, missing: true};
+    });
+  }, slots);
+  const want = names => names.map(n => ({n, wide: true, inside: true, belowTitle: true}));
+
+  await page.setViewportSize({width: 390, height: 844});
+  await page.goto(`/scanner/batch?id=${figBatch}`); await page.waitForSelector('body[data-ready="true"]');
+  expect(await spans(page, ['missing-found'])).toEqual(want(['missing-found']));
+
+  const ctx = await browser.newContext({baseURL: test.info().project.use.baseURL, viewport: {width: 390, height: 844}});
+  const a = await ctx.newPage(); await signIn(a, 'admin');
+  await a.goto(`/scanner/batch?id=${figBatch}`); await a.waitForSelector('body[data-ready="true"]');
+  expect(await spans(a, ['missing-found', 'held-fig-order'])).toEqual(want(['missing-found', 'held-fig-order']));
+  await ctx.close();
+});
+
