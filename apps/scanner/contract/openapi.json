@@ -1331,6 +1331,9 @@
             ],
             "description": "Sent with value_cents (team and admin only)."
           },
+          "values": {
+            "$ref": "#/components/schemas/ScannerValuesStatus"
+          },
           "name_rules_version": {
             "$ref": "#/components/schemas/ScannerNameRulesVersion"
           },
@@ -1375,6 +1378,7 @@
           "missing_found",
           "fig_match",
           "completes",
+          "values",
           "name_rules_version",
           "created_at",
           "updated_at"
@@ -1575,6 +1579,39 @@
           "drawer_code"
         ],
         "additionalProperties": false
+      },
+      "ScannerValuesStatus": {
+        "type": "object",
+        "properties": {
+          "requested": {
+            "type": "boolean",
+            "description": "`include[]=values` was sent on this request."
+          },
+          "granted": {
+            "type": "boolean",
+            "description": "Per-part values are in this response. With `granted: true`, `value_cents: null` means only \"no price data\"."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "role",
+              "store_policy",
+              "not_requested",
+              null
+            ],
+            "x-extensible": true,
+            "description": "Why values were not sent; null when granted. `not_requested`: no `include[]=values`. `role`: the caller's role may not see part values (sorters). `store_policy`: reserved, not sent yet (no per-store value policy exists). Clients must handle unknown reasons as \"not granted\"."
+          }
+        },
+        "required": [
+          "requested",
+          "granted",
+          "reason"
+        ],
+        "description": "Whether this card carries per-part values (`include[]=values`), and why not. Write routes take no `include[]`, so their card says `not_requested`."
       },
       "ScannerCreateBatchRequest": {
         "type": "object",
@@ -1991,6 +2028,16 @@
               "string",
               "null"
             ]
+          },
+          "values": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ScannerValuesStatus"
+              },
+              {
+                "description": "The same values status as on each card in `data` (one answer per request)."
+              }
+            ]
           }
         },
         "required": [
@@ -1998,7 +2045,8 @@
           "name_rules_version",
           "data",
           "has_more",
-          "next_cursor"
+          "next_cursor",
+          "values"
         ]
       },
       "ScannerCreateCardForm": {
@@ -2688,7 +2736,7 @@
           "scanner-cards"
         ],
         "summary": "Badge catalog: display text and icon tokens for every badge id",
-        "description": "Lets any client show badge text without hard-coding it. Role-filtered like the cards: a sorter never gets the rare_* tiers, parts_we_need or order_needs. The `ETag` changes with `name_rules_version` and with any copy change; send it back in `If-None-Match` to get 304 with no body. `Cache-Control` stays the platform's `private, no-store` for now (a cacheable `max-age` needs A&S, see the PR), so a client keeps the copy itself and revalidates with `If-None-Match`.",
+        "description": "Lets any client show badge text without hard-coding it. Role-filtered like the cards: a sorter never gets the rare_* tiers, parts_we_need or order_needs. The `ETag` changes with `name_rules_version` and with any copy change; send it back in `If-None-Match` to get 304 with no body. Caching (A&S): every answer, 304 included, has `Cache-Control: private, no-store` and `Vary: Cookie, Authorization`, never a `max-age`; a client keeps the copy itself and revalidates with `If-None-Match`. Takes no query parameters: any query parameter is 400 `invalid_request`, like the card routes.",
         "parameters": [
           {
             "schema": {
@@ -2706,6 +2754,24 @@
           "200": {
             "description": "The badge catalog for this caller",
             "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "private, no-store"
+                  ]
+                },
+                "description": "Never cached by shared caches, and no max-age (A&S)."
+              },
+              "Vary": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "Cookie, Authorization"
+                  ]
+                },
+                "description": "The catalog differs by role."
+              },
               "ETag": {
                 "schema": {
                   "type": "string"
@@ -2724,6 +2790,24 @@
           "304": {
             "description": "Not modified: the If-None-Match tag is current. No body.",
             "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "private, no-store"
+                  ]
+                },
+                "description": "Never cached by shared caches, and no max-age (A&S)."
+              },
+              "Vary": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "Cookie, Authorization"
+                  ]
+                },
+                "description": "The catalog differs by role."
+              },
               "ETag": {
                 "schema": {
                   "type": "string"
@@ -3051,10 +3135,10 @@
                   "values"
                 ]
               },
-              "description": "Per-part values are opt-in, and only for the team and admin roles: ignored for sorters, who never see prices."
+              "description": "Per-part values are opt-in, and only for the team and admin roles. A sorter may ask; the server refuses and says so in `values` (`granted: false`, `reason: \"role\"`) and sends no `value_cents`. Any other value is 400 `invalid_request`."
             },
             "required": false,
-            "description": "Per-part values are opt-in, and only for the team and admin roles: ignored for sorters, who never see prices.",
+            "description": "Per-part values are opt-in, and only for the team and admin roles. A sorter may ask; the server refuses and says so in `values` (`granted: false`, `reason: \"role\"`) and sends no `value_cents`. Any other value is 400 `invalid_request`.",
             "name": "include[]",
             "in": "query",
             "style": "form",
@@ -4458,10 +4542,10 @@
                   "values"
                 ]
               },
-              "description": "Per-part values are opt-in, and only for the team and admin roles: ignored for sorters, who never see prices."
+              "description": "Per-part values are opt-in, and only for the team and admin roles. A sorter may ask; the server refuses and says so in `values` (`granted: false`, `reason: \"role\"`) and sends no `value_cents`. Any other value is 400 `invalid_request`."
             },
             "required": false,
-            "description": "Per-part values are opt-in, and only for the team and admin roles: ignored for sorters, who never see prices.",
+            "description": "Per-part values are opt-in, and only for the team and admin roles. A sorter may ask; the server refuses and says so in `values` (`granted: false`, `reason: \"role\"`) and sends no `value_cents`. Any other value is 400 `invalid_request`.",
             "name": "include[]",
             "in": "query",
             "style": "form",
@@ -4754,10 +4838,10 @@
                   "values"
                 ]
               },
-              "description": "Per-part values are opt-in, and only for the team and admin roles: ignored for sorters, who never see prices."
+              "description": "Per-part values are opt-in, and only for the team and admin roles. A sorter may ask; the server refuses and says so in `values` (`granted: false`, `reason: \"role\"`) and sends no `value_cents`. Any other value is 400 `invalid_request`."
             },
             "required": false,
-            "description": "Per-part values are opt-in, and only for the team and admin roles: ignored for sorters, who never see prices.",
+            "description": "Per-part values are opt-in, and only for the team and admin roles. A sorter may ask; the server refuses and says so in `values` (`granted: false`, `reason: \"role\"`) and sends no `value_cents`. Any other value is 400 `invalid_request`.",
             "name": "include[]",
             "in": "query",
             "style": "form",

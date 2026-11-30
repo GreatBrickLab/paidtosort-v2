@@ -33,23 +33,32 @@ const BatchParams = z.object({ batch_id: S.BatchId.openapi({ param: { name: 'bat
 const CardParams = z.object({ card_id: S.CardId.openapi({ param: { name: 'card_id', in: 'path' } }) });
 const ExportParams = z.object({ export_id: S.ExportId.openapi({ param: { name: 'export_id', in: 'path' } }) });
 const arr = <T extends z.ZodTypeAny>(item: T) => z.preprocess((v) => (v === undefined ? undefined : Array.isArray(v) ? v : [v]), z.array(item).optional());
-const IncludeQuery = arr(z.enum(['values'])).openapi({ param: { name: 'include[]', in: 'query', style: 'form', explode: true }, description: 'Per-part values are opt-in, and only for the team and admin roles: ignored for sorters, who never see prices.' });
+const IncludeQuery = arr(z.enum(['values'])).openapi({ param: { name: 'include[]', in: 'query', style: 'form', explode: true }, description: 'Per-part values are opt-in, and only for the team and admin roles. A sorter may ask; the server refuses and says so in `values` (`granted: false`, `reason: "role"`) and sends no `value_cents`. Any other value is 400 `invalid_request`.' });
 const W = { headers: IdempotencyHeaders };
 const WRITE_PROBLEMS = [400, 401, 403, 404, 409, 413, 415, 422] as const;
 
 export const BatchList = listOf(S.Batch, 'ScannerBatchList');
-export const CardList = listOf(S.Card, 'ScannerCardList', { name_rules_version: S.NameRulesVersion });
+// listOf plus the request's values status (card-data v2 item 2) and the name rules version (item 1); built in one piece so the spec has a single ScannerCardList.
+export const CardList = z.object({
+  object: z.literal('list'), name_rules_version: S.NameRulesVersion, data: z.array(S.Card), has_more: z.boolean(), next_cursor: z.string().nullable(),
+  values: S.ValuesStatus.openapi({ description: 'The same values status as on each card in `data` (one answer per request).' }),
+}).openapi('ScannerCardList');
 export const DrawerList = listOf(S.Drawer, 'ScannerDrawerList');
 export const FindList = listOf(S.Find, 'ScannerFindList', { name_rules_version: S.NameRulesVersion });
 export const EventList = z.object({ object: z.literal('list'), data: z.array(S.Event), last_seq: z.number().int(), has_more: z.boolean(), next_cursor: z.string().nullable() }).openapi('ScannerEventList');
 
+const BADGE_CACHE_HEADERS = {
+  'Cache-Control': { schema: { type: 'string' as const, enum: ['private, no-store'] }, description: 'Never cached by shared caches, and no max-age (A&S).' },
+  Vary: { schema: { type: 'string' as const, enum: ['Cookie, Authorization'] }, description: 'The catalog differs by role.' },
+};
+
 export const R = {
   listBadges: createRoute({ method: 'get', path: '/scanner/badges', operationId: 'scannerListBadges', tags: ['scanner-cards'], summary: 'Badge catalog: display text and icon tokens for every badge id',
-    description: 'Lets any client show badge text without hard-coding it. Role-filtered like the cards: a sorter never gets the rare_* tiers, parts_we_need or order_needs. The `ETag` changes with `name_rules_version` and with any copy change; send it back in `If-None-Match` to get 304 with no body. `Cache-Control` stays the platform\'s `private, no-store` for now (a cacheable `max-age` needs A&S, see the PR), so a client keeps the copy itself and revalidates with `If-None-Match`.',
-    request: { headers: z.object({ 'if-none-match': z.string().max(512).optional().openapi({ description: 'An ETag from an earlier answer.' }) }) },
+    description: 'Lets any client show badge text without hard-coding it. Role-filtered like the cards: a sorter never gets the rare_* tiers, parts_we_need or order_needs. The `ETag` changes with `name_rules_version` and with any copy change; send it back in `If-None-Match` to get 304 with no body. Caching (A&S): every answer, 304 included, has `Cache-Control: private, no-store` and `Vary: Cookie, Authorization`, never a `max-age`; a client keeps the copy itself and revalidates with `If-None-Match`. Takes no query parameters: any query parameter is 400 `invalid_request`, like the card routes.',
+    request: { query: z.object({}).strict(), headers: z.object({ 'if-none-match': z.string().max(512).optional().openapi({ description: 'An ETag from an earlier answer.' }) }) },
     responses: {
-      200: { description: 'The badge catalog for this caller', headers: { ETag: { schema: { type: 'string' as const }, description: 'Changes with name_rules_version and with the copy.' } }, content: { 'application/json': { schema: S.BadgeInfoList } } },
-      304: { description: 'Not modified: the If-None-Match tag is current. No body.', headers: { ETag: { schema: { type: 'string' as const } } } },
+      200: { description: 'The badge catalog for this caller', headers: { ...BADGE_CACHE_HEADERS, ETag: { schema: { type: 'string' as const }, description: 'Changes with name_rules_version and with the copy.' } }, content: { 'application/json': { schema: S.BadgeInfoList } } },
+      304: { description: 'Not modified: the If-None-Match tag is current. No body.', headers: { ...BADGE_CACHE_HEADERS, ETag: { schema: { type: 'string' as const } } } },
       ...problems(400, 401, 403),
     } }),
 
