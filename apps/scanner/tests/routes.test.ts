@@ -133,7 +133,7 @@ describe('sorter flow', () => {
   test('minifig: hold naming the missing piece, then use a found piece for that fig', async () => {
     const fig = await addCard(h, ids.batch, 'fig');
     const r = conforms(await h.call('sorterA', 'POST', `/scanner/cards/${fig.json.id}/hold`, { body: { reason: 'missing_piece', missing: [{ part_no: '973', color_id: 1, qty: 1 }] } }), 'POST', '/scanner/cards/{card_id}/hold');
-    expect(r.json.missing_pieces).toEqual([{ part_no: '973', name: 'Torso', color_id: 1, color_name: expect.any(String), qty: 1 }]);
+    expect(r.json.missing_pieces).toEqual([{ part_no: '973', name: 'Torso', display_name: 'Torso', color_id: 1, color_name: expect.any(String), color_display_name: expect.any(String), qty: 1 }]);
     const piece = await addCard(h, ids.batch, 'part=973,score=0.97');
     const c = conforms(await h.call('sorterA', 'PATCH', `/scanner/cards/${piece.json.id}`, { body: { color_id: 1 } }), 'PATCH', '/scanner/cards/{card_id}');
     expect(c.json.badges).toEqual(['held_fig']); expect(c.json.fig_match).toMatchObject({ fig_card_id: fig.json.id, fig_batch_id: ids.batch });

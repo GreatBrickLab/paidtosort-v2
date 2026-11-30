@@ -1,6 +1,7 @@
 // Slice 6c.4 (L-56): a found piece that finishes a held fig. The match is worked out when a card is read, because the color
 // can change after the card is added. Only the scanning batch owner's held figs count (Web Boss, Nov 30: "same team" is the
 // same owner). Nothing here writes, stores or caches anything.
+import { pieceNames } from './display-names';
 import type { Catalog } from './adapters/catalog';
 import { type BatchState, type Card, cardColorId, chosen, isUndecided, itemType } from './reducer';
 import { CLOSE_ABS, CLOSE_PCT } from './fig-value';
@@ -36,8 +37,9 @@ export function foundPieces(s: BatchState): [string, Filled][] {
 /** The missing pieces of a held card that were found and set aside, with where they went (the owner's own card, and team and admin). */
 export function missingFound(c: Card, cat: Catalog, found: Map<string, Filled>) {
   if (!c.held || !c.missing?.length) return null;
-  const out = c.missing.flatMap((m) => { const f = found.get(foundKey(c.id, m.part_no, m.color_id)); return f ? [{ part_no: m.part_no, name: cat.part(m.part_no)?.name ?? '', color_id: m.color_id,
-    color_name: cat.colorName(m.color_id), batch_name: f.batch_name, drawer_code: f.drawer_code }] : []; });
+  const out = c.missing.flatMap((m) => { const f = found.get(foundKey(c.id, m.part_no, m.color_id)); if (!f) return [];
+    const v = { part_no: m.part_no, name: cat.part(m.part_no)?.name ?? '', color_id: m.color_id, color_name: cat.colorName(m.color_id) };
+    return [{ ...v, ...pieceNames(v), batch_name: f.batch_name, drawer_code: f.drawer_code }]; });
   return out.length ? out : null;
 }
 

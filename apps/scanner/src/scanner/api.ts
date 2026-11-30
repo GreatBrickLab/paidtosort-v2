@@ -36,6 +36,7 @@ registerProblemTitles({
 });
 
 export interface ScannerDeps { db: D1Database; catalog: Catalog; recognizer: Recognizer; now?: () => Date; identifyHourlyLimit?: number; identifyPerMinuteLimit?: number; identifyGlobalPerMinute?: number; identifyGlobalPerHour?: number; eventsPerBatch?: number; writeAttempts?: number; identifyPurgeChance?: number; spec: unknown; rateLimit?: RateLimitHook }
+import { NAME_RULES_VERSION, displayName, figNames, pieceNames } from './display-names';
 import { ID_LIMITS, MAX_EVENTS_PER_BATCH, WRITE_LIMITS } from './limits';
 const MAX_CROP = ID_LIMITS.maxCropBytes;
 
@@ -374,7 +375,7 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
     if (cur) { const i = list.findIndex((x) => x.id === cur.i); list = i >= 0 ? list.slice(i + 1) : []; }
     const page = list.slice(0, q.limit);
     const more = list.length > q.limit;
-    return json(c, { object: 'list', data: page.map((card) => cardOut(c, s, card)), has_more: more, next_cursor: more ? encodeCursor({ i: page[page.length - 1].id }) : null });
+    return json(c, { object: 'list', name_rules_version: NAME_RULES_VERSION, data: page.map((card) => cardOut(c, s, card)), has_more: more, next_cursor: more ? encodeCursor({ i: page[page.length - 1].id }) : null });
   });
 
   function identifyFrom(res: RecognizerResult, cat: Catalog): Identify {
@@ -821,18 +822,24 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
       const s = reduce(row.id, await e.store.events(row.id));
       const found = q.type === 'held' ? new Map([...filled, ...foundPieces(s)]) : null;
       return finds(s, e.catalog).filter((f: any) => f.type === q.type)
-        .map((f: any) => ({ object: 'find', ...f, ...(found ? { missing_found: missingFound(findCard(s, f.card_id), e.catalog, found) } : {}), batch_id: row.id, batch_name: row.name }));
+        .map((f: any) => ({ object: 'find', ...findNames(f, itemType(findCard(s, f.card_id))), ...(found ? { missing_found: missingFound(findCard(s, f.card_id), e.catalog, found) } : {}), batch_id: row.id, batch_name: row.name }));
     }));
     let all = per.flat()
       .sort((a: any, b: any) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.card_id < b.card_id ? 1 : -1));
     const cur = decodeCursor(q.cursor);
     if (cur) { const i = all.findIndex((f: any) => f.card_id === cur.i); all = i >= 0 ? all.slice(i + 1) : []; }
     const page = all.slice(0, q.limit); const more = all.length > q.limit;
-    return json(c, { object: 'list', data: page, has_more: more, next_cursor: more ? encodeCursor({ i: page[page.length - 1].card_id }) : null });
+    return json(c, { object: 'list', name_rules_version: NAME_RULES_VERSION, data: page, has_more: more, next_cursor: more ? encodeCursor({ i: page[page.length - 1].card_id }) : null });
   });
 
   add(R.getSpec, async (c) => { gate(c); return json(c, getDeps(c).spec); });
   return r;
+}
+
+/** A find with display-safe names next to the raw ones (card-data v2 step 1, API-RULES §18). */
+function findNames(f: any, type: 'P' | 'M') {
+  return { ...f, display_name: displayName(f.name, type === 'M' ? 'fig' : 'part', f.part_no ?? undefined), ...figNames(f),
+    missing_pieces: f.missing_pieces ? f.missing_pieces.map((m: any) => ({ ...m, ...pieceNames(m) })) : f.missing_pieces };
 }
 
 const INTERNAL = new Set(['request_hash', 'response_status', 'identify_call']);

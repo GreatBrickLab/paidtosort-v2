@@ -503,8 +503,10 @@ describe('Fig value and the piece list (L-54)', () => {
     const { batch } = await batchWithDrawer(h);
     const id = (await addCard(h, batch.id, 'fig')).json.id;
     const before = (await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}`)).json.last_seq;
-    const pieces = [{ part_no: '973', name: 'Torso', color_id: 1, color_name: 'White', qty: 1 }, { part_no: '970c00', name: 'Hips and Legs', color_id: 11, color_name: 'Black', qty: 1 },
-      { part_no: '3626', name: 'Minifigure, Head', color_id: 3, color_name: 'Yellow', qty: 1 }];
+    // Card-data v2 step 1: each piece also carries its display-safe names (the raw "Minifigure" becomes "Figure").
+    const pieces = [{ part_no: '973', name: 'Torso', display_name: 'Torso', color_id: 1, color_name: 'White', color_display_name: 'White', qty: 1 },
+      { part_no: '970c00', name: 'Hips and Legs', display_name: 'Hips and Legs', color_id: 11, color_name: 'Black', color_display_name: 'Black', qty: 1 },
+      { part_no: '3626', name: 'Minifigure, Head', display_name: 'Figure, Head', color_id: 3, color_name: 'Yellow', color_display_name: 'Yellow', qty: 1 }];
     for (const who of ['sorterA', 'team', 'admin'] as const) {
       const c = (await h.call(who, 'GET', `/scanner/cards/${id}`)).json;
       expect(c.fig_pieces, who).toEqual(pieces); expect(c.fig_piece_count, who).toBe(3);
@@ -848,8 +850,8 @@ describe('Held fig completion (L-56)', () => {
     const named = conforms(await hold([TORSO, HEAD]), 'POST', '/scanner/cards/{card_id}/hold');
     expect(named.status).toBe(200);
     expect(named.json.missing_pieces).toEqual([
-      { part_no: '973', name: 'Torso', color_id: 1, color_name: expect.any(String), qty: 1 },
-      { part_no: '3626', name: 'Minifigure, Head', color_id: 3, color_name: expect.any(String), qty: 1 }]);
+      { part_no: '973', name: 'Torso', display_name: 'Torso', color_id: 1, color_name: expect.any(String), color_display_name: expect.any(String), qty: 1 },
+      { part_no: '3626', name: 'Minifigure, Head', display_name: 'Figure, Head', color_id: 3, color_name: expect.any(String), color_display_name: expect.any(String), qty: 1 }]);
     await h.call('sorterA', 'POST', `/scanner/cards/${fig}/reopen`);
     expect((await h.call('sorterA', 'GET', `/scanner/cards/${fig}`)).json.missing_pieces).toBeNull();
     const part = (await addCard(h, batch.id, 'part=973,score=0.97')).json.id;

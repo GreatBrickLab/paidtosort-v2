@@ -38,9 +38,9 @@ const W = { headers: IdempotencyHeaders };
 const WRITE_PROBLEMS = [400, 401, 403, 404, 409, 413, 415, 422] as const;
 
 export const BatchList = listOf(S.Batch, 'ScannerBatchList');
-export const CardList = listOf(S.Card, 'ScannerCardList');
+export const CardList = listOf(S.Card, 'ScannerCardList', { name_rules_version: S.NameRulesVersion });
 export const DrawerList = listOf(S.Drawer, 'ScannerDrawerList');
-export const FindList = listOf(S.Find, 'ScannerFindList');
+export const FindList = listOf(S.Find, 'ScannerFindList', { name_rules_version: S.NameRulesVersion });
 export const EventList = z.object({ object: z.literal('list'), data: z.array(S.Event), last_seq: z.number().int(), has_more: z.boolean(), next_cursor: z.string().nullable() }).openapi('ScannerEventList');
 
 export const R = {
