@@ -66,9 +66,9 @@ components:
           type: string
           minLength: 1
           maxLength: 128
-          pattern: ^(?=[\s\S]*\S)(?:[^\x00-\x09\x0B-\x1F\x7F-\x9F]|\r\n)+$
+          pattern: ^(?=[\s\S]*\S)(?:[^\x00-\x09\x0B-\x1F\x7F-\x9F\xAD\u061C\u115F\u1160\u180E\u200B-\u200F\u2028-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF9-\uFFFC\uFDD0-\uFDEF\uFFFE\uFFFF\uD800-\uDFFF]|(?!\uDB40[\uDC00-\uDC7F\uDD00-\uDDEF])[\uD800-\uDBFF][\uDC00-\uDFFF]|\r\n)+$
           example: Shelf 3 / Row (A)
-          description: Defaults to the photo's drawer, then the current drawer, when absent. 1-128 code points with at least one non-space character; spaces, punctuation and LF are allowed (CR only as part of CRLF); other control characters are refused. Stored exactly as sent and matched by its key (`ScannerDrawerCode`). Too long or invalid answers 400 `invalid_request` with `errors[].code` `drawer_code_too_long`, `drawer_code_invalid_character` or `drawer_code_blank`; it never falls back to the current drawer.
+          description: Defaults to the photo's drawer, then the current drawer, when absent. 1-128 code points with at least one non-space character; spaces, punctuation and LF are allowed (CR only as part of CRLF); other control characters, characters that reorder, hide or fake text (bidi marks and overrides, zero-width and format characters, fillers, variation selectors, tag characters), noncharacters and lone surrogates are refused, so an invisible-only code is refused too. Stored exactly as sent and matched by its key (`ScannerDrawerCode`). Too long or invalid answers 400 `invalid_request` with `errors[].code` `drawer_code_too_long`, `drawer_code_invalid_character` or `drawer_code_blank`; it never falls back to the current drawer.
         kind:
           type: string
           enum:
@@ -172,7 +172,7 @@ components:
     ScannerDrawerCode:
       type: string
       maxLength: 128
-      pattern: ^[^\s\x00-\x1F\x7F-\x9Fa-z]( ?[^\s\x00-\x1F\x7F-\x9Fa-z])*$
+      pattern: "^(?:[^\\s\\x00-\\x1F\\x7F-\\x9Fa-z\\xAD\\u061C\\u115F\\u1160\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u206F\\u3164\\uFE00-\\uFE0F\\uFEFF\\uFFA0\\uFFF9-\\uFFFC\\uFDD0-\\uFDEF\\uFFFE\\uFFFF\\uD800-\\uDFFF]|(?!\\uDB40[\\uDC00-\\uDC7F\\uDD00-\\uDDEF])[\\uD800-\\uDBFF][\\uDC00-\\uDFFF])(?: ?(?:[^\\s\\x00-\\x1F\\x7F-\\x9Fa-z\\xAD\\u061C\\u115F\\u1160\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u206F\\u3164\\uFE00-\\uFE0F\\uFEFF\\uFFA0\\uFFF9-\\uFFFC\\uFDD0-\\uFDEF\\uFFFE\\uFFFF\\uD800-\\uDFFF]|(?!\\uDB40[\\uDC00-\\uDC7F\\uDD00-\\uDDEF])[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]))*$"
       description: "Matching key for a location (drawer, bin, shelf), Key A (API-RULES §9.9): a code valid under the old rule (`^[A-Z0-9][A-Z0-9 ._-]{0,23}$`) keeps exactly that key; any other code is trimmed, each whitespace run (LF and CRLF too) becomes one space, and only ASCII a-z is upper-cased (other letters keep their case). Typed or scanned codes match without regard to ASCII case. At most 128 code points, never truncated or hashed. It is not the spelling a store uses: that is `drawer_code_entered`. Behavior change: this pattern is wider than before, so strict clients must accept it."
       example: TEST-A1
     ScannerIdentify:
@@ -584,7 +584,7 @@ components:
           type: string
           minLength: 1
           maxLength: 128
-          pattern: ^(?=[\s\S]*\S)(?:[^\x00-\x09\x0B-\x1F\x7F-\x9F]|\r\n)+$
+          pattern: ^(?=[\s\S]*\S)(?:[^\x00-\x09\x0B-\x1F\x7F-\x9F\xAD\u061C\u115F\u1160\u180E\u200B-\u200F\u2028-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF9-\uFFFC\uFDD0-\uFDEF\uFFFE\uFFFF\uD800-\uDFFF]|(?!\uDB40[\uDC00-\uDC7F\uDD00-\uDDEF])[\uD800-\uDBFF][\uDC00-\uDFFF]|\r\n)+$
           example: Shelf 3 / Row (A)
           description: "The location exactly as first sent in this batch: case, spaces, punctuation and LF/CRLF kept, never trimmed. Later entries with the same key keep this first spelling. Exports write it byte for byte (BSX `Remarks`, CSV `Drawer`, JSON). For drawers opened before the widening it equals `code`."
         is_current:
@@ -1266,9 +1266,9 @@ components:
           type: string
           minLength: 1
           maxLength: 128
-          pattern: ^(?=[\s\S]*\S)(?:[^\x00-\x09\x0B-\x1F\x7F-\x9F]|\r\n)+$
+          pattern: ^(?=[\s\S]*\S)(?:[^\x00-\x09\x0B-\x1F\x7F-\x9F\xAD\u061C\u115F\u1160\u180E\u200B-\u200F\u2028-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF9-\uFFFC\uFDD0-\uFDEF\uFFFE\uFFFF\uD800-\uDFFF]|(?!\uDB40[\uDC00-\uDC7F\uDD00-\uDDEF])[\uD800-\uDBFF][\uDC00-\uDFFF]|\r\n)+$
           example: Shelf 3 / Row (A)
-          description: Any case. 1-128 code points with at least one non-space character; spaces, punctuation and LF are allowed (CR only as part of CRLF); other control characters are refused. Stored exactly as sent and matched by its key (`ScannerDrawerCode`). Too long or invalid answers 400 `invalid_request` with `errors[].code` `drawer_code_too_long`, `drawer_code_invalid_character` or `drawer_code_blank`; it never falls back to the current drawer.
+          description: Any case. 1-128 code points with at least one non-space character; spaces, punctuation and LF are allowed (CR only as part of CRLF); other control characters, characters that reorder, hide or fake text (bidi marks and overrides, zero-width and format characters, fillers, variation selectors, tag characters), noncharacters and lone surrogates are refused, so an invisible-only code is refused too. Stored exactly as sent and matched by its key (`ScannerDrawerCode`). Too long or invalid answers 400 `invalid_request` with `errors[].code` `drawer_code_too_long`, `drawer_code_invalid_character` or `drawer_code_blank`; it never falls back to the current drawer.
       required:
         - code
       additionalProperties: false
@@ -1304,9 +1304,9 @@ components:
           type: string
           minLength: 1
           maxLength: 128
-          pattern: ^(?=[\s\S]*\S)(?:[^\x00-\x09\x0B-\x1F\x7F-\x9F]|\r\n)+$
+          pattern: ^(?=[\s\S]*\S)(?:[^\x00-\x09\x0B-\x1F\x7F-\x9F\xAD\u061C\u115F\u1160\u180E\u200B-\u200F\u2028-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF9-\uFFFC\uFDD0-\uFDEF\uFFFE\uFFFF\uD800-\uDFFF]|(?!\uDB40[\uDC00-\uDC7F\uDD00-\uDDEF])[\uD800-\uDBFF][\uDC00-\uDFFF]|\r\n)+$
           example: Shelf 3 / Row (A)
-          description: Defaults to the current drawer when absent. 1-128 code points with at least one non-space character; spaces, punctuation and LF are allowed (CR only as part of CRLF); other control characters are refused. Stored exactly as sent and matched by its key (`ScannerDrawerCode`). Too long or invalid answers 400 `invalid_request` with `errors[].code` `drawer_code_too_long`, `drawer_code_invalid_character` or `drawer_code_blank`; it never falls back to the current drawer.
+          description: Defaults to the current drawer when absent. 1-128 code points with at least one non-space character; spaces, punctuation and LF are allowed (CR only as part of CRLF); other control characters, characters that reorder, hide or fake text (bidi marks and overrides, zero-width and format characters, fillers, variation selectors, tag characters), noncharacters and lone surrogates are refused, so an invisible-only code is refused too. Stored exactly as sent and matched by its key (`ScannerDrawerCode`). Too long or invalid answers 400 `invalid_request` with `errors[].code` `drawer_code_too_long`, `drawer_code_invalid_character` or `drawer_code_blank`; it never falls back to the current drawer.
         boxes:
           type: integer
           minimum: 1
@@ -1614,7 +1614,7 @@ components:
                 type: string
                 minLength: 1
                 maxLength: 128
-                pattern: ^(?=[\s\S]*\S)(?:[^\x00-\x09\x0B-\x1F\x7F-\x9F]|\r\n)+$
+                pattern: ^(?=[\s\S]*\S)(?:[^\x00-\x09\x0B-\x1F\x7F-\x9F\xAD\u061C\u115F\u1160\u180E\u200B-\u200F\u2028-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF9-\uFFFC\uFDD0-\uFDEF\uFFFE\uFFFF\uD800-\uDFFF]|(?!\uDB40[\uDC00-\uDC7F\uDD00-\uDDEF])[\uD800-\uDBFF][\uDC00-\uDFFF]|\r\n)+$
                 example: Shelf 3 / Row (A)
                 description: "The location exactly as first sent in this batch: case, spaces, punctuation and LF/CRLF kept, never trimmed. Later entries with the same key keep this first spelling. Exports write it byte for byte (BSX `Remarks`, CSV `Drawer`, JSON). For drawers opened before the widening it equals `code`."
               note:
@@ -2812,10 +2812,10 @@ paths:
           in: query
         - schema:
             type: string
-            maxLength: 40
-            description: Drawer code, any case
+            maxLength: 512
+            description: Drawer code as typed or its key, any ASCII case (matched by key). Same rule as the drawer inputs (1-128 code points); an invalid code is 400 `invalid_request` with `errors[].field` `query.drawer` and `errors[].code`, never an empty list (A&S PR52 L1).
           required: false
-          description: Drawer code, any case
+          description: Drawer code as typed or its key, any ASCII case (matched by key). Same rule as the drawer inputs (1-128 code points); an invalid code is 400 `invalid_request` with `errors[].field` `query.drawer` and `errors[].code`, never an empty list (A&S PR52 L1).
           name: drawer
           in: query
         - schema:

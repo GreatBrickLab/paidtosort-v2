@@ -53,3 +53,18 @@ No auth, key, scope, tenant or binding change. Schema: none (drawer codes live o
 - Changed LOCK assertions (behavior change from the brief): `rules.test.ts › LOCK drawers-case-insensitive-shown-upper` now refuses a
   129-character code instead of `***` (valid now); `bsx.test.ts` JSON shape gains `drawer_code_entered`; the BSX end-to-end
   snapshot's `Remarks` are the codes as typed (`test-a1`, `test-b2`) instead of the key.
+
+## A&S review fixes (NO-GO at 9afbf4ea, PR52-REVIEW-20261130)
+
+- **M1:** `drawerCodeProblem` (server `names.ts` and browser `shared/reducer.js`) now also refuses, as
+  `drawer_code_invalid_character`, the recognizer's unsafe set (bidi marks, overrides and isolates, zero-width and format
+  characters, U+2028/2029, BOM, soft hyphen, U+061C, Hangul fillers, U+180E, variation selectors, U+FFF9-FFFC, tag characters,
+  the variation selector supplement), every noncharacter (U+FFFE/FFFF included) and lone surrogates. A code made only of
+  invisible characters is refused. The list lives once in `names.ts` (`UNSAFE_CHAR_CLASS`); the recognizer's `cleanName` builds
+  its regex from it, and a test checks that the browser copy is identical. The spec patterns (`drawer_code_entered`, the inputs and
+  `ScannerDrawerCode`) are narrowed to match. A&S's lock `LOCK drawer-code-no-invisible` is added as written
+  (`tests/drawer-code-no-invisible.test.ts`). P&O should re-run `check-location-keys.mjs` on the current export.
+- **L1:** the card list `?drawer=` filter uses the same check: an invalid code is 400 `invalid_request` with `errors[].field`
+  `query.drawer` and `errors[].code`, not an empty list. Its query cap went from 40 to 512 UTF-16 units so a long valid code can filter.
+- **L2:** the CSV formula guard also catches a formula sign after leading whitespace or quotes, and the fullwidth `＝＋－＠`
+  (`/^[\s"']*[=+\-@\t\r＝＋－＠]/`), on every cell.

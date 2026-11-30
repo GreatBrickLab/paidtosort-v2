@@ -38,14 +38,27 @@ export const DRAWER_CODE_MAX = 128;
 export type DrawerCodeProblem = 'drawer_code_too_long' | 'drawer_code_invalid_character' | 'drawer_code_blank';
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+/**
+ * Control characters, and the characters that reorder, hide or fake text: bidi marks and overrides, zero-width marks and joiners,
+ * line and paragraph separators, the byte order mark, the soft hyphen, Hangul fillers, the Mongolian vowel separator, interlinear
+ * annotation and object replacement marks, variation selectors and Unicode tag characters. One list, used by the recognizer's
+ * cleanName and by drawerCodeProblem (A&S PR52 M1). A `u`-flag character class.
+ */
+export const UNSAFE_CHAR_CLASS = '[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u115f\\u1160\\u180e\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0\\ufff9-\\ufffc\\u{e0000}-\\u{e007f}\\u{e0100}-\\u{e01ef}]';
+const UNSAFE = new RegExp(UNSAFE_CHAR_CLASS, 'u');
+/** Noncharacters (U+FDD0-FDEF and every U+xFFFE/xFFFF, U+FFFE and U+FFFF included) and lone surrogates: never in a stored code. */
+const NONCHAR = /\p{Noncharacter_Code_Point}/u;
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
 /**
  * Why a drawer code as sent can't be stored, or null when it can. 1-128 code points (an astral character counts once), at least one
- * non-space character, no control character except LF, and CR only right before LF. The code is then stored exactly as sent.
+ * non-space character, no control character except LF, and CR only right before LF, and none of UNSAFE_CHAR_CLASS, noncharacters or
+ * lone surrogates (so a code made only of invisible characters is refused too). The code is then stored exactly as sent.
  */
 export function drawerCodeProblem(raw: unknown): DrawerCodeProblem | null {
   if (typeof raw !== 'string' || !/\S/.test(raw)) return 'drawer_code_blank';
-  if (CONTROL.test(raw.replace(/\r\n|\n/g, ''))) return 'drawer_code_invalid_character';
+  const rest = raw.replace(/\r\n|\n/g, '');
+  if (CONTROL.test(rest) || UNSAFE.test(rest) || NONCHAR.test(rest) || LONE_SURROGATE.test(rest)) return 'drawer_code_invalid_character';
   if ([...raw].length > DRAWER_CODE_MAX) return 'drawer_code_too_long';
   return null;
 }

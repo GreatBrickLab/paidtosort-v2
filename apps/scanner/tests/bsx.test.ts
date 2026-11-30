@@ -29,6 +29,16 @@ test('LOCK csv-formula-guard and JSON shape', () => {
   expect(toJSON({ id: 'bat_x', name: 'n', condition: 'U' }, [lot({})]).lots[0]).toEqual({ part_no: '3001', item_type: 'P', color_id: 5, color_name: 'Red', name: 'Brick 2 x 4', qty: 3, condition: 'U', drawer_code: 'TEST-A1', drawer_code_entered: 'TEST-A1', note: '', color_source: 'sorter' });
 });
 
+test('A&S PR52 L2: the CSV formula guard also catches a formula sign after leading spaces or quotes, and the fullwidth signs', () => {
+  for (const v of [' =1+1', '  +SUM(A1)', '"=1', "'-2", '\u3000@x', '＝SUM(A1)', '＋1', '－1', '＠x', ' \t=1']) {
+    const row = toCSV([lot({ drawer: v, note: v })]).split('\r\n')[1];
+    const quoted = `"'${v.replace(/"/g, '""')}"`;
+    expect(row.startsWith(`${quoted},`), JSON.stringify(v)).toBe(true); // Drawer (as typed)
+    expect(row, JSON.stringify(v)).toContain(`,${quoted},`); // Note
+  }
+  for (const v of ['Shelf -1', 'A=1', 'Bin @2']) expect(toCSV([lot({ drawer: v })]).split('\r\n')[1].startsWith(`${v},`), v).toBe(true);
+});
+
 test('file names: Chicago time, slugged batch name', () => {
   expect(exportFileName('Sam 11-24-26 B', '2026-11-24T17:31:00Z', 'bsx')).toBe('scan-sam-11-24-26-b-20261124-1131.bsx');
   expect(exportFileName('Sam', '2026-12-01T05:59:00Z', 'csv')).toBe('scan-sam-20261130-2359.csv');

@@ -10,12 +10,18 @@ export const CardId = id('crd', 'ScannerCardId', 'crd_91LxQ2mZr8TnVb4c');
 export const PhotoId = id('pho', 'ScannerPhotoId', 'pho_Hn3kW8qZ2xPm5RtL');
 export const ExportId = id('exp', 'ScannerExportId', 'exp_4RtYb8Nq2LmW9xKp');
 // Drawer-code widening (API-RULES §9.9). JSON Schema lengths count code points; the server checks them in names.ts (drawerCodeProblem).
-const DRAWER_ENTERED = /^(?=[\s\S]*\S)(?:[^\x00-\x09\x0B-\x1F\x7F-\x9F]|\r\n)+$/;
-export const DrawerCode = z.string().regex(/^[^\s\x00-\x1F\x7F-\x9Fa-z]( ?[^\s\x00-\x1F\x7F-\x9Fa-z])*$/).openapi('ScannerDrawerCode', { maxLength: 128,
+// A&S PR52 M1: no character that reorders, hides or fakes text (names.ts UNSAFE_CHAR_CLASS), no noncharacter, no lone surrogate.
+// Written for engines without the `u` flag: astral characters are a surrogate pair, and the tag and variation-selector-supplement
+// pairs (U+E0000-E007F, U+E0100-E01EF) are refused by the lookahead. The server rule is drawerCodeProblem; this documents it.
+const INVISIBLE = '\\xAD\\u061C\\u115F\\u1160\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u206F\\u3164\\uFE00-\\uFE0F\\uFEFF\\uFFA0\\uFFF9-\\uFFFC\\uFDD0-\\uFDEF\\uFFFE\\uFFFF\\uD800-\\uDFFF';
+const PAIR = '(?!\\uDB40[\\uDC00-\\uDC7F\\uDD00-\\uDDEF])[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]';
+const DRAWER_ENTERED = new RegExp(`^(?=[\\s\\S]*\\S)(?:[^\\x00-\\x09\\x0B-\\x1F\\x7F-\\x9F${INVISIBLE}]|${PAIR}|\\r\\n)+$`);
+const KEY_CHAR = `(?:[^\\s\\x00-\\x1F\\x7F-\\x9Fa-z${INVISIBLE}]|${PAIR})`;
+export const DrawerCode = z.string().regex(new RegExp(`^${KEY_CHAR}(?: ?${KEY_CHAR})*$`)).openapi('ScannerDrawerCode', { maxLength: 128,
   description: 'Matching key for a location (drawer, bin, shelf), Key A (API-RULES §9.9): a code valid under the old rule (`^[A-Z0-9][A-Z0-9 ._-]{0,23}$`) keeps exactly that key; any other code is trimmed, each whitespace run (LF and CRLF too) becomes one space, and only ASCII a-z is upper-cased (other letters keep their case). Typed or scanned codes match without regard to ASCII case. At most 128 code points, never truncated or hashed. It is not the spelling a store uses: that is `drawer_code_entered`. Behavior change: this pattern is wider than before, so strict clients must accept it.', example: 'TEST-A1' });
 /** A drawer code as sent: 1-128 code points, at least one non-space, LF allowed (CR only in CRLF), no other control character. */
 const drawerCodeInput = (description: string) => z.string().openapi({ minLength: 1, maxLength: 128, pattern: DRAWER_ENTERED.source, example: 'Shelf 3 / Row (A)',
-  description: `${description} 1-128 code points with at least one non-space character; spaces, punctuation and LF are allowed (CR only as part of CRLF); other control characters are refused. Stored exactly as sent and matched by its key (\`ScannerDrawerCode\`). Too long or invalid answers 400 \`invalid_request\` with \`errors[].code\` \`drawer_code_too_long\`, \`drawer_code_invalid_character\` or \`drawer_code_blank\`; it never falls back to the current drawer.` });
+  description: `${description} 1-128 code points with at least one non-space character; spaces, punctuation and LF are allowed (CR only as part of CRLF); other control characters, characters that reorder, hide or fake text (bidi marks and overrides, zero-width and format characters, fillers, variation selectors, tag characters), noncharacters and lone surrogates are refused, so an invisible-only code is refused too. Stored exactly as sent and matched by its key (\`ScannerDrawerCode\`). Too long or invalid answers 400 \`invalid_request\` with \`errors[].code\` \`drawer_code_too_long\`, \`drawer_code_invalid_character\` or \`drawer_code_blank\`; it never falls back to the current drawer.` });
 export const DrawerCodeEntered = z.string().regex(DRAWER_ENTERED).openapi({ minLength: 1, maxLength: 128, example: 'Shelf 3 / Row (A)',
   description: 'The location exactly as first sent in this batch: case, spaces, punctuation and LF/CRLF kept, never trimmed. Later entries with the same key keep this first spelling. Exports write it byte for byte (BSX `Remarks`, CSV `Drawer`, JSON). For drawers opened before the widening it equals `code`.' });
 export const Timestamp = z.string().datetime().openapi('Timestamp', { description: 'UTC, ISO 8601', example: '2026-11-24T17:25:00Z' });

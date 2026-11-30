@@ -18,7 +18,8 @@ export const xml = (s: unknown) => String(s ?? '').replace(BAD_XML, '').replace(
 const xmlExact = (s: unknown) => xml(s).replace(/\n/g, '&#10;').replace(/\r/g, '&#13;');
 const csvCell = (v: unknown) => {
   const t = v === null || v === undefined ? '' : String(v);
-  const f = /^[=+\-@\t\r]/.test(t); // spreadsheet formula guard
+  // Spreadsheet formula guard: a formula sign first, also after leading spaces or quotes, and the fullwidth signs (A&S PR52 L2).
+  const f = /^[\s"']*[=+\-@\t\r＝＋－＠]/.test(t);
   return /[",\n\r]/.test(t) || f ? `"${(f ? "'" : '') + t.replace(/"/g, '""')}"` : t;
 };
 

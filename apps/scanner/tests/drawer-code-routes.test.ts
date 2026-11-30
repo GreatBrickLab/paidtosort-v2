@@ -11,7 +11,8 @@ afterEach(async () => { await h.close(); });
 const ASTRAL = '𝒜'; // one code point, two UTF-16 units
 const LONG_OK = ASTRAL + 'x'.repeat(127); // 128 code points
 const TOO_LONG = 'x'.repeat(129);
-const BAD_CHARS = ['a\tb', 'a\u0000b', 'a\u007fb', 'a\rb', 'a\u0085b'];
+// Controls, plus (A&S PR52 M1) characters that reorder or hide text, an invisible-only code, a noncharacter and a lone surrogate.
+const BAD_CHARS = ['a\tb', 'a\u0000b', 'a\u007fb', 'a\rb', 'a\u0085b', 'a\u202eb', 'a\u200bb', '\u200b', 'a\ufffeb', 'a\ud800b'];
 const PUNCT = [',', '/', '.', '$', '+', ':', '!', '@', '*', '(', '[', ']', '-', '_', '&', ')'];
 
 async function newBatch() {
@@ -192,8 +193,13 @@ describe('T7 export exactly as stored, T9 first spelling wins', () => {
 
 test('T10 spec: drawer_code_entered max 128 with the input pattern; input code fields max 128', () => {
   const s = SPEC.components.schemas;
-  const PATTERN = '^(?=[\\s\\S]*\\S)(?:[^\\x00-\\x09\\x0B-\\x1F\\x7F-\\x9F]|\\r\\n)+$';
   const entered = s.ScannerDrawer.properties.drawer_code_entered;
+  const PATTERN = entered.pattern as string;
+  // The documented pattern matches the §3 rule narrowed by A&S PR52 M1 (no invisible or reordering characters).
+  const re = new RegExp(PATTERN);
+  for (const ok of ['A1', 'Shelf 3 / Row (A)', 'A\nB', 'A\r\nB', 'Étagère 2', '😀 bin', 'A\u00a0B']) expect(re.test(ok), JSON.stringify(ok)).toBe(true);
+  for (const bad of ['', '   ', 'A\tB', 'A\rB', 'A\u0085B', 'A\u202eB', 'A\u200bB', '\u200b', 'A\ufeffB', 'A\u00adB', 'A\ufffeB', 'A\ud800B', 'A\u{e0041}B', '\u3164'])
+    expect(re.test(bad), JSON.stringify(bad)).toBe(false);
   expect(entered).toMatchObject({ type: 'string', minLength: 1, maxLength: 128, pattern: PATTERN });
   expect(s.ScannerExportFile ? JSON.stringify(s.ScannerExportFile) : JSON.stringify(SPEC)).toContain('drawer_code_entered');
   const body = (path: string, ct = 'application/json') => SPEC.paths[path].post.requestBody.content[ct].schema;
@@ -201,4 +207,17 @@ test('T10 spec: drawer_code_entered max 128 with the input pattern; input code f
   expect(ref(body('/scanner/batches/{batch_id}/drawers')).properties.code).toMatchObject({ maxLength: 128, pattern: PATTERN });
   expect(ref(body('/scanner/batches/{batch_id}/photos')).properties.drawer_code).toMatchObject({ maxLength: 128, pattern: PATTERN });
   expect(s.ScannerDrawerCode).toMatchObject({ maxLength: 128 });
+});
+
+test('A&S PR52 L1: the card list drawer filter refuses an invalid code with 400 naming the problem; a long valid code filters', async () => {
+  const id = await newBatch();
+  const code = 'Test shelf 3/row (a) & b+c, x:1 long enough';
+  expect((await openDrawer(id, code)).status).toBe(201);
+  expect((await addCard(h, id, 'part=3001,score=0.9')).status).toBe(201);
+  const ok = conforms(await h.call('sorterA', 'GET', `/scanner/batches/${id}/cards?drawer=${encodeURIComponent(code.toUpperCase())}`), 'GET', '/scanner/batches/{batch_id}/cards');
+  expect(ok.json.data).toHaveLength(1);
+  for (const [bad, why] of [[TOO_LONG, 'drawer_code_too_long'], ['a\u202eb', 'drawer_code_invalid_character'], ['   ', 'drawer_code_blank']] as const) {
+    const r = conforms(await h.call('sorterA', 'GET', `/scanner/batches/${id}/cards?drawer=${encodeURIComponent(bad)}`), 'GET', '/scanner/batches/{batch_id}/cards');
+    refused(r, 'query.drawer', why);
+  }
 });

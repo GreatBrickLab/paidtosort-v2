@@ -362,7 +362,7 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
     const { row } = await readableBatch(c, e.store, batch_id);
     await loadFigs(c, row);
     const s = reduce(batch_id, await e.store.events(batch_id));
-    const drawer = q.drawer !== undefined ? drawerKey(q.drawer) : undefined;
+    const drawer = q.drawer !== undefined ? checkedDrawerKey(q.drawer, 'query.drawer') : undefined; // invalid → 400, not an empty list (A&S PR52 L1)
     let list = orderedCards(s).filter((card) => {
       const st = cardState(card);
       if (q.state === 'undecided' && !isUndecided(card)) return false;

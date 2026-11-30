@@ -13,10 +13,17 @@ export function normDrawer(raw) {
 export const DRAWER_KEY_VERSION = 'a1';
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
-/** Why a drawer code can't be stored ('drawer_code_too_long' | 'drawer_code_invalid_character' | 'drawer_code_blank'), or null. */
+/** The same list as the server's UNSAFE_CHAR_CLASS (names.ts): characters that reorder, hide or fake text (A&S PR52 M1). */
+export const UNSAFE_CHAR_CLASS = '[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u115f\\u1160\\u180e\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0\\ufff9-\\ufffc\\u{e0000}-\\u{e007f}\\u{e0100}-\\u{e01ef}]';
+const UNSAFE = new RegExp(UNSAFE_CHAR_CLASS, 'u');
+const NONCHAR = /\p{Noncharacter_Code_Point}/u;
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+/** Why a drawer code can't be stored ('drawer_code_too_long' | 'drawer_code_invalid_character' | 'drawer_code_blank'), or null.
+ * Refuses controls (LF and CRLF aside), UNSAFE_CHAR_CLASS, noncharacters and lone surrogates, like the server. */
 export function drawerCodeProblem(raw) {
   if (typeof raw !== 'string' || !/\S/.test(raw)) return 'drawer_code_blank';
-  if (CONTROL.test(raw.replace(/\r\n|\n/g, ''))) return 'drawer_code_invalid_character';
+  const rest = raw.replace(/\r\n|\n/g, '');
+  if (CONTROL.test(rest) || UNSAFE.test(rest) || NONCHAR.test(rest) || LONE_SURROGATE.test(rest)) return 'drawer_code_invalid_character';
   if ([...raw].length > 128) return 'drawer_code_too_long';
   return null;
 }
