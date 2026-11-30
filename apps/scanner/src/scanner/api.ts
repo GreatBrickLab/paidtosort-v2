@@ -17,7 +17,7 @@ import { toBSX, toCSV, toJSON } from './bsx';
 import { exportFileName, nextBatchName, normDrawer } from './names';
 import {
   type BatchState, type Card, type Identify, type StoredEvent, CLIENT_EVENT_TYPES, allowedDecisions, cardState, chosen, counts, exportable,
-  finds, firstUndecided, isUndecided, itemType, lots, orderedCards, reduce, rejectReason, validColor,
+  finds, firstUndecided, isUndecided, itemType, lots, orderedCards, reduce, rejectReason, validColor, wantedKind,
 } from './reducer';
 import { Conflict, type NewEvent, Store } from './store';
 import { CROP_MAX_PX, jpegSize } from './crop';
@@ -279,6 +279,11 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
         if (row.last_seq + fresh.length + 1 > e.maxEvents) { rejected.push({ client_event_id: ev.client_event_id, reason: 'batch_event_limit' }); continue; }
         const why = CLIENT_EVENT_TYPES.has(ev.type) || ['batch.created', 'batch.finished', 'batch.reopened', 'batch.exported', 'batch.processed', 'card.added', 'card.updated'].includes(ev.type) ? rejectReason(s, { type: ev.type, payload }, e.catalog) : 'unknown_event_type';
         if (why) { rejected.push({ client_event_id: ev.client_event_id, reason: why }); continue; }
+        if (ev.type === 'card.decided' && payload.state === 'set_aside') {
+          const card = s.cards.find((x) => x.id === payload.card_id);
+          const kind = card ? wantedKind(card, e.catalog) : null;
+          if (kind) payload.wanted = kind; // recorded from the catalog; a device cannot send this (L-55)
+        }
         const seq = row.last_seq + fresh.length + 1;
         const ne: NewEvent = { client_event_id: ev.client_event_id, type: ev.type, payload, user_id: p.user_id, key_id: p.key_id, request_id: c.get('request_id' as never) as string, device_id: ev.device_id ?? null, at };
         fresh.push(ne); all.push({ ...ne, seq }); known.set(ev.client_event_id, seq);
@@ -605,7 +610,8 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
         openOnly(s);
         const card = findCard(s, card_id); const allowed = allowedDecisions(card, e.catalog);
         if (!(allowed as string[]).includes(body.state)) throw problem(409, 'decision_not_allowed', { card_id, detail: allowed.length ? `Allowed now: ${allowed.join(', ')}.` : 'This card is already decided; reopen it first.' });
-        return [{ type: 'card.decided', payload: { card_id, state: body.state } }];
+        const kind = body.state === 'set_aside' ? wantedKind(card, e.catalog) : null;
+        return [{ type: 'card.decided', payload: kind ? { card_id, state: body.state, wanted: kind } : { card_id, state: body.state } }];
       },
       respond: (s, _r, _f, replay) => json(c, cardOut(c, s, findCard(s, card_id)), 200, replay) });
   });

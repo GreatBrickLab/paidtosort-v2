@@ -854,6 +854,16 @@
             ],
             "description": "This minifig card's own values (whole fig, each piece, the parts total) and the keep / part-out suggestion. Sent to the sorter, team and admin roles by name (Chris, Nov 29 9:16 PM); any other role gets null. null for parts. Batch, finish and per-part values stay team and admin only."
           },
+          "order_refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "maxItems": 10,
+            "description": "Open-order references for this part. Sent only to the team and admin roles, and only on an order_needs card. Omitted for sorters. No amounts."
+          },
           "value_cents": {
             "type": [
               "integer",
@@ -1034,9 +1044,10 @@
           "rare_1",
           "rare_5",
           "rare_20",
-          "parts_we_need"
+          "parts_we_need",
+          "order_needs"
         ],
-        "description": "The rare_* tiers show a value, so they are sent to the team and admin roles only: never to sorters."
+        "description": "The rare_* tiers show a value, so they are sent to the team and admin roles only: never to sorters. parts_we_need and order_needs are the quiet wanted flags (L-55)."
       },
       "ScannerDecision": {
         "type": "string",
@@ -1899,6 +1910,14 @@
               "null"
             ]
           },
+          "order_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 40,
+            "description": "The open order this set-aside part is for, or null. This list is team and admin only. No amount."
+          },
           "at": {
             "$ref": "#/components/schemas/Timestamp"
           }
@@ -1914,6 +1933,7 @@
           "color_id",
           "drawer_code",
           "reason",
+          "order_ref",
           "at"
         ]
       }
@@ -5812,8 +5832,8 @@
         "tags": [
           "scanner-finds"
         ],
-        "summary": "Admin lists: held figs, Parts We Need found",
-        "description": "Scope `batches:read_all`. Newest first.",
+        "summary": "Admin lists: held figs, wanted parts found",
+        "description": "Scope `batches:read_all`. `type=parts_we_need` is Wanted found: a set-aside part on Parts We Need (`reason` `parts_we_need`) or an open order (`reason` `order`, with `order_ref`). Newest first. No amounts.",
         "parameters": [
           {
             "schema": {

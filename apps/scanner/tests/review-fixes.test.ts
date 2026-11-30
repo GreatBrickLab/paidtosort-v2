@@ -186,7 +186,7 @@ describe('G6 + Web Boss #2: shipped defaults are fail-closed, fakes only via tes
       'https://feat-x.pts-v2.pages.dev.evil.test/x', 'http://localhost/x', 'not a url']) expect(off({ AUTH_MODE: 'preview' }, url), url).toBe(true);
     for (const mode of [undefined, '', 'production', 'prod', 'Preview', 'local', 'ci']) expect(off({ AUTH_MODE: mode }, PREVIEW), String(mode)).toBe(true);
     expect(off(undefined, PREVIEW)).toBe(true);
-    for (const m of ['part', 'mainNumber', 'colorName', 'validColors', 'value', 'inStock', 'isWanted', 'figPieces'] as const) expect(() => (pickCatalog(undefined, PREVIEW) as any)[m]('3001', 5), m).toThrow('catalog not configured');
+    for (const m of ['part', 'mainNumber', 'colorName', 'validColors', 'value', 'inStock', 'wantedFor', 'openOrdersNeeding', 'figPieces'] as const) expect(() => (pickCatalog(undefined, PREVIEW) as any)[m]('3001', 5), m).toThrow('catalog not configured');
     expect(readFileSync('src/app.ts', 'utf8').match(/new FixtureCatalog\(\)/g)).toHaveLength(1);
     expect(readFileSync('src/app.ts', 'utf8')).toMatch(/if \(env\?\.AUTH_MODE === 'preview' && isPreviewHost\(requestUrl\)\) return new FixtureCatalog\(\);/);
   });

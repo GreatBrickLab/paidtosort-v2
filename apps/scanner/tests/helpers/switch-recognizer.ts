@@ -4,7 +4,7 @@ import type { Recognizer, RecognizerResult } from '../../src/scanner/adapters/re
 import { SampleRecognizer } from '../../src/scanner/adapters/sample-recognizer';
 import { jpegSize } from '../../src/scanner/crop';
 
-export type Forced = 'busy' | 'error' | 'timeout' | 'none' | 'hang' | 'sure' | 'unsure' | 'low' | 'longname' | 'wanted' | 'fig' | 'weak' | 'figlow' | 'figclose' | 'torso' | 'torsoweak' | 'figkeep' | 'figcloseval' | 'figmissing' | 'fignopieces';
+export type Forced = 'busy' | 'error' | 'timeout' | 'none' | 'hang' | 'sure' | 'unsure' | 'low' | 'longname' | 'wanted' | 'fig' | 'weak' | 'figlow' | 'figclose' | 'torso' | 'torsoweak' | 'figkeep' | 'figcloseval' | 'figmissing' | 'fignopieces' | 'fighead' | 'orderpiece';
 // A 200-character name with an unbroken 60-character run: the longest name the namer can send, and the worst case for wrapping.
 const LONG = `Very long part name with many words ${'W'.repeat(60)} and then more words to fill the line`.padEnd(200, '.').slice(0, 200);
 const ANSWER: Record<Exclude<Forced, 'hang'>, RecognizerResult> = {
@@ -26,6 +26,8 @@ const ANSWER: Record<Exclude<Forced, 'hang'>, RecognizerResult> = {
   figcloseval: { status: 'ok', candidates: [{ part_no: 'cty0003', name: 'Close test fig', item_type: 'M', score: 0.93 }] },
   figmissing: { status: 'ok', candidates: [{ part_no: 'cty0004', name: 'Missing value test fig', item_type: 'M', score: 0.93 }] },
   fignopieces: { status: 'ok', candidates: [{ part_no: 'cty0005', name: 'No pieces test fig', item_type: 'M', score: 0.93 }] },
+  fighead: { status: 'ok', candidates: [{ part_no: '3626', name: 'Minifigure, Head', item_type: 'P', score: 0.93 }] },
+  orderpiece: { status: 'ok', candidates: [{ part_no: '3624', name: 'Minifigure, Headgear Cap', item_type: 'P', score: 0.93 }] },
   figclose: { status: 'ok', candidates: [{ part_no: 'cty0001', name: 'Town Figure (test)', item_type: 'M', score: 0.82 }, { part_no: 'cty0002', name: 'Other figure', item_type: 'M', score: 0.8 }] },
 };
 

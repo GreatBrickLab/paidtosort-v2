@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { type H, addCard, batchWithDrawer, cardForm, conforms, crop, setup } from './helpers/harness';
 import { FIG_VALUE_ROLES, figSuggestion, seesFigValues } from '../src/scanner/fig-value';
 import { cardView } from '../src/scanner/views';
-import { reduce } from '../src/scanner/reducer';
-import { FixtureCatalog } from '../src/scanner/adapters/catalog';
+import { reduce, wantedKind, type Card } from '../src/scanner/reducer';
+import { FixtureCatalog, NotConfiguredCatalog, type Catalog } from '../src/scanner/adapters/catalog';
 import { Store } from '../src/scanner/store';
 
 let h: H;
@@ -520,7 +520,10 @@ describe('Fig value and the piece list (L-54)', () => {
     const part = (await addCard(h, batch.id, 'part=15573')).json.id;
     await h.call('sorterA', 'POST', `/scanner/cards/${part}/decision`, { body: { state: 'approved' } });
     const out = await h.call('sorterA', 'POST', `/scanner/cards/${fig}/part-out`, { body: {} });
-    for (const p of out.json.pieces) await h.call('sorterA', 'POST', `/scanner/cards/${p.id}/decision`, { body: { state: 'approved' } });
+    for (const p of out.json.pieces) {
+      const state = (p.allowed_decisions as string[]).includes('approved') ? 'approved' : 'set_aside';
+      expect((await h.call('sorterA', 'POST', `/scanner/cards/${p.id}/decision`, { body: { state } })).status, p.chosen?.part_no).toBe(200);
+    }
     const MONEY = /value_cents|"currency"|"USD"|suggestion|rare_/;
     const noFig = (cards: any[]) => cards.filter((c) => c.item_type !== 'M');
     const views = [
@@ -578,19 +581,19 @@ describe('Undo part out (L-53)', () => {
   });
   test('LOCK part-out-undo-refused: while any piece card is decided, Undo is 409 pieces_decided and nothing changes', async () => {
     const { batch, fig, pieces } = await partedOut();
-    await h.call('sorterA', 'POST', `/scanner/cards/${pieces[1]}/decision`, { body: { state: 'approved' } });
-    await h.call('sorterA', 'POST', `/scanner/cards/${pieces[2]}/decision`, { body: { state: 'dropped' } });
+    await h.call('sorterA', 'POST', `/scanner/cards/${pieces[0]}/decision`, { body: { state: 'approved' } });
+    await h.call('sorterA', 'POST', `/scanner/cards/${pieces[1]}/decision`, { body: { state: 'dropped' } });
     const before = await seq(batch.id);
     const r = await undo(fig);
     expect(r.status).toBe(409);
-    expect(r.json).toMatchObject({ code: 'pieces_decided', decided: 2, total: 3, first_card_id: pieces[1] });
+    expect(r.json).toMatchObject({ code: 'pieces_decided', decided: 2, total: 3, first_card_id: pieces[0] });
     expect(r.json.detail).toContain('2 of 3 pieces');
     expect(r.json.detail).toContain('Reopen them first, then undo.');
     expect(await seq(batch.id)).toBe(before);
-    expect((await list(batch.id)).map((x) => [x.id, x.state])).toEqual([[fig, 'parted_out'], [pieces[0], 'pending'], [pieces[1], 'approved'], [pieces[2], 'dropped']]);
+    expect((await list(batch.id)).map((x) => [x.id, x.state])).toEqual([[fig, 'parted_out'], [pieces[0], 'approved'], [pieces[1], 'dropped'], [pieces[2], 'pending']]);
+    await h.call('sorterA', 'POST', `/scanner/cards/${pieces[0]}/reopen`);
+    expect((await undo(fig)).json).toMatchObject({ code: 'pieces_decided', decided: 1, total: 3, first_card_id: pieces[1] });
     await h.call('sorterA', 'POST', `/scanner/cards/${pieces[1]}/reopen`);
-    expect((await undo(fig)).json).toMatchObject({ code: 'pieces_decided', decided: 1, total: 3, first_card_id: pieces[2] });
-    await h.call('sorterA', 'POST', `/scanner/cards/${pieces[2]}/reopen`);
     expect((await undo(fig)).status).toBe(200);
     const plain = await addCard(h, batch.id);
     expect((await undo(plain.json.id)).json.code).toBe('not_a_minifig');
@@ -703,5 +706,111 @@ describe('Export', () => {
     await h.call('sorterA', 'POST', `/scanner/cards/${c.json.id}/decision`, { body: { state: 'approved' } });
     await h.call('sorterA', 'POST', `/scanner/batches/${id}/finish`);
     expect((await h.call('admin', 'GET', `/scanner/exports/${ex.json.id}/file`)).text).toBe(before);
+  });
+});
+
+describe('Wanted finds (L-55)', () => {
+  test('LOCK wanted-find-sources: a part on Parts We Need or an open order is set aside only, records why, and is left out of the export', async () => {
+    const raw = new NotConfiguredCatalog() as Catalog;
+    expect(() => raw.wantedFor('3626', 3)).toThrow(/not configured/);
+    expect(() => raw.openOrdersNeeding('3624', 1)).toThrow(/not configured/);
+    const both = new FixtureCatalog({ colors: { '1': 'White' }, parts: { '9': { name: 'Both', colors: [1] } }, alternates: {}, values: {}, in_stock: [],
+      wanted: ['9|1'], open_orders: [{ order_ref: 'ORD-BOTH', part_no: '9', color_id: 1, qty: 4 }] });
+    const fake = { kind: 'part', identify: { status: 'ok', candidates: [{ part_no: '9', name: 'Both', item_type: 'P', score: 1 }] }, pick: null, override: null, color_id: 1, color_edited: true } as Card;
+    expect(wantedKind(fake, both)).toBe('order'); // an open order wins when the part is on both lists
+    expect(both.wantedFor('9', 1)).toEqual({ qty: 1 });
+    expect(both.openOrdersNeeding('9', 1)).toEqual([{ order_ref: 'ORD-BOTH', qty: 4 }]);
+
+    const { batch } = await batchWithDrawer(h);
+    const fig = await addCard(h, batch.id, 'fig');
+    expect(fig.json.allowed_decisions).toContain('approved');
+    expect(fig.json.badges).not.toContain('parts_we_need');
+    expect(fig.json.badges).not.toContain('order_needs');
+
+    const loose = await addCard(h, batch.id, 'part=3005,score=0.9');
+    await h.call('sorterA', 'PATCH', `/scanner/cards/${loose.json.id}`, { body: { color_id: 3 } });
+    expect((await h.call('sorterA', 'GET', `/scanner/cards/${loose.json.id}`)).json).toMatchObject({ badges: ['parts_we_need'], allowed_decisions: ['set_aside'] });
+    expect((await h.call('sorterA', 'POST', `/scanner/cards/${loose.json.id}/decision`, { body: { state: 'approved' } })).status).toBe(409);
+    expect((await h.call('sorterA', 'POST', `/scanner/cards/${loose.json.id}/decision`, { body: { state: 'set_aside' } })).json.state).toBe('set_aside');
+
+    const head = await addCard(h, batch.id, 'part=3626');
+    expect(head.json).toMatchObject({ badges: ['parts_we_need'], allowed_decisions: ['set_aside'], chosen: { part_no: '3626' } });
+    expect((await h.call('sorterA', 'POST', `/scanner/cards/${head.json.id}/decision`, { body: { state: 'set_aside' } })).json.state).toBe('set_aside');
+    const out = await h.call('sorterA', 'POST', `/scanner/cards/${fig.json.id}/part-out`, { body: {} });
+    const piece = out.json.pieces.find((p: { chosen: { part_no: string } }) => p.chosen.part_no === '3626');
+    expect(piece).toMatchObject({ badges: ['parts_we_need'], allowed_decisions: ['set_aside'] });
+
+    const order = await addCard(h, batch.id, 'part=3624');
+    expect(order.json).toMatchObject({ badges: ['order_needs'], allowed_decisions: ['set_aside'], chosen: { part_no: '3624' } });
+    expect((await h.call('sorterA', 'POST', `/scanner/cards/${order.json.id}/decision`, { body: { state: 'dropped' } })).status).toBe(409);
+    expect((await h.call('sorterA', 'POST', `/scanner/cards/${order.json.id}/decision`, { body: { state: 'set_aside' } })).json.state).toBe('set_aside');
+
+    const sync = await h.call('sorterA', 'POST', `/scanner/batches/${batch.id}/events`, { body: { events: [
+      { client_event_id: 'want-0001-aaaa', type: 'card.decided', payload: { card_id: piece.id, state: 'set_aside' } },
+    ] } });
+    expect(sync.json.rejected).toEqual([]);
+    const log = (await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}/events?limit=200`)).json.data as { type: string; payload: Record<string, string> }[];
+    const why = (id: string) => log.find((e) => e.type === 'card.decided' && e.payload.card_id === id)?.payload.wanted;
+    expect(why(loose.json.id)).toBe('parts_we_need');
+    expect(why(order.json.id)).toBe('order');
+    expect(why(piece.id)).toBe('parts_we_need');
+
+    for (const p of out.json.pieces as { id: string; allowed_decisions: string[] }[]) {
+      if (p.id === piece.id) continue;
+      expect((await h.call('sorterA', 'POST', `/scanner/cards/${p.id}/decision`, { body: { state: 'approved' } })).status).toBe(200);
+    }
+    expect((await h.call('sorterA', 'POST', `/scanner/batches/${batch.id}/finish`)).status).toBe(200);
+    const ex = await h.call('admin', 'POST', `/scanner/batches/${batch.id}/exports`, { body: { format: 'json' } });
+    const lots = (await h.call('admin', 'GET', `/scanner/exports/${ex.json.id}/file`)).json.lots.map((l: { part_no: string }) => l.part_no);
+    for (const no of ['3005', '3626', '3624']) expect(lots, no).not.toContain(no);
+    const found = (await h.call('admin', 'GET', '/scanner/finds?type=parts_we_need')).json.data;
+    expect(found).toEqual(expect.arrayContaining([
+      expect.objectContaining({ part_no: '3005', reason: 'parts_we_need', order_ref: null }),
+      expect.objectContaining({ part_no: '3626', reason: 'parts_we_need', order_ref: null }),
+      expect.objectContaining({ part_no: '3624', reason: 'order', order_ref: 'ORD-TEST-1' }),
+    ]));
+    expect(JSON.stringify(found)).not.toMatch(/"qty"|value_cents/);
+  });
+
+  test('LOCK wanted-find-gate: order refs are team and admin only; a sorter sees the flag and the copy, never a ref or a value', async () => {
+    const { batch } = await batchWithDrawer(h);
+    const id = (await addCard(h, batch.id, 'part=3624')).json.id;
+    const sorter = (await h.call('sorterA', 'GET', `/scanner/cards/${id}?include[]=values`)).json;
+    expect(sorter.badges).toContain('order_needs');
+    expect(sorter.allowed_decisions).toEqual(['set_aside']);
+    expect(sorter).not.toHaveProperty('order_refs');
+    expect(sorter).not.toHaveProperty('value_cents');
+    expect(sorter).not.toHaveProperty('currency');
+    expect(JSON.stringify(sorter)).not.toContain('ORD-TEST-1');
+    const expanded = (await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}?expand[]=cards&include[]=values`)).json;
+    expect(JSON.stringify(expanded)).not.toMatch(/ORD-TEST-1|order_refs|value_cents|"currency"/);
+    for (const who of ['team', 'admin'] as const) {
+      const card = (await h.call(who, 'GET', `/scanner/cards/${id}`)).json;
+      expect(card.order_refs, who).toEqual(['ORD-TEST-1']);
+      expect(card, who).not.toHaveProperty('value_cents');
+    }
+    expect((await h.call('sorterA', 'GET', '/scanner/finds?type=parts_we_need')).status).toBe(403);
+    await h.call('sorterA', 'POST', `/scanner/cards/${id}/decision`, { body: { state: 'set_aside' } });
+    const events = JSON.stringify((await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}/events?limit=50`)).json);
+    expect(events).not.toContain('ORD-TEST-1');
+    expect(events).toMatch(/"wanted":\s*"order"/);
+    const teamFind = (await h.call('team', 'GET', '/scanner/finds?type=parts_we_need')).json.data[0];
+    expect(teamFind).toMatchObject({ part_no: '3624', reason: 'order', order_ref: 'ORD-TEST-1' });
+    expect(JSON.stringify(teamFind)).not.toMatch(/"qty"|value_cents/);
+  });
+
+  test('LOCK wanted-find-route-only: a device can\'t send the wanted reason through sync', async () => {
+    const { batch } = await batchWithDrawer(h);
+    const id = (await addCard(h, batch.id, 'part=3624')).json.id;
+    const before = (await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}`)).json.last_seq;
+    const send = (payload: Record<string, unknown>, key: string) => h.call('sorterA', 'POST', `/scanner/batches/${batch.id}/events`,
+      { body: { events: [{ client_event_id: key, type: 'card.decided', payload }] } });
+    for (const [key, wanted] of [['want-route-0001', 'order'], ['want-route-0002', 'parts_we_need']] as const) {
+      const r = await send({ card_id: id, state: 'set_aside', wanted }, key);
+      expect(r.json.acks).toEqual([]);
+      expect(r.json.rejected[0].reason).toBe('route_only');
+    }
+    expect((await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}`)).json.last_seq).toBe(before);
+    expect((await h.call('sorterA', 'GET', `/scanner/cards/${id}`)).json.state).toBe('pending');
   });
 });

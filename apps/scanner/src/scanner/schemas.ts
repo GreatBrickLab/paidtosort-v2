@@ -23,7 +23,7 @@ export const BatchStatus = z.enum(['open', 'finished', 'processed']).openapi('Sc
 export const Condition = z.enum(['U', 'N']).openapi('ScannerCondition', { description: 'U = used, N = new' });
 export const CardState = z.enum(['identifying', 'pending', 'check_by_hand', 'no_match', 'error', 'approved', 'dropped', 'set_aside', 'unknown', 'parted_out']).openapi('ScannerCardState');
 export const Decision = z.enum(['approved', 'dropped', 'set_aside', 'unknown']).openapi('ScannerDecision');
-export const Badge = z.enum(['new_lot', 'check_color', 'check_mold', 'rare_1', 'rare_5', 'rare_20', 'parts_we_need']).openapi('ScannerBadge', { description: 'The rare_* tiers show a value, so they are sent to the team and admin roles only: never to sorters.' });
+export const Badge = z.enum(['new_lot', 'check_color', 'check_mold', 'rare_1', 'rare_5', 'rare_20', 'parts_we_need', 'order_needs']).openapi('ScannerBadge', { description: 'The rare_* tiers show a value, so they are sent to the team and admin roles only: never to sorters. parts_we_need and order_needs are the quiet wanted flags (L-55).' });
 export const Scope = z.enum(['scan:write', 'batches:read', 'batches:read_all', 'exports:create', 'batches:process']).openapi('ApiKeyScope');
 
 export const Problem = z.object({
@@ -80,6 +80,7 @@ export const Card = z.object({
     suggestion_reason: z.enum(['higher', 'close', 'missing_values']), pieces_known: z.number().int().min(0), pieces_valued: z.number().int().min(0), new_lot_pieces: z.number().int().min(0),
     piece_values: z.array(z.object({ part_no: z.string(), color_id: z.number().int().min(0), value_cents: Cents })) }).nullable()
     .openapi({ description: 'This minifig card\'s own values (whole fig, each piece, the parts total) and the keep / part-out suggestion. Sent to the sorter, team and admin roles by name (Chris, Nov 29 9:16 PM); any other role gets null. null for parts. Batch, finish and per-part values stay team and admin only.' }),
+  order_refs: z.array(z.string().min(1).max(40)).max(10).optional().openapi({ description: 'Open-order references for this part. Sent only to the team and admin roles, and only on an order_needs card. Omitted for sorters. No amounts.' }),
   value_cents: Cents.optional().openapi({ description: 'Per-part value, only with include[]=values and only for the team and admin roles: never sent to sorters.' }),
   currency: Currency.optional().openapi({ description: 'Sent with value_cents (team and admin only).' }),
   created_at: Timestamp, updated_at: Timestamp,
@@ -127,7 +128,9 @@ export const ExportJson = z.object({
 
 export const Find = z.object({
   object: z.literal('find'), type: z.enum(['held', 'parts_we_need']), card_id: CardId, batch_id: BatchId, batch_name: z.string(),
-  part_no: z.string().nullable(), name: z.string(), color_id: z.number().int().nullable(), drawer_code: DrawerCode, reason: z.string().nullable(), at: Timestamp,
+  part_no: z.string().nullable(), name: z.string(), color_id: z.number().int().nullable(), drawer_code: DrawerCode, reason: z.string().nullable(),
+  order_ref: z.string().max(40).nullable().openapi({ description: 'The open order this set-aside part is for, or null. This list is team and admin only. No amount.' }),
+  at: Timestamp,
 }).openapi('ScannerFind');
 
 export const PartOutResult = z.object({ object: z.literal('part_out'), fig: Card, pieces: z.array(Card) }).openapi('ScannerPartOutResult');
