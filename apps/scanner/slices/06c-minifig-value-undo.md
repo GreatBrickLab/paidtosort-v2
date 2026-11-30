@@ -381,3 +381,15 @@ Tests (L-56)
   <code>". No money in it. Sorters can only read their own batches, so no other sorter sees it; team and admin see it on the Held
   figs list and on the card. Reopening the piece takes the line away. No new event type, route, table or auth change.
 
+## Results: 6c.6
+
+- A&S #45 L1 (cost): `Store.batchesFillingFigsIn` now also requires `json_extract(b.summary_json, '$.finds_count.fig_completion') > 0`, so
+  only batches that hold a completion are read and replayed, and asks in chunks of 50 ids. The Held figs list (`GET /finds?type=held`) used
+  to ask once per batch; it now asks once per owner for all of that owner's rows and shares the answer. No index or schema change.
+- Is the count reliable? Yes. Every write path (the `write()` helper behind the routes, batch create, and device sync
+  `appendBatchEvents`) calls `store.append` with `summary_json` rebuilt from the reduced state by `summaryOf`, in the same D1 batch as the
+  events. `finds()` emits a `fig_completion` exactly when a card is `set_aside` with `completes`, which is the condition `foundPieces`
+  uses to mark a slot filled, so the count is above 0 if and only if the batch fills a slot. Locked by `LOCK fig-completion-count-reliable`
+  (route use, device-sync reopen, finish, reopen) and a test that the held list asks once per owner.
+- A&S #45 L2: his test is added as written in `fig-slot-owner.test.ts` as `LOCK fig-slot-lookup-owner-only`, named in LOCKED.md (L-56).
+

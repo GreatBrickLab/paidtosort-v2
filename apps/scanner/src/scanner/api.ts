@@ -812,9 +812,13 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
     const e = env(c); const q = valid(c, 'query');
     const p = requireScope(c, 'batches:read_all');
     const rows = (await e.store.batchesWithFinds(q.type)).filter((row) => canRead(p, row));
+    // One lookup per owner for the whole list (not one per batch); card ids are unique, so the owners' slots can share one map.
+    const filled = new Map<string, Filled>();
+    if (q.type === 'held') for (const owner of new Set(rows.map((r) => r.owner_user_id)))
+      for (const [k, v] of await filledSlots(c, owner, rows.filter((r) => r.owner_user_id === owner).map((r) => r.id), null)) filled.set(k, v);
     const per = await Promise.all(rows.map(async (row) => {
       const s = reduce(row.id, await e.store.events(row.id));
-      const found = q.type === 'held' ? new Map([...await filledSlots(c, row.owner_user_id, [row.id], null), ...foundPieces(s)]) : null;
+      const found = q.type === 'held' ? new Map([...filled, ...foundPieces(s)]) : null;
       return finds(s, e.catalog).filter((f: any) => f.type === q.type)
         .map((f: any) => ({ object: 'find', ...f, ...(found ? { missing_found: missingFound(findCard(s, f.card_id), e.catalog, found) } : {}), batch_id: row.id, batch_name: row.name }));
     }));

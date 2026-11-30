@@ -62,13 +62,19 @@ export class Store {
   /**
    * The batches of one owner that hold a piece set aside for a fig in any of these batches (`completes.batch_id`). Asked directly, with no
    * count limit, so a slot stays filled however many newer batches there are (A&S #44 L1). The caller reduces each batch it names.
+   * Only batches whose summary counts a fig_completion find are read (A&S #45 L1): every append rebuilds that count from the same
+   * state, so a batch with a filled slot always has it. Asked in chunks of 50 ids to stay under the bind limit.
    */
   async batchesFillingFigsIn(owner: string, figBatchIds: string[]) {
-    if (!figBatchIds.length) return [];
-    const r = await this.db.prepare(`SELECT DISTINCT e.batch_id FROM scan_events e JOIN scan_batches b ON b.id = e.batch_id
-      WHERE b.owner_user_id = ? AND e.type = 'card.decided' AND json_extract(e.payload_json, '$.completes.batch_id') IN (${figBatchIds.map(() => '?').join(',')})`)
-      .bind(owner, ...figBatchIds).all<{ batch_id: string }>();
-    return r.results.map((x) => x.batch_id);
+    const out = new Set<string>();
+    for (let i = 0; i < figBatchIds.length; i += 50) {
+      const ids = figBatchIds.slice(i, i + 50);
+      const r = await this.db.prepare(`SELECT DISTINCT e.batch_id FROM scan_events e JOIN scan_batches b ON b.id = e.batch_id
+        WHERE b.owner_user_id = ? AND json_extract(b.summary_json, '$.finds_count.fig_completion') > 0 AND e.type = 'card.decided'
+        AND json_extract(e.payload_json, '$.completes.batch_id') IN (${ids.map(() => '?').join(',')})`).bind(owner, ...ids).all<{ batch_id: string }>();
+      for (const x of r.results) out.add(x.batch_id);
+    }
+    return [...out];
   }
 
   async events(batchId: string, after = 0, limit = MAX_EVENTS_PER_BATCH + 1): Promise<StoredEvent[]> {

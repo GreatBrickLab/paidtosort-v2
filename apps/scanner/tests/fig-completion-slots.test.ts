@@ -1,6 +1,7 @@
 // Slice 6c.5 (A&S #44 L1, Web Boss's missing-piece-found line): a filled slot is looked up directly, however many newer batches
 // there are, and the held fig shows where its missing piece went.
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { Store } from '../src/scanner/store';
 import { type H, addCard, batchWithDrawer, conforms, setup } from './helpers/harness';
 
 let h: H;
@@ -66,5 +67,40 @@ describe('Held fig completion slots (slice 6c.5)', () => {
     expect((await h.call('sorterA', 'POST', `/scanner/cards/${piece}/reopen`)).status).toBe(200);
     expect((await h.call('sorterA', 'GET', `/scanner/cards/${fig}`)).json).toMatchObject({ held: true, missing_found: null });
     expect((await h.call('team', 'GET', '/scanner/finds?type=held')).json.data[0].missing_found).toBeNull();
+  });
+
+  test('LOCK fig-completion-count-reliable: a batch\'s fig_completion count in its summary follows every write path, so the slot lookup can filter on it', async () => {
+    const count = async (b: string) => JSON.parse((await h.db.prepare('SELECT summary_json FROM scan_batches WHERE id = ?').bind(b).first<{ summary_json: string }>())!.summary_json).finds_count.fig_completion;
+    const first = await batchWithDrawer(h);
+    const fig = (await addCard(h, first.batch.id, 'fig')).json.id;
+    await hold(fig);
+    expect((await finish(first.batch.id)).status).toBe(200);
+    const b1 = await batchWithDrawer(h);
+    const piece = (await addCard(h, b1.batch.id, 'part=3626')).json.id;
+    expect(await count(b1.batch.id)).toBe(0);
+    expect((await use(piece, fig, first.batch.id)).status).toBe(200); // the route path
+    expect(await count(b1.batch.id)).toBe(1);
+    const store = new Store(h.db);
+    const owner = (await h.call('sorterA', 'GET', `/scanner/batches/${b1.batch.id}`)).json.owner.id;
+    expect(await store.batchesFillingFigsIn(owner, [first.batch.id])).toEqual([b1.batch.id]);
+    const sync = (type: string, payload: Record<string, unknown>, key: string) => h.call('sorterA', 'POST', `/scanner/batches/${b1.batch.id}/events`, { body: { events: [{ client_event_id: key, type, payload }] } });
+    expect((await sync('card.reopened', { card_id: piece }, 'cnt-sync-0001')).json.rejected).toEqual([]); // the device sync path
+    expect(await count(b1.batch.id)).toBe(0);
+    expect(await store.batchesFillingFigsIn(owner, [first.batch.id])).toEqual([]);
+    expect((await h.call('sorterA', 'GET', `/scanner/cards/${piece}`)).json.fig_match).toMatchObject({ fig_card_id: fig });
+    expect((await use(piece, fig, first.batch.id)).status).toBe(200);
+    expect((await finish(b1.batch.id)).status).toBe(200);
+    expect(await count(b1.batch.id)).toBe(1);
+    expect((await h.call('sorterA', 'POST', `/scanner/batches/${b1.batch.id}/reopen`)).status).toBe(200);
+    expect(await count(b1.batch.id)).toBe(1);
+  });
+
+  test('the Held figs list asks for filled slots once per owner, not once per batch', async () => {
+    for (let i = 0; i < 3; i++) { const b = await batchWithDrawer(h); await hold((await addCard(h, b.batch.id, 'fig')).json.id); await finish(b.batch.id); }
+    const spy = vi.spyOn(Store.prototype, 'batchesFillingFigsIn');
+    const rows = (await h.call('admin', 'GET', '/scanner/finds?type=held')).json.data;
+    expect(rows).toHaveLength(3);
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
   });
 });
