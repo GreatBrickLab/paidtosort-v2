@@ -28,3 +28,17 @@ No auth, key, scope, tenant, schema (database) or binding change. API only; the 
 copy, 401/403; the CI copy check (every text passes `displayName` unchanged, no listed/theme/replaced term or vendor name, no digit
 or currency sign, no urgency wording, no markup; lengths and icon tokens; ids match the enum); `badge_details` equals the catalog
 objects in display order. `routes.test.ts` covers the 200 against the contract.
+
+## Review fixes (A&S PR54-REVIEW and API Manager REVIEW-PR54 at febc77fc), after merging #51 (with main and #53)
+
+- The branch merges #51's branch, which now has main and #53's values gate, with no rebase. Only the bundle conflicted, and it was
+  rebuilt. #53's `values` (card and list), the team/admin-only `value_cents`/`currency` and strict `include[]` sit alongside
+  `badge_details`, `/badges` and #51's display names.
+- **API M1 / A&S L4:** the `held_fig` description is now "This part finishes a held figure in this batch. Set it aside for that
+  figure." The title is unchanged, and a test fails on any "your" in badge copy.
+- **N1:** the 304 test checks `Cache-Control: private, no-store` and `Vary: Cookie, Authorization`, as on the 200.
+- **A&S L1:** a scanner-role key without `batches:read` gets 403 `forbidden`, `need: batches:read`, on `/badges`. Tested.
+- **A&S L3:** `/badges` takes no query parameters; any one is 400 `invalid_request`. Tested.
+- **Caching (A&S):** `private, no-store` plus `Vary: Cookie, Authorization` plus ETag/304, never a `max-age`. The route text and the
+  spec (200/304 headers) say so.
+- **`badge_details`** is always sent and required (API Manager's call). The copy stays placeholder.

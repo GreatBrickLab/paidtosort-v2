@@ -4,6 +4,11 @@ import { type H, addCard, batchWithDrawer, conforms, setup } from './helpers/har
 import { BADGE_IDS, BADGE_INFO, TEAM_ONLY_BADGES, badgeCatalog, badgeDetails, badgeEtag, etagMatches } from '../src/scanner/badges';
 import { NAME_RULES_VERSION, REMOVED_TERMS, REPLACED_TERMS, THEME_TERMS, VENDORS, displayName } from '../src/scanner/display-names';
 import { Badge } from '../src/scanner/schemas';
+import { createApp } from '../src/app';
+import { FixtureCatalog } from '../src/scanner/adapters/catalog';
+import type { Principal } from '../src/platform/auth';
+import { FakeLocalVerifier } from './helpers/fake-auth';
+import { PEOPLE } from './helpers/harness';
 
 let h: H;
 beforeAll(async () => { h = await setup(); });
@@ -33,6 +38,11 @@ describe('badge catalog route', () => {
     expect(again.text).toBe('');
     expect(again.headers.get('etag')).toBe(tag);
     expect(again.headers.get('x-request-id')).toMatch(/^req_/);
+    // N1: the 304 carries the same caching headers as the 200 (A&S: private, no-store + Vary, never a max-age).
+    for (const r of [first, again]) {
+      expect(r.headers.get('cache-control')).toBe('private, no-store');
+      expect(r.headers.get('vary')).toBe('Cookie, Authorization');
+    }
     expect((await h.call('team', 'GET', '/scanner/badges', { headers: { 'If-None-Match': `W/${tag}, "other"` } })).status).toBe(304);
     expect((await h.call('team', 'GET', '/scanner/badges', { headers: { 'If-None-Match': '"names-2026-01-01.1.000000000000000000000000"' } })).status).toBe(200);
     // The sorter's catalog is different, so the team's tag is not current for a sorter.
@@ -98,3 +108,30 @@ describe('badge_details on the card', () => {
     expect(badgeDetails([])).toEqual([]);
   });
 });
+
+describe('A&S PR54 lows and API M1', () => {
+  test('L1: a scanner-role key without batches:read gets 403 (need batches:read) on /badges', async () => {
+    const tok = 'pts_test_noReadScopeSorter000001';
+    const p: Principal = { ...PEOPLE.sorterA, user_id: 'usr_noread_test', scopes: ['scan:write'] };
+    const app = createApp({ verifier: new FakeLocalVerifier({ [tok]: p }), deps: { catalog: new FixtureCatalog() } });
+    const r = await app.request('/api/v1/scanner/badges', { headers: { authorization: `Bearer ${tok}` } }, {});
+    expect(r.status).toBe(403);
+    const j = await r.json() as any;
+    expect(j.code).toBe('forbidden'); expect(j.need).toBe('batches:read');
+    expect(r.headers.get('content-type')).toMatch(/application\/problem\+json/);
+  });
+  test('L3: /badges refuses any query parameter with 400 invalid_request, like the card routes', async () => {
+    for (const q of ['include[]=bogus', 'role=team', 'foo=1', 'include[]=values']) {
+      const r = await h.call('sorterA', 'GET', `${T}?${q}`);
+      expect(r.status, q).toBe(400); expect(r.json.code, q).toBe('invalid_request');
+    }
+    expect((await h.call('sorterA', 'GET', T)).status).toBe(200);
+  });
+  test('M1 / L4: neutral copy, no "your" wording (reads right when team views a sorter\'s card)', () => {
+    const held = BADGE_INFO.find((b) => b.id === 'held_fig')!;
+    expect(held.title).toBe('Finishes a held fig');
+    expect(held.description).toBe('This part finishes a held figure in this batch. Set it aside for that figure.');
+    for (const b of BADGE_INFO) for (const t of [b.title, b.short_text, b.description ?? '']) expect(t, b.id).not.toMatch(/\byours?\b/i);
+  });
+});
+

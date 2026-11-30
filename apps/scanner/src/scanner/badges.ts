@@ -14,7 +14,7 @@ export const BADGE_INFO: readonly BadgeInfo[] = [
   { id: 'wanted', title: 'Wanted part', short_text: 'Wanted', description: 'This part is wanted. Set it aside and keep it out of the drawer.', tone: 'wanted', icon: 'flag' },
   { id: 'parts_we_need', title: 'Parts We Need', short_text: 'Parts We Need', description: 'This part is on the Parts We Need list. Set it aside and keep it out of the drawer.', tone: 'wanted', icon: 'flag' },
   { id: 'order_needs', title: 'Open order', short_text: 'Open order', description: 'An open order needs this part. Set it aside and keep it out of the drawer.', tone: 'wanted', icon: 'cart' },
-  { id: 'held_fig', title: 'Finishes a held fig', short_text: 'Finishes a held fig', description: 'This part finishes one of your held figures. Set it aside for that figure.', tone: 'success', icon: 'puzzle' },
+  { id: 'held_fig', title: 'Finishes a held fig', short_text: 'Finishes a held fig', description: 'This part finishes a held figure in this batch. Set it aside for that figure.', tone: 'success', icon: 'puzzle' },
   { id: 'check_color', title: 'Check color', short_text: 'Check color', description: 'The color guess was close between two colors. Tap the right one.', tone: 'attention', icon: 'palette' },
   { id: 'check_mold', title: 'Check mold', short_text: 'Check mold', description: 'This part comes in more than one mold. Check which one you have.', tone: 'attention', icon: 'shapes' },
   { id: 'rare_20', title: 'Rarest', short_text: 'Rarest', description: 'One of the rarest parts.', tone: 'rare', icon: 'gem' },
