@@ -9,7 +9,21 @@ export const BatchId = id('bat', 'ScannerBatchId', 'bat_7Qm2xK9pLw3RtY8v');
 export const CardId = id('crd', 'ScannerCardId', 'crd_91LxQ2mZr8TnVb4c');
 export const PhotoId = id('pho', 'ScannerPhotoId', 'pho_Hn3kW8qZ2xPm5RtL');
 export const ExportId = id('exp', 'ScannerExportId', 'exp_4RtYb8Nq2LmW9xKp');
-export const DrawerCode = z.string().regex(/^[A-Z0-9][A-Z0-9 ._-]{0,23}$/).openapi('ScannerDrawerCode', { description: 'UPPER case. Typed or scanned codes match without regard to case.', example: 'TEST-A1' });
+// Drawer-code widening (API-RULES §9.9). JSON Schema lengths count code points; the server checks them in names.ts (drawerCodeProblem).
+// A&S PR52 M1: no character that reorders, hides or fakes text (names.ts UNSAFE_CHAR_CLASS), no noncharacter, no lone surrogate.
+// Written for engines without the `u` flag: astral characters are a surrogate pair, and the tag and variation-selector-supplement
+// pairs (U+E0000-E007F, U+E0100-E01EF) are refused by the lookahead. The server rule is drawerCodeProblem; this documents it.
+const INVISIBLE = '\\xAD\\u061C\\u115F\\u1160\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u206F\\u3164\\uFE00-\\uFE0F\\uFEFF\\uFFA0\\uFFF9-\\uFFFC\\uFDD0-\\uFDEF\\uFFFE\\uFFFF\\uD800-\\uDFFF';
+const PAIR = '(?!\\uDB40[\\uDC00-\\uDC7F\\uDD00-\\uDDEF])[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]';
+const DRAWER_ENTERED = new RegExp(`^(?=[\\s\\S]*\\S)(?:[^\\x00-\\x09\\x0B-\\x1F\\x7F-\\x9F${INVISIBLE}]|${PAIR}|\\r\\n)+$`);
+const KEY_CHAR = `(?:[^\\s\\x00-\\x1F\\x7F-\\x9Fa-z${INVISIBLE}]|${PAIR})`;
+export const DrawerCode = z.string().regex(new RegExp(`^${KEY_CHAR}(?: ?${KEY_CHAR})*$`)).openapi('ScannerDrawerCode', { maxLength: 128,
+  description: 'Matching key for a location (drawer, bin, shelf), Key A (API-RULES §9.9): a code valid under the old rule (`^[A-Z0-9][A-Z0-9 ._-]{0,23}$`) keeps exactly that key; any other code is trimmed, each whitespace run (LF and CRLF too) becomes one space, and only ASCII a-z is upper-cased (other letters keep their case). Typed or scanned codes match without regard to ASCII case. At most 128 code points, never truncated or hashed. It is not the spelling a store uses: that is `drawer_code_entered`. Behavior change: this pattern is wider than before, so strict clients must accept it.', example: 'TEST-A1' });
+/** A drawer code as sent: 1-128 code points, at least one non-space, LF allowed (CR only in CRLF), no other control character. */
+const drawerCodeInput = (description: string) => z.string().openapi({ minLength: 1, maxLength: 128, pattern: DRAWER_ENTERED.source, example: 'Shelf 3 / Row (A)',
+  description: `${description} 1-128 code points with at least one non-space character; spaces, punctuation and LF are allowed (CR only as part of CRLF); other control characters, characters that reorder, hide or fake text (bidi marks and overrides, zero-width and format characters, fillers, variation selectors, tag characters), noncharacters and lone surrogates are refused, so an invisible-only code is refused too. Stored exactly as sent and matched by its key (\`ScannerDrawerCode\`). Too long or invalid answers 400 \`invalid_request\` with \`errors[].code\` \`drawer_code_too_long\`, \`drawer_code_invalid_character\` or \`drawer_code_blank\`; it never falls back to the current drawer.` });
+export const DrawerCodeEntered = z.string().regex(DRAWER_ENTERED).openapi({ minLength: 1, maxLength: 128, example: 'Shelf 3 / Row (A)',
+  description: 'The location exactly as first sent in this batch: case, spaces, punctuation and LF/CRLF kept, never trimmed. Later entries with the same key keep this first spelling. Exports write it byte for byte (BSX `Remarks`, CSV `Drawer`, JSON). For drawers opened before the widening it equals `code`.' });
 export const Timestamp = z.string().datetime().openapi('Timestamp', { description: 'UTC, ISO 8601', example: '2026-11-24T17:25:00Z' });
 export const Cents = z.number().int().nullable();
 /** The platform account service's user id; the scan_* tables hold 1 to 64 characters (proposed-schema CHECKs). */
@@ -33,7 +47,8 @@ export const Problem = z.object({
   batch_id: BatchId.optional(), card_id: CardId.optional(), first_card_id: CardId.optional(), count: z.number().int().optional(),
   decided: z.number().int().optional(), total: z.number().int().optional(),
   retry_after_s: z.number().int().min(0).optional(), limit: z.union([z.enum(['hourly', 'minute', 'global_minute', 'global_hourly']), z.number().int()]).optional(),
-  errors: z.array(z.object({ field: z.string(), message: z.string() })).optional(),
+  errors: z.array(z.object({ field: z.string(), message: z.string(),
+    code: z.string().optional().openapi({ description: 'A stable reason for this field when there is one, e.g. `drawer_code_too_long`, `drawer_code_invalid_character`, `drawer_code_blank`. Extensible: clients must accept unknown values.' }) })).optional(),
 }).passthrough().openapi('Problem', { description: 'RFC 9457 problem details with `code` and `request_id` extension members (one error contract, platform base #5)' });
 
 /** One IANA time zone pattern for the store and every display object (review of #57, N2). */
@@ -60,7 +75,7 @@ export const Counts = z.object({
 }).openapi('ScannerBatchCounts');
 
 export const Drawer = z.object({
-  object: z.literal('drawer'), code: DrawerCode, is_current: z.boolean(), order: z.number().int(), cards: z.number().int(), photos: z.number().int(),
+  object: z.literal('drawer'), code: DrawerCode, drawer_code_entered: DrawerCodeEntered, is_current: z.boolean(), order: z.number().int(), cards: z.number().int(), photos: z.number().int(),
 }).strict().openapi('ScannerDrawer');
 
 export const Candidate = z.object({
@@ -196,7 +211,7 @@ export const Export = z.object({
 export const ExportJson = z.object({
   object: z.literal('export_file'), batch: z.object({ id: BatchId, name: z.string(), condition: Condition }),
   lots: z.array(z.object({ part_no: z.string(), item_type: z.enum(['P', 'M']), color_id: ColorId, color_name: z.string(), name: z.string(),
-    qty: z.number().int(), condition: Condition, drawer_code: DrawerCode, note: z.string(),
+    qty: z.number().int(), condition: Condition, drawer_code: DrawerCode, drawer_code_entered: DrawerCodeEntered, note: z.string(),
     color_source: orNull(ColorSource).openapi({ description: 'Who chose the lot\'s color (the weakest among its cards: catalog, guess, sorter). null for minifigs. The CSV carries it as the last column, `Color source`; BSX has no field for it.' }) })),
 }).openapi('ScannerExportFile');
 
@@ -224,13 +239,13 @@ export const AppendEventsResponse = z.object({
 export const CreateBatchBody = z.object({ condition: Condition, note: z.string().max(500).optional() }).strict().openapi('ScannerCreateBatchRequest');
 export const UpdateBatchBody = z.object({ name: z.string().trim().min(1).max(60).optional(), note: z.string().max(500).optional() }).strict()
   .refine((v) => Object.keys(v).length > 0, { message: 'Send name or note' }).openapi('ScannerUpdateBatchRequest');
-export const OpenDrawerBody = z.object({ code: z.string().min(1).max(40).openapi({ description: 'Any case; spaces trimmed', example: 'test-a1' }) }).strict().openapi('ScannerOpenDrawerRequest');
+export const OpenDrawerBody = z.object({ code: drawerCodeInput('Any case.') }).strict().openapi('ScannerOpenDrawerRequest');
 export const RecordPhotoBody = z.object({
-  drawer_code: z.string().max(40).optional().openapi({ description: 'Defaults to the current drawer' }),
+  drawer_code: drawerCodeInput('Defaults to the current drawer when absent.').optional(),
   boxes: z.number().int().min(1).max(200).openapi({ description: 'Boxes kept after Looks good' }),
 }).strict().openapi('ScannerRecordPhotoRequest');
 export const CardMeta = z.object({
-  photo_id: PhotoId.optional(), box: z.number().int().min(1).max(200).optional(), drawer_code: z.string().max(40).optional(), kind: z.enum(['part', 'fig']).optional(), color_guess: ColorGuess.optional(),
+  photo_id: PhotoId.optional(), box: z.number().int().min(1).max(200).optional(), drawer_code: drawerCodeInput('Defaults to the photo\'s drawer, then the current drawer, when absent.').optional(), kind: z.enum(['part', 'fig']).optional(), color_guess: ColorGuess.optional(),
 }).strict().openapi('ScannerCardMeta', { description: 'The JSON in the `meta` field of the card request (at most 2000 characters). Unknown keys are rejected. Anything invalid in it, `color_guess` included, fails the whole request with 400 `invalid_request` and makes no card: a bad hint is never dropped silently. `color_guess` is optional and only meaningful for `kind: part`; it is stored for fig cards too and not used.' });
 export const CardAddedPayload = z.looseObject({
   card_id: CardId, photo_id: orNull(PhotoId), box: z.number().int().nullable(), drawer_code: DrawerCode, kind: z.enum(['part', 'fig']), identify: Identify, identify_call: z.number().int().min(1),

@@ -108,7 +108,8 @@ describe('Drawers', () => {
     expect((await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}/drawers`)).json.data).toHaveLength(1);
     await addCard(h, batch.id);
     expect((await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}/cards?drawer=test-A1`)).json.data).toHaveLength(1);
-    const bad = await h.call('sorterA', 'POST', `/scanner/batches/${batch.id}/drawers`, { body: { code: '***' } });
+    // Drawer-code widening: '***' is a valid code now; a code over 128 characters is still refused.
+    const bad = await h.call('sorterA', 'POST', `/scanner/batches/${batch.id}/drawers`, { body: { code: 'x'.repeat(129) } });
     expect(bad.status).toBe(400); expect(bad.json.code).toBe('invalid_request');
   });
   test('LOCK label-first: no photos or cards before a drawer is open (409 no_drawer_open)', async () => {
