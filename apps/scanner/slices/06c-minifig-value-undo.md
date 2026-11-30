@@ -397,3 +397,11 @@ Tests (L-56)
   list row names the missing pieces like the card does ("Held: missing Torso (White)"); the held find gained `missing_pieces` (same shape
   as the card, no money, null when the sorter wasn't sure). Additive field on `ScannerFind`.
 
+## Results: 6c.7
+
+- A&S #46 L1: his chunking test is added as written in `fig-slot-chunks.test.ts` as `LOCK fig-slot-lookup-chunks`, named in LOCKED.md (L-56).
+  It passes on the 50-id chunking and fails when the lookup reads only the first chunk (checked by hand: `51@50` finds nothing).
+- A&S #46 I2: `foundPieces` now also requires `!c.held`, so a held card's piece is never read as a found piece. No route writes a held
+  card with `completes` (the hold route writes none; use-for-fig writes `held` false), so nothing changes in behavior; it closes the gap if a bad row ever appears.
+- No UI, schema, binding or flag change.
+
