@@ -1,7 +1,8 @@
-// One card in the batch list, in one fixed template (DESIGN-ROUND2 #16): the whole crop on a mat beside the info, the picture
-// column exactly as tall as the info, badges and chips in rows that fill the width. Three sizes (Concept A): the next card is
-// big, other undecided cards are compact rows (tap to make one next), decided cards are thin rows with Undo or Reopen.
-// No prices, no vendor names (the part page link is an icon), no urgency words. Each card renders inside a guard.
+// One card in the batch list, direction C (slice 6e.1, Chris's pick Nov 30): every card is a slim row (crop thumb, catalog
+// thumb when the API sends one, part no + one-line name, the main badge, qty and a quick Approve). Tapping the row opens the
+// full detail in place (aria-expanded); the open card is the "next" one. Decided cards are thin done rows with Undo or Reopen.
+// Renders only from the card's API fields, so a third-party client can draw the same card. Controls look small (28 px, Approve
+// 34 px) but keep a 44 px tap area (L-24). No prices, no vendor names (the part page link is an icon), no urgency words.
 import {h} from './dom.js';
 import {figValues, heldFigOrder} from './team-value.js';
 import {figPieces, PART_PAGE} from './fig-pieces.js';
@@ -13,9 +14,15 @@ const BADGE = {wanted: 'Wanted', held_fig: 'Finishes a held fig', parts_we_need:
 const ID_ERROR = {id_service_busy: 'Naming was busy.', id_service_error: 'Naming failed.', id_service_timeout: 'Naming took too long.'};
 const pct = s => (typeof s === 'number' ? `${Math.round(s * 100)}% sure` : null);
 
+const svg = (d, size = 16) => { const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); el.setAttribute('viewBox', '0 0 16 16'); el.setAttribute('width', size); el.setAttribute('height', size); el.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('d', d); path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'currentColor'); path.setAttribute('stroke-width', '1.6'); el.append(path); return el; };
+/** A small picture-frame mark where no crop is on this device (never a tall empty grey box: QA 03fdd52f). */
+const NO_PIC = () => svg('M2.5 3.5h11v9h-11zM4 11l3-3.5 2 2 1.5-1.5L12.5 11', 20);
+const CHEVRON = open => svg(open ? 'M3 10l5-5 5 5' : 'M3 6l5 5 5-5', 14);
+
 /** Copies an in-memory crop canvas (a canvas can only sit in one place), or says the picture isn't on this device. */
 export function picture(thumb, cls = 'card-pic', piece = false) {
-  if (!thumb) return h('div', {class: `${cls} mat mat-none`}, h('span', {class: 'mat-label'}, piece ? 'Fig piece' : 'No picture on this device'));
+  if (!thumb) return h('div', {class: `${cls} mat mat-none`}, NO_PIC(), h('span', {class: 'mat-label sr-only'}, piece ? 'Fig piece' : 'No picture on this device'));
   const cv = document.createElement('canvas'); cv.width = thumb.width; cv.height = thumb.height;
   cv.getContext('2d')?.drawImage(thumb, 0, 0);
   cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'The part as photographed');
@@ -38,7 +45,7 @@ function title(c) {
 }
 const where = c => [c.parent_card_id ? 'Piece of a parted-out fig' : null, c.photo_number ? `Photo ${c.photo_number}` : null, c.box ? `Box ${c.box}` : null, c.drawer_code ? `Drawer ${c.drawer_code}` : null].filter(Boolean).join(' · ');
 
-function stateRow(c, job) {
+function stateRow(c, job, ro = false) {
   const a = (text, ...kids) => h('div', {class: 'row-note tone-warn', 'data-slot': 'card-state'}, h('p', {}, text), kids);
   if (c.state === 'identifying') return h('p', {class: 'muted', 'data-slot': 'card-state'}, 'Naming this part…');
   if (c.state === 'error') {
@@ -48,8 +55,9 @@ function stateRow(c, job) {
       ? a(`${why} `, h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'retry-identify', 'data-card': c.id}, 'Try naming again'))
       : a(`${why} The picture isn't on this device any more, so drop it or put it with the unknowns.`);
   }
-  if (c.state === 'no_match') return a('Naming found no match. Drop it, or put it with the unknowns.');
-  if (c.state === 'check_by_hand') return a('Naming isn\'t sure. Check it against the part, pick the right one below, or drop it.');
+  // Read-only (another sorter's batch, or a finished one) has no picks or buttons, so it never says "below" (QA 03fdd52f).
+  if (c.state === 'no_match') return a(ro ? 'Naming found no match. Only the batch owner can drop it or put it with the unknowns.' : 'Naming found no match. Drop it, or put it with the unknowns.');
+  if (c.state === 'check_by_hand') return a(ro ? 'Naming isn\'t sure. Only the batch owner can pick the right part.' : 'Naming isn\'t sure. Check it against the part, pick the right one below, or drop it.');
   return null;
 }
 
@@ -129,32 +137,56 @@ function decisions(c, hasCrop, busy) {
       'data-action': 'part-page', 'aria-label': 'Open part page', title: 'Open part page'}, h('span', {'aria-hidden': 'true'}, '↗')) : null);
 }
 
-/** The next card: everything needed to decide it, nothing else. */
+/** The catalog picture, only when the API sends a same-origin `image_url` (CSP img-src stays 'self').
+ * TODO(card-data 7c, BRIEF-image-url): the API has no image_url yet, so this collapses to nothing and the row closes up. */
+function catalogPic(c, cls) {
+  const url = shown(c)?.image_url;
+  if (typeof url !== 'string' || !url.startsWith('/') || url.startsWith('//')) return null;
+  return h('div', {class: `${cls} mat`}, h('img', {src: url, alt: '', width: 56, height: 56, loading: 'lazy', decoding: 'async'}));
+}
+const media = (c, thumb, piece, cls) => h('div', {class: 'c-media'}, picture(thumb, cls, piece), catalogPic(c, cls));
+
+/** The one badge a collapsed row has room for: the one that changes what the sorter does first. */
+const FIRST = ['wanted', 'parts_we_need', 'order_needs', 'held_fig', 'check_color', 'check_mold', 'rare_20', 'rare_5', 'rare_1', 'new_lot'];
+const mainBadge = c => { const b = FIRST.find(x => c.badges?.includes(x)) ?? c.badges?.[0]; return b ? h('span', {class: `badge badge-${b}`}, BADGE[b] ?? b) : null; };
+/** A collapsed row's quick Approve: a part that can be approved as it stands (not check by hand, not a fig, not a fig match). */
+const quick = c => c.item_type === 'P' && c.chosen && !c.fig_match && c.state === 'pending' && c.allowed_decisions.includes('approved');
+
+/** The open card ("next"): the row on top, then everything needed to decide it in place. */
 export function bigCard(c, {thumb, piece, job, ro, busy, figNote, hasCrop, piecesOpen, moreOpen, holdPicked} = {}) {
   const sure = c.state === 'pending' || unsure(c) ? pct(shown(c)?.score) : null;
+  const no = shown(c)?.part_no ?? 'card';
   return h('article', {class: 'card card-next', 'data-card': c.id, 'data-state': c.state, 'aria-labelledby': `card-h-${c.id}`},
-    picture(thumb, 'card-pic', piece),
-    h('div', {class: 'card-info'},
-      h('h3', {id: `card-h-${c.id}`, class: 'card-title', tabindex: '-1'}, title(c)),
-      h('p', {class: 'muted card-where'}, [where(c), sure].filter(Boolean).join(' · ')),
-      stateRow(c, job),
-      c.badges.length ? h('ul', {class: 'plain badges', 'aria-label': 'Notes'}, c.badges.map(b => h('li', {class: `badge badge-${b}`}, BADGE[b] ?? b))) : null,
+    h('div', {class: 'c-head'},
+      media(c, thumb, piece, 'card-pic'),
+      h('div', {class: 'card-info'},
+        h('h3', {id: `card-h-${c.id}`, class: 'card-title', tabindex: '-1'}, title(c)),
+        h('p', {class: 'muted card-where'}, [where(c), sure, `× ${c.qty}`].filter(Boolean).join(' · ')),
+        c.badges.length ? h('ul', {class: 'plain badges', 'aria-label': 'Notes'}, c.badges.map(b => h('li', {class: `badge badge-${b}`}, BADGE[b] ?? b))) : null),
+      h('button', {type: 'button', class: 'btn c-tog', 'data-action': 'collapse', 'data-card': c.id, 'aria-expanded': 'true', 'aria-label': `Close ${no} details`}, CHEVRON(true))),
+    h('div', {class: 'c-more'},
+      stateRow(c, job, ro),
       wantedNote(c),
       matchNote(c),
       c.merges_into ? h('p', {class: 'muted'}, 'Same part and color as an earlier card in this drawer: they count as one lot.') : null,
       c.item_type === 'M' ? figValues(c) : null,
       figPieces(c, piecesOpen),
       figNote ? h('p', {class: 'row-note tone-bad', role: 'status', 'data-slot': 'fig-status'}, figNote) : null,
-      ro ? h('p', {class: 'muted'}, `× ${c.qty}`)
-        : [picks(c), colors(c, moreOpen), c.chosen ? qty(c) : null, c.item_type === 'M' && c.chosen ? figDecisions(c, busy, holdPicked) : decisions(c, hasCrop, busy)]));
+      ro ? null : [picks(c), colors(c, moreOpen), c.chosen ? qty(c) : null, c.item_type === 'M' && c.chosen ? figDecisions(c, busy, holdPicked) : decisions(c, hasCrop, busy)]));
 }
 
-/** An undecided card that isn't next: tap to open it in place. */
-export function compactCard(c, {thumb, piece} = {}) {
+/** An undecided card that isn't open: one slim row (about 74 px). Tap it to open it in place; a sure part has a quick Approve. */
+export function compactCard(c, {thumb, piece, ro} = {}) {
+  const meta = [where(c), c.state === 'pending' || unsure(c) ? pct(shown(c)?.score) : null, STATE[c.state]].filter(Boolean).join(' · ');
+  const no = shown(c)?.part_no ?? 'card';
   return h('div', {class: 'card card-compact', 'data-card': c.id, 'data-state': c.state},
-    h('button', {type: 'button', class: 'card-open', 'data-action': 'expand', 'data-card': c.id},
-      picture(thumb, 'card-pic-sm', piece),
-      h('span', {class: 'card-line'}, h('span', {class: 'card-title-sm'}, h('span', {class: 'sr-only'}, 'Open: '), title(c)), h('span', {class: 'muted'}, [where(c), c.state === 'pending' || unsure(c) ? pct(shown(c)?.score) : null, STATE[c.state]].filter(Boolean).join(' · ')))));
+    h('button', {type: 'button', class: 'card-open', 'data-action': 'expand', 'data-card': c.id, 'aria-expanded': 'false'},
+      media(c, thumb, piece, 'card-pic-sm'),
+      h('span', {class: 'card-line'},
+        h('span', {class: 'card-title-sm c-l1'}, h('span', {class: 'sr-only'}, 'Open: '), title(c)),
+        h('span', {class: 'c-l2'}, mainBadge(c), h('span', {class: 'muted c-meta'}, meta), h('span', {class: 'c-qty'}, `× ${c.qty}`))),
+      h('span', {class: 'c-chev'}, CHEVRON(false))),
+    !ro && quick(c) ? h('button', {type: 'button', class: 'btn btn-gold c-quick', 'data-action': 'approve', 'data-card': c.id, 'aria-label': `Approve ${no}`}, 'Approve') : null);
 }
 
 /** What a decided card says. A kept fig is "Kept as fig"; a held fig names why; a parted-out fig points at its pieces. */
