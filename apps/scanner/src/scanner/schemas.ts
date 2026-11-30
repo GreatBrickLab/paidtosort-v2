@@ -73,8 +73,13 @@ export const Card = z.object({
   note: z.string().max(200), badges: z.array(Badge), allowed_decisions: z.array(Decision), held: z.boolean(),
   hold_reason: z.enum(['missing_piece', 'other']).nullable(), help_text: z.string().nullable(),
   merges_into: orNull(CardId).openapi({ description: 'The earlier approved card this one adds to ("+2 to existing lot")' }),
-  minifig: z.object({ fig_value_cents: Cents, part_out_value_cents: Cents, currency: Currency, suggestion: z.enum(['keep', 'part_out']).nullable() }).nullable()
-    .openapi({ description: 'Minifig values and the keep / part-out suggestion, for the team and admin roles only. null for parts, and always null for sorters, who never see prices.' }),
+  fig_piece_count: z.number().int().min(0).nullable().openapi({ description: 'How many pieces the catalog knows for this minifig (0: Part out is not offered). null for parts.' }),
+  fig_pieces: z.array(z.object({ part_no: z.string(), name: z.string(), color_id: z.number().int().min(0), color_name: z.string(), qty: z.number().int().min(1) })).nullable()
+    .openapi({ description: 'The pieces in this minifig, for everyone (no values). null for parts.' }),
+  minifig: z.object({ fig_value_cents: Cents, part_out_value_cents: Cents, currency: Currency, suggestion: z.enum(['keep', 'part_out']).nullable(),
+    suggestion_reason: z.enum(['higher', 'close', 'missing_values']), pieces_known: z.number().int().min(0), pieces_valued: z.number().int().min(0), new_lot_pieces: z.number().int().min(0),
+    piece_values: z.array(z.object({ part_no: z.string(), color_id: z.number().int().min(0), value_cents: Cents })) }).nullable()
+    .openapi({ description: 'This minifig card\'s own values (whole fig, each piece, the parts total) and the keep / part-out suggestion. Sent to the sorter, team and admin roles by name (Chris, Nov 29 9:16 PM); any other role gets null. null for parts. Batch, finish and per-part values stay team and admin only.' }),
   value_cents: Cents.optional().openapi({ description: 'Per-part value, only with include[]=values and only for the team and admin roles: never sent to sorters.' }),
   currency: Currency.optional().openapi({ description: 'Sent with value_cents (team and admin only).' }),
   created_at: Timestamp, updated_at: Timestamp,

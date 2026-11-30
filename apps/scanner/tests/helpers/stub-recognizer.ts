@@ -6,6 +6,8 @@ import type { Candidate, Recognizer, RecognizerResult } from '../../src/scanner/
  * A crop whose header comment holds "STUB:" picks the answer: busy[=s] | error | timeout | none | low | close | fig | formula | part=<no>[,score=<n>]
  * Anything else → Plate 1 x 2 (3023) at 0.91.
  */
+// Slice 6c.2 value test figs (fixtures/catalog.json).
+export const TEST_FIGS: Record<string, string> = { cty0002: 'Keep test fig', cty0003: 'Close test fig', cty0004: 'Missing value test fig', cty0005: 'No pieces test fig' };
 const FIG = (score: number): Candidate => ({ part_no: 'cty0001', name: 'Town Figure (test)', item_type: 'M', score });
 
 export class StubRecognizer implements Recognizer {
@@ -48,6 +50,7 @@ export class StubRecognizer implements Recognizer {
     if (d === 'low') return ok([{ part_no: '3001', name: 'Brick 2 x 4', item_type: 'P', score: 0.62 }, { part_no: '3005', name: 'Brick 1 x 1', item_type: 'P', score: 0.3 }, { part_no: '3023', name: 'Plate 1 x 2', item_type: 'P', score: 0.2 }]);
     if (d === 'close') return ok([{ part_no: '3001', name: 'Brick 2 x 4', item_type: 'P', score: 0.81 }, { part_no: '3005', name: 'Brick 1 x 1', item_type: 'P', score: 0.79 }]);
     if (d === 'fig') return ok([{ part_no: 'cty0001', name: 'Town Figure (test)', item_type: 'M', score: 0.93 }]);
+    if (d.startsWith('fig=')) return ok([{ part_no: d.slice(4), name: TEST_FIGS[d.slice(4)] ?? '', item_type: 'M', score: 0.93 }]);
     if (d === 'formula') return ok([{ part_no: '3022', name: '=HYPERLINK("http://example.invalid","Plate 2 x 2")', item_type: 'P', score: 0.95 }]);
     if (d.startsWith('part=')) {
       const kv = Object.fromEntries(d.split(',').map((x) => x.split('=')));

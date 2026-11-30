@@ -715,6 +715,50 @@
             ],
             "description": "The earlier approved card this one adds to (\"+2 to existing lot\")"
           },
+          "fig_piece_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "How many pieces the catalog knows for this minifig (0: Part out is not offered). null for parts."
+          },
+          "fig_pieces": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "part_no": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "color_id": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "color_name": {
+                  "type": "string"
+                },
+                "qty": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "part_no",
+                "name",
+                "color_id",
+                "color_name",
+                "qty"
+              ]
+            },
+            "description": "The pieces in this minifig, for everyone (no values). null for parts."
+          },
           "minifig": {
             "type": [
               "object",
@@ -749,15 +793,66 @@
                   "part_out",
                   null
                 ]
+              },
+              "suggestion_reason": {
+                "type": "string",
+                "enum": [
+                  "higher",
+                  "close",
+                  "missing_values"
+                ]
+              },
+              "pieces_known": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "pieces_valued": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "new_lot_pieces": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "piece_values": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "part_no": {
+                      "type": "string"
+                    },
+                    "color_id": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "value_cents": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "part_no",
+                    "color_id",
+                    "value_cents"
+                  ]
+                }
               }
             },
             "required": [
               "fig_value_cents",
               "part_out_value_cents",
               "currency",
-              "suggestion"
+              "suggestion",
+              "suggestion_reason",
+              "pieces_known",
+              "pieces_valued",
+              "new_lot_pieces",
+              "piece_values"
             ],
-            "description": "Minifig values and the keep / part-out suggestion, for the team and admin roles only. null for parts, and always null for sorters, who never see prices."
+            "description": "This minifig card's own values (whole fig, each piece, the parts total) and the keep / part-out suggestion. Sent to the sorter, team and admin roles by name (Chris, Nov 29 9:16 PM); any other role gets null. null for parts. Batch, finish and per-part values stay team and admin only."
           },
           "value_cents": {
             "type": [
@@ -804,6 +899,8 @@
           "hold_reason",
           "help_text",
           "merges_into",
+          "fig_piece_count",
+          "fig_pieces",
           "minifig",
           "created_at",
           "updated_at"

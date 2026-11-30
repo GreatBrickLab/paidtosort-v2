@@ -16,6 +16,10 @@ export interface Catalog {
   inStock(partNo: string, colorId: number | null): boolean;
   isWanted(partNo: string, colorId: number | null): boolean;
   figPieces(figNo: string): { part_no: string; color_id: number; qty: number }[];
+  /** A whole fig's value, or null when the catalog has none. */
+  figValue(figNo: string): number | null;
+  /** The sum of qty x value over the fig's pieces; total is null unless every known piece has a value. */
+  partOutValue(figNo: string): { total: number | null; pieces_known: number; pieces_valued: number };
 }
 
 type Fixture = {
@@ -34,6 +38,13 @@ export class FixtureCatalog implements Catalog {
   inStock(p: string, c: number | null) { return this.stock.has(`${p}|${c ?? 0}`); }
   isWanted(p: string, c: number | null) { return c !== null && this.wanted.has(`${p}|${c}`); }
   figPieces(f: string) { return this.f.parts[f]?.pieces ?? []; }
+  figValue(f: string) { return this.value(f, 0); }
+  partOutValue(f: string) {
+    const pieces = this.figPieces(f); const vals = pieces.map((x) => this.value(x.part_no, x.color_id));
+    const valued = vals.filter((v) => v !== null).length;
+    const total = pieces.length && valued === pieces.length ? Math.round(pieces.reduce((n, x, i) => n + x.qty * (vals[i] as number), 0) * 100) / 100 : null;
+    return { total, pieces_known: pieces.length, pieces_valued: valued };
+  }
 }
 
 /**
@@ -51,4 +62,6 @@ export class NotConfiguredCatalog implements Catalog {
   inStock(): never { return this.no(); }
   isWanted(): never { return this.no(); }
   figPieces(): never { return this.no(); }
+  figValue(): never { return this.no(); }
+  partOutValue(): never { return this.no(); }
 }

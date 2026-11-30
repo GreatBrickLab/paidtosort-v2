@@ -1,6 +1,7 @@
 // JSON shapes the API returns. They must match openapi.yaml (the contract tests check every answer against it).
 import type { Catalog } from './adapters/catalog';
 import { CURRENCY, toCents } from '../platform/conventions';
+import { figSuggestion } from './fig-value';
 import {
   type BatchState, type Card, allowedDecisions, batchValue, cardColorId, cardState, chosen, counts, finds, isWantedFind, itemType,
   lots, mergesInto,
@@ -39,7 +40,19 @@ export function drawerViews(s: BatchState) {
 
 const RARE: [number, 'rare_20' | 'rare_5' | 'rare_1'][] = [[20, 'rare_20'], [5, 'rare_5'], [1, 'rare_1']];
 
-export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: boolean; seesValue?: boolean } = {}) {
+/** Slice 6c.2 (L-54): the fig and part-out values, the suggestion and each piece's value. The only fig money maths is in the Catalog. */
+function minifigValues(s: BatchState, c: Card, figNo: string, pieces: { part_no: string; color_id: number; qty: number }[], cat: Catalog) {
+  const fig = cat.figValue(figNo); const out = cat.partOutValue(figNo);
+  // A piece is a new lot when it is not in stock and no other approved card in this batch (not this fig's own pieces) has it.
+  const inBatch = (no: string, color: number) => s.cards.some((x) => x.id !== c.id && x.parent_card_id !== c.id && cardState(x) === 'approved' && chosen(x)?.part_no === no && cardColorId(x, cat) === color);
+  const newLots = pieces.filter((x) => !cat.inStock(x.part_no, x.color_id) && !inBatch(x.part_no, x.color_id)).length;
+  const sug = figSuggestion({ fig, partOut: out.total, piecesKnown: out.pieces_known, newLotPieces: newLots });
+  return { fig_value_cents: toCents(fig), part_out_value_cents: toCents(out.total), currency: CURRENCY, suggestion: sug.suggestion, suggestion_reason: sug.reason,
+    pieces_known: out.pieces_known, pieces_valued: out.pieces_valued, new_lot_pieces: newLots,
+    piece_values: pieces.map((x) => ({ part_no: x.part_no, color_id: x.color_id, value_cents: toCents(cat.value(x.part_no, x.color_id)) })) };
+}
+
+export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: boolean; seesValue?: boolean; seesFigValue?: boolean } = {}) {
   const p = chosen(c); const t = itemType(c); const color = cardColorId(c, cat);
   const badges: string[] = [];
   if (p && t === 'P') {
@@ -55,14 +68,9 @@ export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: 
     }
   }
   const colors = p && t === 'P' ? cat.validColors(p.part_no).slice(0, 3).map((id) => ({ color_id: id, name: cat.colorName(id), score: null })) : [];
+  const figPieces = t === 'M' && p ? cat.figPieces(p.part_no) : null;
   let minifig = null;
-  if (t === 'M' && p && opts.seesValue) {
-    const fig = cat.value(p.part_no, 0);
-    const pieces = cat.figPieces(p.part_no);
-    const vals = pieces.map((x) => cat.value(x.part_no, x.color_id));
-    const partOut = pieces.length && vals.every((v) => v !== null) ? Math.round(pieces.reduce((n, x, i) => n + x.qty * (vals[i] as number), 0) * 100) / 100 : null;
-    minifig = { fig_value_cents: toCents(fig), part_out_value_cents: toCents(partOut), currency: CURRENCY, suggestion: fig === null || partOut === null ? null : fig >= partOut ? 'keep' : 'part_out' };
-  }
+  if (figPieces && p && opts.seesFigValue) minifig = minifigValues(s, c, p.part_no, figPieces, cat);
   const photo = c.photo_id ? s.photos.find((x) => x.id === c.photo_id) : undefined;
   const identify: Record<string, unknown> = { status: c.identify.status };
   if (c.identify.candidates) identify.candidates = c.identify.candidates;
@@ -73,7 +81,9 @@ export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: 
     id: c.id, object: 'card', batch_id: s.batch.id, photo_id: c.photo_id, photo_number: photo?.number ?? null, box: c.box, drawer_code: c.drawer,
     parent_card_id: c.parent_card_id, item_type: t, state: cardState(c), identify, pick: c.pick, chosen: p, qty: c.qty, color_id: color,
     colors, note: c.note, badges, allowed_decisions: allowedDecisions(c, cat), held: c.held, hold_reason: c.hold_reason, help_text: c.help_text,
-    merges_into: mergesInto(s, c, cat), minifig, created_at: c.created_at, updated_at: c.updated_at,
+    merges_into: mergesInto(s, c, cat), fig_piece_count: figPieces ? figPieces.length : null,
+    fig_pieces: figPieces ? figPieces.map((x) => ({ part_no: x.part_no, name: cat.part(x.part_no)?.name ?? '', color_id: x.color_id, color_name: cat.colorName(x.color_id), qty: x.qty })) : null,
+    minifig, created_at: c.created_at, updated_at: c.updated_at,
   };
   if (opts.values && opts.seesValue) { out.value_cents = p ? toCents(cat.value(p.part_no, color)) : null; out.currency = CURRENCY; }
   return out;
