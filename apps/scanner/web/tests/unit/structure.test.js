@@ -28,7 +28,7 @@ describe('no prices in the scanner UI', () => {
     expect(src).toMatch(/if \(!Number\.isInteger\(cents\) \|\| typeof from\.currency !== 'string'\) return null;/);
     expect(src).toMatch(/const m = card\?\.minifig;\n  if \(!m \|\| /);
     const users = SITE_JS.filter(f => !f.endsWith(TEAM_VALUE) && /team-value\.js/.test(read(f))).map(rel);
-    expect(users.sort()).toEqual(['public/scanner/js/ui/card.js', 'public/scanner/js/ui/finish.js']);
+    expect(users.sort()).toEqual(['public/scanner/js/ui/card.js', 'public/scanner/js/ui/fig-pieces.js', 'public/scanner/js/ui/finish.js']);
   });
 });
 

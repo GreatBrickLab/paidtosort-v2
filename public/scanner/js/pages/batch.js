@@ -78,8 +78,8 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     nextId = open.some(c => c.id === openId) ? openId : open[0]?.id ?? null;
     const jobs = queue.jobs();
     const keep = focusKey();
-    const changed = swap('list', JSON.stringify([st.drawers, st.current_drawer, st.photo_list, inMemory, cards, jobs, nextId, ro, figBusy, figNotes, [...figTried]]), slots.list,
-      () => [h('h2', {id: 'drawers-h'}, 'Drawers'), timeline(st, dock.cropsFor, {cards, jobs, nextId, ro: Boolean(ro), figBusy, figs: figNotes, figTried})]);
+    const changed = swap('list', JSON.stringify([st.drawers, st.current_drawer, st.photo_list, inMemory, cards, jobs, nextId, ro, figBusy, figNotes, [...figTried], [...piecesOpen]]), slots.list,
+      () => [h('h2', {id: 'drawers-h'}, 'Drawers'), timeline(st, dock.cropsFor, {cards, jobs, nextId, ro: Boolean(ro), figBusy, figs: figNotes, figTried, piecesOpen})]);
     if (changed) refocus(keep);
     swap('next', `${ro}|${st.current_drawer}`, slots.next, () => h('p', {'data-slot': 'next'}, nextText(st, ro)));
     flow.sawStatus(st.status);
@@ -153,6 +153,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     if (a === 'color') edit('color_id', Number(el.dataset.color));
     if (a === 'pick') edit('pick', Number(el.dataset.index));
     if (a === 'expand') { openId = c.id; render(); focusCard(c.id); }
+    if (a === 'fig-pieces') { if (!piecesOpen.delete(c.id)) piecesOpen.add(c.id); render(); }
     if (a === 'name-as-fig') askFig(c);
   }
   async function askFig(c) {
@@ -179,6 +180,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     fig_in_flight: 'Still looking for a minifig. Wait a moment, then tap again.',
     invalid_request: 'This fig has no known pieces, so it cannot be parted out.',
   };
+  const piecesOpen = new Set(); // screen-only: opening a fig's piece list writes nothing (L-54)
   let figBusy = null; const figNotes = {}; const sticks = new Map();
   const stick = (name, cardId) => { const id = `${name}:${cardId}`; return sticks.get(id) ?? sticks.set(id, stickyAction()).get(id); };
   const figTried = new Set();

@@ -4,13 +4,13 @@
 // No prices, no vendor names (the part page link is an icon), no urgency words. Each card renders inside a guard.
 import {h} from './dom.js';
 import {figValues} from './team-value.js';
+import {figPieces, PART_PAGE} from './fig-pieces.js';
 
 const STATE = {identifying: 'Naming…', error: 'Not named yet', no_match: 'No match', check_by_hand: 'Check by hand', pending: 'Ready to check',
   approved: 'Approved', dropped: 'Dropped', set_aside: 'Set aside', unknown: 'Unknown', parted_out: 'Parted out'};
 const BADGE = {parts_we_need: 'Parts We Need', new_lot: 'New lot', check_color: 'Check color', check_mold: 'Check mold', rare_1: 'Rare', rare_5: 'Very rare', rare_20: 'Rarest'};
 const ID_ERROR = {id_service_busy: 'Naming was busy.', id_service_error: 'Naming failed.', id_service_timeout: 'Naming took too long.'};
 const pct = s => (typeof s === 'number' ? `${Math.round(s * 100)}% sure` : null);
-const PART_PAGE = p => `https://www.bricklink.com/v2/catalog/catalogitem.page?${new URLSearchParams({P: p})}`;
 
 /** Copies an in-memory crop canvas (a canvas can only sit in one place), or says the picture isn't on this device. */
 export function picture(thumb, cls = 'card-pic', piece = false) {
@@ -81,7 +81,7 @@ function figDecisions(c, busy) {
   const off = Boolean(busy);
   return h('div', {class: 'row-inline card-actions'},
     can('approved') ? h('button', {type: 'button', class: 'btn btn-gold', 'data-action': 'keep-fig', 'data-card': c.id, disabled: off}, 'Keep as fig') : null,
-    can('approved') ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'part-out', 'data-card': c.id, disabled: off}, 'Part out') : null,
+    can('approved') && c.fig_piece_count ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'part-out', 'data-card': c.id, disabled: off}, 'Part out') : null,
     can('set_aside') ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'hold-fig', 'data-card': c.id, disabled: off}, 'Hold: a piece is missing') : null,
     can('dropped') ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'drop', 'data-card': c.id, disabled: off}, 'Drop') : null,
     can('unknown') ? h('button', {type: 'button', class: 'btn btn-quiet', 'data-action': 'unknown', 'data-card': c.id, disabled: off}, 'Unknown') : null);
@@ -107,7 +107,7 @@ function decisions(c, hasCrop, busy) {
 }
 
 /** The next card: everything needed to decide it, nothing else. */
-export function bigCard(c, {thumb, piece, job, ro, busy, figNote, hasCrop} = {}) {
+export function bigCard(c, {thumb, piece, job, ro, busy, figNote, hasCrop, piecesOpen} = {}) {
   const sure = c.state === 'pending' || unsure(c) ? pct(shown(c)?.score) : null;
   return h('article', {class: 'card card-next', 'data-card': c.id, 'data-state': c.state, 'aria-labelledby': `card-h-${c.id}`},
     picture(thumb, 'card-pic', piece),
@@ -118,6 +118,7 @@ export function bigCard(c, {thumb, piece, job, ro, busy, figNote, hasCrop} = {})
       c.badges.length ? h('ul', {class: 'plain badges', 'aria-label': 'Notes'}, c.badges.map(b => h('li', {class: `badge badge-${b}`}, BADGE[b] ?? b))) : null,
       c.merges_into ? h('p', {class: 'muted'}, 'Same part and color as an earlier card in this drawer: they count as one lot.') : null,
       c.item_type === 'M' ? figValues(c) : null,
+      figPieces(c, piecesOpen),
       figNote ? h('p', {class: 'row-note tone-bad', role: 'status', 'data-slot': 'fig-status'}, figNote) : null,
       ro ? h('p', {class: 'muted'}, `× ${c.qty}`)
         : [picks(c), colors(c), c.chosen ? qty(c) : null, c.item_type === 'M' && c.chosen ? figDecisions(c, busy) : decisions(c, hasCrop, busy)]));

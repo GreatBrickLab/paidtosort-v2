@@ -162,3 +162,6 @@ a{color:var(--teal-ink);font-weight:700}
 .row-note .btn{justify-self:start}
 .card-title-sm .swatch{margin-right:var(--sp1)}
 [hidden]{display:none !important}
+.fig-pieces,.piece-list{display:grid;gap:var(--sp2)}
+.piece-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:var(--sp2)}
+.piece-value{font-variant-numeric:tabular-nums}

@@ -255,7 +255,7 @@ Tests (L-56)
 ## Open questions for Chris
 
 1. Sorters and fig values: Nov 23 R1 #25 said whole-fig and part-out values show to everyone; L-40 (Nov 29) said sorters never see a
-   value. Answered Nov 29 9:16 PM: "Sorters can see the fig and part prices too." Built in 6c.2 (see above); until then L-40 stands.
+   value. Answered Nov 29 9:16 PM: "Sorters can see the fig and part prices too." Built in 6c.2: L-40 is narrowed for the minifig card only.
 2. "Same team" for a fig-completion match: built as the same owner's held figs. Should other sorters' held figs match?
 3. When a piece is wanted by an open order and also finishes a held fig, which wins? Built as: order first.
 4. A wanted whole fig (on Parts We Need or an order): not handled yet.
@@ -275,3 +275,26 @@ Tests (L-56)
 - A&S I1 to I3 done. 3818, 3819 and 3820 stay false (now on the false list too).
 - structure.test.js: the ACTIONS.md slice column and the "Shipped so far" line now accept dotted sub-slices (`6c.1`); the money
   guard and its allowed list are unchanged.
+
+## Results: 6c.2
+
+- L-40 narrowed (Chris, Nov 29 9:16 PM), and only for a minifig card's `minifig` object. The server sends it to the roles `sorter`,
+  `team` and `admin` by name (`FIG_VALUE_ROLES` in `src/scanner/fig-value.ts`), so a pending or unknown role still gets `null`.
+  Batch value, finish value, the batch list, `include[]=values` on part cards (part-out piece cards too), rare badges, exports and
+  finds stay team and admin only. `LOCK sorter-no-value-outside-figs` checks a sorter's batch, finish and part-card answers.
+- New card fields for everyone: `fig_piece_count` and `fig_pieces` (part, name, color, qty; no values). The `minifig` object gains
+  `suggestion_reason`, `pieces_known`, `pieces_valued`, `new_lot_pieces` and `piece_values` (one value per piece, in list order).
+  No totals across cards anywhere a sorter can see.
+- Catalog: `figValue` and `partOutValue` (the parts total only when every piece has a value; NotConfiguredCatalog throws, so
+  production keeps answering 503 per L-45). Fixture test figs cty0002 (keep), cty0003 (close, part out: 2 new lots),
+  cty0004 (a piece with no value) and cty0005 (no pieces known); cty0001 is unchanged.
+- Screen: "Pieces in this fig (N)" opens in place under the card (`fig-pieces`, screen only, no event). Each piece has its color
+  swatch (the "picture": no outside images under the CSP), part number and name, color, qty, its value and an icon-only part page
+  link (`fig-piece-page`); the fig has its own icon-only link (`fig-page`). A fig with no known pieces says "Piece list not known
+  yet" and has no Part out (allowed decisions are unchanged on the server).
+- One money renderer: `ui/team-value.js` draws the fig values and each piece's value. The structure test's allowed list of files
+  that import it is now card.js, finish.js and the new `ui/fig-pieces.js` (for A&S to review); the no-money guard still covers
+  fig-pieces.js itself.
+- Test titles from the brief were reworded for the 9:16 decision (the gate test now names sorter, team and admin; the e2e tests say
+  "team and a sorter").
+- A&S PR #41 L1: `tests/owner-write-matrix.test.ts` committed as A&S wrote it; its titles are on L-57 (new) and L-53.
