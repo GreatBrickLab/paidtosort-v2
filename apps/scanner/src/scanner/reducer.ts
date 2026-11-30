@@ -4,7 +4,7 @@
 import { TEXT_LIMITS } from './limits';
 import type { Catalog } from './adapters/catalog';
 import type { Candidate } from './adapters/recognizer';
-import { normDrawer } from './names';
+import { DRAWER_KEY_VERSION, drawerCodeProblem, eventDrawerKey } from './names';
 import { type ColorGuess, type ColorSource, cleanGuess, colorChoices, colorSourceOf, weakestSource } from './color-guess';
 
 export const LOW = 0.7;    // below this → Check by hand (DECISIONS R2)
@@ -38,7 +38,8 @@ export interface Card {
 export interface MissingPiece { part_no: string; color_id: number; qty: number }
 export interface Completes { batch_id: string; card_id: string; part_no: string; color_id: number; fig_name: string; batch_name: string; drawer_code: string }
 export interface Photo { id: string; number: number; drawer: string; boxes: number }
-export interface Drawer { code: string; order: number }
+/** code: the matching key. entered: the first spelling stored in this batch, exported byte for byte (API-RULES §9.9). */
+export interface Drawer { code: string; entered: string; order: number }
 export interface BatchState {
   batch: { id: string; name: string; condition: 'U' | 'N'; status: 'open' | 'finished' | 'processed'; owner_id: string; owner_name: string;
     note: string; created_at: string; finished_at: string | null; processed_at: string | null };
@@ -63,18 +64,21 @@ export function reduce(batchId: string, events: StoredEvent[]): BatchState {
         break;
       case 'batch.renamed': if (p.name) s.batch.name = String(p.name).slice(0, 60); break;
       case 'batch.noted': s.batch.note = String(p.note ?? '').slice(0, 500); break;
+      // Events with the `drawer_key` marker (written after the drawer-code widening) use drawerKey and keep the spelling as sent;
+      // unmarked (older) events replay exactly as before, so no stored batch changes (LOCK drawer-key-legacy-equal).
       case 'drawer.opened': {
-        const code = normDrawer(p.code); if (!code) break;
-        if (!s.drawers.some((d) => d.code === code)) s.drawers.push({ code, order: s.drawers.length });
+        const marked = p.drawer_key === DRAWER_KEY_VERSION;
+        const code = eventDrawerKey(p.code, marked); if (!code) break;
+        if (!s.drawers.some((d) => d.code === code)) s.drawers.push({ code, entered: marked ? String(p.code) : code, order: s.drawers.length });
         s.current_drawer = code; break;
       }
       case 'photo.taken': {
-        const drawer = normDrawer(p.drawer_code) ?? s.current_drawer; if (!drawer || !p.photo_id) break;
+        const drawer = eventDrawerKey(p.drawer_code, p.drawer_key === DRAWER_KEY_VERSION) ?? s.current_drawer; if (!drawer || !p.photo_id) break;
         s.photos.push({ id: String(p.photo_id), number: s.photos.length + 1, drawer, boxes: p.boxes | 0 }); break;
       }
       case 'card.added': {
         if (!p.card_id || byId.has(p.card_id) || voided.has(p.card_id)) break;
-        const drawer = normDrawer(p.drawer_code) ?? s.current_drawer ?? '';
+        const drawer = eventDrawerKey(p.drawer_code, p.drawer_key === DRAWER_KEY_VERSION) ?? s.current_drawer ?? '';
         const c: Card = { id: String(p.card_id), photo_id: p.photo_id ?? null, box: Number.isInteger(p.box) ? p.box : null, drawer,
           parent_card_id: p.parent_card_id ?? null, kind: p.kind === 'fig' ? 'fig' : 'part', identify: p.identify ?? { status: 'error', error_code: 'id_service_error' },
           pick: null, override: null, qty: Number.isInteger(p.qty) ? p.qty : 1, color_id: Number.isInteger(p.color_id) ? p.color_id : null,
@@ -194,11 +198,12 @@ export function orderedCards(s: BatchState): Card[] {
   return out;
 }
 
-export interface Lot { key: string; drawer: string; item_type: 'P' | 'M'; part_no: string; name: string; color_id: number | null; color_name: string; condition: 'U' | 'N'; qty: number; note: string; card_ids: string[]; color_source: ColorSource | null }
+export interface Lot { key: string; drawer: string; drawer_entered: string; item_type: 'P' | 'M'; part_no: string; name: string; color_id: number | null; color_name: string; condition: 'U' | 'N'; qty: number; note: string; card_ids: string[]; color_source: ColorSource | null }
 
 /** Lots = approved cards grouped by drawer + type + part + color + condition. Everything not approved is left out. */
 export function lots(s: BatchState, cat: Catalog): Lot[] {
   const out = new Map<string, Lot>();
+  const entered = new Map(s.drawers.map((d) => [d.code, d.entered]));
   for (const c of orderedCards(s)) {
     if (cardState(c) !== 'approved') continue;
     const p = chosen(c); if (!p) continue;
@@ -206,7 +211,7 @@ export function lots(s: BatchState, cat: Catalog): Lot[] {
     const key = `${c.drawer}|${t}|${p.part_no}|${color ?? 'none'}|${s.batch.condition}`;
     const prev = out.get(key);
     if (prev) { prev.qty += c.qty; prev.card_ids.push(c.id); prev.color_source = weakestSource(prev.color_source, cardColorSource(c, cat)); if (c.note && !prev.note.includes(c.note)) prev.note = (prev.note ? `${prev.note}; ${c.note}` : c.note).slice(0, 200); continue; }
-    out.set(key, { key, drawer: c.drawer, item_type: t, part_no: p.part_no, name: p.name || cat.part(p.part_no)?.name || '', color_id: color,
+    out.set(key, { key, drawer: c.drawer, drawer_entered: entered.get(c.drawer) ?? c.drawer, item_type: t, part_no: p.part_no, name: p.name || cat.part(p.part_no)?.name || '', color_id: color,
       color_name: t === 'M' || color === null ? '' : cat.colorName(color), condition: s.batch.condition, qty: c.qty, note: c.note, card_ids: [c.id], color_source: cardColorSource(c, cat) });
   }
   return [...out.values()];
@@ -277,18 +282,18 @@ export function rejectReason(s: BatchState, e: { type: string; payload: Record<s
   const keys = PAYLOAD_KEYS[e.type];
   if (keys && Object.keys(p).some((k) => !keys.includes(k))) return 'unknown_payload_key';
   if (e.type === 'batch.noted' && !(typeof p.note === 'string' && p.note.length <= TEXT_LIMITS.batchNote)) return 'bad_note';
-  if (e.type === 'drawer.opened' && !(typeof p.code === 'string' && p.code.length <= TEXT_LIMITS.drawerCode)) return 'bad_drawer_code';
-  if (e.type === 'photo.taken' && p.drawer_code !== undefined && !(typeof p.drawer_code === 'string' && p.drawer_code.length <= TEXT_LIMITS.drawerCode)) return 'bad_drawer_code';
+  // An invalid code is refused, never acked and dropped, and never falls back to the current drawer (LOCK drawer-code-no-silent-drop).
+  if (e.type === 'drawer.opened' && drawerCodeProblem(p.code)) return 'bad_drawer_code';
+  if (e.type === 'photo.taken' && p.drawer_code !== undefined && drawerCodeProblem(p.drawer_code)) return 'bad_drawer_code';
   if (e.type === 'card.edited' && p.field === 'note' && !(typeof p.to === 'string' && p.to.length <= TEXT_LIMITS.cardNote)) return 'bad_note';
   if (st === 'processed') return 'batch_processed';
   if (st === 'finished' && !['batch.renamed', 'batch.noted'].includes(e.type)) return 'batch_finished';
   if (e.type === 'batch.renamed' && !(typeof p.name === 'string' && p.name.trim() && p.name.length <= TEXT_LIMITS.batchName)) return 'bad_name';
-  if (e.type === 'drawer.opened' && !normDrawer(p.code)) return 'bad_drawer_code';
   if (e.type === 'photo.taken') {
     if (!/^pho_[A-Za-z0-9]{10,32}$/.test(String(p.photo_id ?? ''))) return 'bad_photo_id';
     if (s.photos.some((x) => x.id === p.photo_id)) return 'duplicate_photo_id';
     if (!(Number.isInteger(p.boxes) && p.boxes >= 1 && p.boxes <= 200)) return 'bad_boxes';
-    if (!normDrawer(p.drawer_code) && !s.current_drawer) return 'no_drawer_open';
+    if (p.drawer_code === undefined && !s.current_drawer) return 'no_drawer_open';
   }
   if (e.type.startsWith('card.')) {
     const c = s.cards.find((x) => x.id === p.card_id);

@@ -14,7 +14,7 @@ a{color:var(--teal-ink);font-weight:700}
 .skip{display:block;height:0;overflow:hidden;background:var(--navy);color:var(--cream);text-align:center}
 .skip:focus{height:auto;padding:var(--sp3)}
 .sr-only{display:inline-block;clip-path:inset(50%);height:1px;width:1px;overflow:hidden;white-space:nowrap;margin:-1px;padding:0;border:0}
-.muted{color:var(--ink-2)}
+.muted{color:var(--ink-2);overflow-wrap:anywhere}
 .plain{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp3)}
 .plain + .muted{margin-top:var(--sp2)}
 
@@ -83,7 +83,9 @@ a{color:var(--teal-ink);font-weight:700}
 .divider{display:grid;gap:var(--sp3);padding:var(--sp3) var(--sp4);border-left:4px solid var(--line);background:var(--white);border-radius:var(--r-sm)}
 .divider-current{border-left-color:var(--teal)}
 .divider-head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2) var(--sp3)}
-.divider-name{font-size:var(--fs-lg)}
+.divider-name{font-size:var(--fs-lg);min-width:0;overflow-wrap:anywhere}
+/* Location codes can be 128 characters with no space; wherever one is shown it wraps instead of pushing the screen sideways. */
+.live-edge [data-slot],.field-error{min-width:0;overflow-wrap:anywhere}
 .photos{gap:var(--sp2)}
 .photo-row{display:grid;gap:var(--sp2);padding-top:var(--sp2);border-top:1px solid var(--line)}
 .mats{display:flex;flex-wrap:wrap;gap:var(--sp2)}

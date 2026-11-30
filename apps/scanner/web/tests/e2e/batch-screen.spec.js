@@ -1,6 +1,7 @@
 // Slice 2: the New batch screen and the batch screen with drawer labels, on the real scanner API (local server).
 // Titles are guards in LOCKED.md.
 import {test, expect} from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 import {reset, signIn, startBatch, scanLabel, trackErrors} from './helpers.js';
 import {hitTest, duplicateActions, renderedActions, sidewaysOverflow} from './checks.js';
 import {readFileSync} from 'node:fs';
@@ -50,8 +51,9 @@ test('a label that cannot be a drawer code is refused in place, and nothing is s
   await signIn(page, 'sorterA');
   await startBatch(page, 'U', {stay: true});
   let posts = 0; page.on('request', r => { if (r.method() === 'POST' && r.url().includes('/events')) posts++; });
-  await scanLabel(page, 'x/y');
-  await expect(page.locator('#drawer-err')).toHaveText(/letters, numbers, spaces, dots, dashes or underscores/);
+  await scanLabel(page, 'x'.repeat(129));
+  await expect(page.locator('#drawer-err')).toHaveText('That location code is too long (128 characters at most).');
+  await expect(page.locator('#drawer-code')).toHaveValue('x'.repeat(129));
   await expect(page.locator('#drawer-code')).toHaveAttribute('aria-invalid', 'true');
   await expect(page.locator('#drawer-code')).toBeFocused();
   await expect(page.locator('.divider')).toHaveCount(0);
@@ -148,7 +150,7 @@ for (const width of [390, 1280]) {
     const states = [];
     await page.goto('/scanner/new'); await page.waitForSelector('body[data-ready="true"]'); states.push(['new batch', await hitTest(page), await sidewaysOverflow(page)]);
     await startBatch(page, 'U', {stay: true}); states.push(['empty batch', await hitTest(page), await sidewaysOverflow(page)]);
-    await scanLabel(page, 'a-very-long-label-24ch'); await scanLabel(page, 'x/y'); states.push(['drawers + error', await hitTest(page), await sidewaysOverflow(page)]);
+    await scanLabel(page, 'a-very-long-label-24ch'); await scanLabel(page, 'x'.repeat(129)); states.push(['drawers + error', await hitTest(page), await sidewaysOverflow(page)]);
     for (const [name, covered, overflow] of states) { expect(covered, name).toEqual([]); expect(overflow, `${name} sideways scroll`).toBeLessThanOrEqual(0); }
   });
 }
@@ -165,4 +167,32 @@ test('T8 every action on the New batch and batch screens is unique and listed', 
   await page.goto('/scanner/batch?id=bat_nope'); await page.waitForSelector('body[data-ready="true"]'); await check();
   expect([...seen].filter(a => !LISTED.includes(a))).toEqual([]);
   expect([...seen].sort()).toEqual(expect.arrayContaining(['back-to-batches', 'condition', 'new-batch', 'open-drawer', 'resume']));
+});
+
+test('LOCK drawer-code-no-silent-drop at 390: a bad location code shows an inline alert, keeps the typed text, stays on the batch, axe clean; a long code with punctuation opens as typed', async ({page}) => {
+  await page.setViewportSize({width: 390, height: 844});
+  await signIn(page, 'sorterA');
+  const id = await startBatch(page, 'U', {stay: true});
+  const url = page.url();
+  const posts = []; page.on('request', r => { if (r.method() === 'POST' && r.url().includes('/events')) posts.push(r.url()); });
+  await page.fill('#drawer-code', 'Shelf\t3 has a tab in it here');
+  await page.press('#drawer-code', 'Enter');
+  const err = page.getByRole('alert').filter({hasText: "That location code has a character that can't be used."});
+  await expect(err).toBeVisible();
+  await expect(page.locator('#drawer-code')).toHaveValue('Shelf\t3 has a tab in it here');
+  expect(page.url()).toBe(url);
+  expect(posts).toEqual([]);
+  const {violations} = await new AxeBuilder({page}).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+  expect(violations.map(v => v.id)).toEqual([]);
+  const long = 'Test shelf 3/Row (A) & B+C, x:1 [bin] $2! @top *';
+  await scanLabel(page, long);
+  await expect(page.locator('#drawer-err')).toBeHidden();
+  await expect.poll(() => dividers(page)).toEqual(['TEST SHELF 3/ROW (A) & B+C, X:1 [BIN] $2! @TOP *']);
+  await expect(sync(page)).toHaveText(/^All changes synced/);
+  await scanLabel(page, 'Q'.repeat(128)); // 128 characters with no space still fits the 390 screen
+  await expect.poll(async () => (await dividers(page)).length).toBe(2);
+  expect(await sidewaysOverflow(page)).toBe(0);
+  await expect(sync(page)).toHaveText(/^All changes synced/);
+  const drawers = await page.evaluate(async b => (await (await fetch(`/api/v1/scanner/batches/${b}/drawers`)).json()).data, id);
+  expect(drawers.map(d => d.drawer_code_entered)).toEqual([long, 'Q'.repeat(128)]);
 });

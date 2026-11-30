@@ -29,17 +29,17 @@ test("shared device: the next sorter's session never sends the last sorter's cha
   await page.route(EVENTS, hold503);
   await scanLabel(page, 's1');
   await expect(sync(page)).toHaveText(/^Not sent: .+ · 1 change waiting$/);
-  expect(await stores(page)).toEqual({outbox: [['usr_sam_test', 'S1']], quarantine: []});
+  expect(await stores(page)).toEqual({outbox: [['usr_sam_test', 's1']], quarantine: []}); // the code as typed (drawer-code widening)
   await page.unroute(EVENTS);
 
   const sent = []; page.on('request', r => { if (r.method() === 'POST' && r.url().includes('/events')) sent.push(r.postData()); });
   await signIn(page, 'sorterB');
   await startBatch(page, 'U', {stay: true});
   await scanLabel(page, 'p1');
-  await expect.poll(() => stores(page)).toEqual({outbox: [], quarantine: [['usr_sam_test', 'S1']]});
+  await expect.poll(() => stores(page)).toEqual({outbox: [], quarantine: [['usr_sam_test', 's1']]});
   await expect(sync(page)).toHaveText(/^All changes synced/);
-  expect(sent.join('\n')).toContain('P1');
-  expect(sent.join('\n')).not.toContain('S1');
+  expect(sent.join('\n')).toContain('"code":"p1"');
+  expect(sent.join('\n')).not.toContain('"code":"s1"');
 
   await signIn(page, 'sorterA');
   await page.goto(`/scanner/batch?id=${samBatch}`); await page.waitForSelector('body[data-ready="true"]');
@@ -88,5 +88,5 @@ test('shared device: a tab left open stops sending when someone else signs in, a
   await expect(sync(page)).toHaveText(/^Signed in as .+ now · 1 change waiting, kept on this device for the sorter who made them$/);
   await expect(page.locator('.live-edge [data-action="sign-in"]')).toBeVisible();
   expect(sent).toEqual([]);
-  expect(await stores(page)).toEqual({outbox: [['usr_sam_test', 'T1']], quarantine: []});
+  expect(await stores(page)).toEqual({outbox: [['usr_sam_test', 't1']], quarantine: []});
 });
