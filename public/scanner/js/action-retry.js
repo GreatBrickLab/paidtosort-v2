@@ -6,6 +6,8 @@ import {ALREADY_DONE} from './api.js';
 export const LANDED = {
   finish: b => b?.status === 'finished',
   hold: c => c?.held === true,
+  'hold-named': c => c?.held === true,
+  'use-for-fig': c => Boolean(c?.completes),
   'part-out': c => c?.state === 'parted_out',
   'undo-part-out': c => c?.item_type === 'M' && c?.state !== 'parted_out',
   keep: c => c?.item_type === 'M' && c?.state === 'approved',

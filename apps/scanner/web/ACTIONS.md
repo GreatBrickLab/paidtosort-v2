@@ -5,7 +5,7 @@ one place it lives and the slice that ships it. `web/tests/unit/structure.test.j
 not in this table, if an action marked for a shipped slice is missing from the code, or if a banned action shows up.
 Card actions repeat once per card; every other action appears at most once per screen (T3).
 
-Carried over from the parked front end (Nov 24) and re-cut into slices. Shipped so far: **slice 5**, and of slice 6 (one PR per feature): **6a**, **6b**, **6c.1**, **6c.2**, **6c.3**.
+Carried over from the parked front end (Nov 24) and re-cut into slices. Shipped so far: **slice 5**, and of slice 6 (one PR per feature): **6a**, **6b**, **6c.1**, **6c.2**, **6c.3**, **6c.4**.
 
 Screens: S1 batch list (`/scanner/`), NB New batch (`/scanner/new`), S2 batch screen (`/scanner/batch?id=…`), P1 phone camera (later), SI preview test sign-in (`/scanner/sign-in`, A&S HANDOFF 0005: preview hosts only, linked from nowhere).
 
@@ -71,11 +71,15 @@ Screens: S1 batch list (`/scanner/`), NB New batch (`/scanner/new`), S2 batch sc
 | `part-out` | Minifig card | Part it out: its pieces become cards right under it | 6a |
 | `hold-fig` | Minifig card | Hold it: a piece is missing (admins see it on Held figs) | 6a |
 | `fig-pieces` | Minifig card | Open or close "Pieces in this fig" in place (screen only: no event, no state change) | 6c.2 |
+| `missing-piece` | Minifig card (hold chooser) | Picks or unpicks one of the fig's pieces as missing (screen only until Hold) | 6c.4 |
+| `hold-confirm` | Minifig card (hold chooser) | Holds the fig naming the picked missing pieces | 6c.4 |
+| `hold-unsure` | Minifig card (hold chooser) | Holds the fig without naming a piece (same as before 6c.4) | 6c.4 |
+| `use-for-fig` | Part card that finishes a held fig | Sets this piece aside for that held fig (never changes the fig's batch) | 6c.4 |
 | `fig-page` | Minifig card | Icon-only link to the fig's own catalog page | 6c.2 |
 | `fig-piece-page` | Pieces in this fig list | Icon-only link to one piece's part page | 6c.2 |
 | `undo-part-out` | Parted-out fig row | Undo part out: its piece cards go and the fig is undecided again (only while no piece is decided) | 6c.1 |
 | `held-figs` | S1 (team and admin only) | Opens the finds list (Held figs and Wanted found) | 6b |
-| `finds-tab` | Finds page | Switches between Held figs and Wanted found | 6c.3 |
+| `finds-tab` | Finds page | Switches between Held figs, Wanted found and Pieces found | 6c.3 |
 | `open-find` | Finds list, each row | Opens that batch | 6b |
 | `more-finds` | Held figs list, when there are more | Loads the next page | 6b |
 | `use-phone` | S2 camera dock (desktop) | Shows the code that opens P1 on a phone | 6 |

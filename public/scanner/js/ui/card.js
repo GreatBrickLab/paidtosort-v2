@@ -3,12 +3,13 @@
 // big, other undecided cards are compact rows (tap to make one next), decided cards are thin rows with Undo or Reopen.
 // No prices, no vendor names (the part page link is an icon), no urgency words. Each card renders inside a guard.
 import {h} from './dom.js';
-import {figValues} from './team-value.js';
+import {figValues, heldFigOrder} from './team-value.js';
 import {figPieces, PART_PAGE} from './fig-pieces.js';
+import {heldText, holdChooser, matchNote, useForFigButton, usedText} from './fig-match.js';
 
 const STATE = {identifying: 'Naming…', error: 'Not named yet', no_match: 'No match', check_by_hand: 'Check by hand', pending: 'Ready to check',
   approved: 'Approved', dropped: 'Dropped', set_aside: 'Set aside', unknown: 'Unknown', parted_out: 'Parted out'};
-const BADGE = {parts_we_need: 'Parts We Need', order_needs: 'Open order', new_lot: 'New lot', check_color: 'Check color', check_mold: 'Check mold', rare_1: 'Rare', rare_5: 'Very rare', rare_20: 'Rarest'};
+const BADGE = {wanted: 'Wanted', held_fig: 'Finishes a held fig', parts_we_need: 'Parts We Need', order_needs: 'Open order', new_lot: 'New lot', check_color: 'Check color', check_mold: 'Check mold', rare_1: 'Rare', rare_5: 'Very rare', rare_20: 'Rarest'};
 const ID_ERROR = {id_service_busy: 'Naming was busy.', id_service_error: 'Naming failed.', id_service_timeout: 'Naming took too long.'};
 const pct = s => (typeof s === 'number' ? `${Math.round(s * 100)}% sure` : null);
 
@@ -76,9 +77,10 @@ function qty(c) {
 }
 
 /** A minifig: Keep as fig, Part out or Hold (missing piece), then Drop or Unknown (Chris, Nov 23). No Set aside of its own. */
-function figDecisions(c, busy) {
+function figDecisions(c, busy, holdPicked) {
   const can = d => c.allowed_decisions.includes(d);
   const off = Boolean(busy);
+  if (holdPicked && can('set_aside')) return holdChooser(c, holdPicked, busy);
   return h('div', {class: 'row-inline card-actions'},
     can('approved') ? h('button', {type: 'button', class: 'btn btn-gold', 'data-action': 'keep-fig', 'data-card': c.id, disabled: off}, 'Keep as fig') : null,
     can('approved') && c.fig_piece_count ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'part-out', 'data-card': c.id, disabled: off}, 'Part out') : null,
@@ -87,10 +89,12 @@ function figDecisions(c, busy) {
     can('unknown') ? h('button', {type: 'button', class: 'btn btn-quiet', 'data-action': 'unknown', 'data-card': c.id, disabled: off}, 'Unknown') : null);
 }
 
-/** Quiet, in the card: a wanted part is set aside and stays out of the drawer. No order ref here (team and admin see that on Wanted found). */
+const WANTED = ['wanted', 'parts_we_need', 'order_needs'];
+const wanted = c => WANTED.some(b => c.badges?.includes(b));
+/** Quiet, in the card: a wanted part is set aside and stays out of the drawer. A sorter's card never says which list wants it (A&S #43 I1). */
 function wantedNote(c) {
   const order = c.badges?.includes('order_needs');
-  if (!order && !c.badges?.includes('parts_we_need')) return null;
+  if (!wanted(c)) return null;
   const text = order
     ? "Wanted part found. Set it aside: don't put this in the drawer. An open order needs this part."
     : "Wanted part found. Set it aside: don't put this in the drawer.";
@@ -99,7 +103,7 @@ function wantedNote(c) {
 
 /** A part or a no-match box, while its crop is still on this device: the sorter can send that same crop to the minifig search. A wanted card can only be set aside. */
 function nameAsFig(c, hasCrop, busy) {
-  if (!hasCrop || c.item_type === 'M' || c.parent_card_id || c.badges?.includes('parts_we_need') || c.badges?.includes('order_needs')) return null;
+  if (!hasCrop || c.item_type === 'M' || c.parent_card_id || wanted(c)) return null;
   if (!['no_match', 'pending', 'check_by_hand'].includes(c.state)) return null;
   return h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'name-as-fig', 'data-card': c.id, disabled: Boolean(busy)}, 'This is a minifig');
 }
@@ -108,7 +112,8 @@ function decisions(c, hasCrop, busy) {
   const can = d => c.allowed_decisions.includes(d);
   return h('div', {class: 'row-inline card-actions'},
     nameAsFig(c, hasCrop, busy),
-    can('approved') ? h('button', {type: 'button', class: 'btn btn-gold', 'data-action': 'approve', 'data-card': c.id}, 'Approve') : null,
+    useForFigButton(c, busy),
+    can('approved') ? h('button', {type: 'button', class: `btn ${c.fig_match ? 'btn-line' : 'btn-gold'}`, 'data-action': 'approve', 'data-card': c.id}, c.fig_match ? 'Keep as part' : 'Approve') : null,
     can('set_aside') ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'set-aside', 'data-card': c.id}, 'Set aside') : null,
     can('dropped') ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'drop', 'data-card': c.id}, 'Drop') : null,
     can('unknown') ? h('button', {type: 'button', class: 'btn btn-quiet', 'data-action': 'unknown', 'data-card': c.id}, 'Unknown') : null,
@@ -117,7 +122,7 @@ function decisions(c, hasCrop, busy) {
 }
 
 /** The next card: everything needed to decide it, nothing else. */
-export function bigCard(c, {thumb, piece, job, ro, busy, figNote, hasCrop, piecesOpen} = {}) {
+export function bigCard(c, {thumb, piece, job, ro, busy, figNote, hasCrop, piecesOpen, holdPicked} = {}) {
   const sure = c.state === 'pending' || unsure(c) ? pct(shown(c)?.score) : null;
   return h('article', {class: 'card card-next', 'data-card': c.id, 'data-state': c.state, 'aria-labelledby': `card-h-${c.id}`},
     picture(thumb, 'card-pic', piece),
@@ -127,12 +132,13 @@ export function bigCard(c, {thumb, piece, job, ro, busy, figNote, hasCrop, piece
       stateRow(c, job),
       c.badges.length ? h('ul', {class: 'plain badges', 'aria-label': 'Notes'}, c.badges.map(b => h('li', {class: `badge badge-${b}`}, BADGE[b] ?? b))) : null,
       wantedNote(c),
+      matchNote(c),
       c.merges_into ? h('p', {class: 'muted'}, 'Same part and color as an earlier card in this drawer: they count as one lot.') : null,
       c.item_type === 'M' ? figValues(c) : null,
       figPieces(c, piecesOpen),
       figNote ? h('p', {class: 'row-note tone-bad', role: 'status', 'data-slot': 'fig-status'}, figNote) : null,
       ro ? h('p', {class: 'muted'}, `× ${c.qty}`)
-        : [picks(c), colors(c), c.chosen ? qty(c) : null, c.item_type === 'M' && c.chosen ? figDecisions(c, busy) : decisions(c, hasCrop, busy)]));
+        : [picks(c), colors(c), c.chosen ? qty(c) : null, c.item_type === 'M' && c.chosen ? figDecisions(c, busy, holdPicked) : decisions(c, hasCrop, busy)]));
 }
 
 /** An undecided card that isn't next: tap to open it in place. */
@@ -146,7 +152,8 @@ export function compactCard(c, {thumb, piece} = {}) {
 /** What a decided card says. A kept fig is "Kept as fig"; a held fig names why; a parted-out fig points at its pieces. */
 function thinState(c) {
   if (c.item_type === 'M' && c.state === 'approved') return 'Kept as fig';
-  if (c.held) return c.hold_reason === 'missing_piece' ? 'Held: a piece is missing' : 'Held';
+  if (c.held) return heldText(c) ?? (c.hold_reason === 'missing_piece' ? 'Held: a piece is missing' : 'Held');
+  if (c.completes && c.state === 'set_aside') return usedText(c);
   if (c.state === 'parted_out') return 'Parted out: its pieces are below';
   return STATE[c.state];
 }
@@ -164,6 +171,7 @@ export function thinCard(c, {thumb, piece, ro, busy, figNote} = {}) {
       : c.state === 'approved'
         ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'reopen', 'data-card': c.id, 'aria-label': `Reopen ${c.chosen?.part_no ?? 'card'}`}, 'Reopen')
         : h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'undo', 'data-card': c.id, 'aria-label': `Undo ${thinState(c).toLowerCase()}`}, 'Undo'),
+    c.held ? heldFigOrder(c) : null,
     figNote ? h('p', {class: 'row-note tone-bad', role: 'status', 'data-slot': 'fig-status'}, figNote) : null);
 }
 

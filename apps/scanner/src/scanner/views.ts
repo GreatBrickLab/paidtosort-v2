@@ -71,7 +71,7 @@ export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: 
   const p = chosen(c); const t = itemType(c); const color = cardColorId(c, cat);
   const badges: string[] = [];
   const kind = p && t === 'P' ? wantedKind(c, cat) : null;
-  const match = p && t === 'P' ? figMatch(s, c, cat, opts.figs ?? EMPTY_INDEX) : null;
+  const match = p && t === 'P' && kind !== 'order' ? figMatch(s, c, cat, opts.figs ?? EMPTY_INDEX) : null; // an open order comes first
   if (p && t === 'P') {
     // One badge. Which list wants the part (an order or Parts We Need) is team and admin only; a sorter sees `wanted` (A&S #43 I1).
     if (kind === 'order') badges.push(opts.seesValue ? 'order_needs' : 'wanted');

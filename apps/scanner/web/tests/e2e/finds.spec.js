@@ -28,6 +28,7 @@ async function holdOne(page, request) {
   const expand = page.locator(`[data-card="${cid}"] [data-action="expand"]`);
   if (await expand.count()) await expand.click();
   await page.locator(`.card-next[data-card="${cid}"] [data-action="hold-fig"]`).click();
+  await page.locator(`.card-next[data-card="${cid}"] [data-action="hold-unsure"]`).click();
   await expect(page.locator(`.card[data-card="${cid}"]`)).toContainText('Held: a piece is missing');
   return id;
 }
@@ -126,8 +127,8 @@ test('Wanted found: team and admin see the set-aside part with its reason; a sor
   await expect(head.locator('[data-slot="wanted-flag"]')).not.toContainText('An open order needs this part.');
   await head.locator('[data-action="set-aside"]').click();
   const order = page.locator('.card-next', {hasText: '3624'});
-  await expect(order.locator('.badge')).toHaveText(['Open order']);
-  await expect(order.locator('[data-slot="wanted-flag"]')).toContainText('An open order needs this part.');
+  await expect(order.locator('.badge')).toHaveText(['Wanted']); // which list wants it is team and admin only (A&S #43 I1)
+  await expect(order.locator('[data-slot="wanted-flag"]')).toHaveText("Wanted part found. Set it aside: don't put this in the drawer.");
   await expect(page.locator('body')).not.toContainText('ORD-TEST-1');
   await order.locator('[data-action="set-aside"]').click();
   await expect(sync(page)).toHaveText(/^All changes synced/);
@@ -189,4 +190,51 @@ test('axe: both finds tabs at 390 and 1280', async ({page, request, browser}) =>
   expect(await duplicateActions(team.page)).toEqual([]);
   expect(team.errs).toEqual([]);
   await team.ctx.close();
+});
+
+test('the fig_completion find shows both batches for team and admin; a sorter sees the closed panel', async ({page, request, browser}) => {
+  await signIn(page, 'sorterA');
+  const figBatch = await startBatch(page, 'U', {stay: true});
+  await scanLabel(page, 'a1'); await expect(sync(page)).toHaveText(/^All changes synced/);
+  await force(request, ['fig']);
+  await shoot(page);
+  await page.locator('.card-next [data-action="hold-fig"]').click();
+  await page.locator('.card-next [data-action="missing-piece"][data-index="0"]').click();
+  await page.locator('.card-next [data-action="hold-confirm"]').click();
+  await expect(page.locator('.card-thin[data-state="set_aside"]')).toContainText('Held: missing Torso (White)');
+  await expect(sync(page)).toHaveText(/^All changes synced/);
+  await page.locator('[data-action="finish"]').click();
+  await expect(page.locator('h1 + .status')).toHaveText('Finished');
+  const figName = await page.locator('h1').textContent();
+  const pieceBatch = await startBatch(page, 'U', {stay: true});
+  await scanLabel(page, 'b2'); await expect(sync(page)).toHaveText(/^All changes synced/);
+  const pieceName = await page.locator('h1').textContent();
+  await force(request, ['plaintorso']);
+  await shoot(page);
+  await page.locator('.card-next [data-action="color"]', {hasText: 'White'}).click();
+  await page.locator('.card-next [data-action="use-for-fig"]').click();
+  await expect(page.locator('.card-thin[data-state="set_aside"]')).toContainText('Set aside for held fig Town Figure (test)');
+  await expect(sync(page)).toHaveText(/^All changes synced/);
+
+  await page.goto('/scanner/finds'); await page.waitForSelector('body[data-ready="true"]');
+  await expect(page.getByRole('heading', {name: 'Held figs is for the team'})).toBeVisible();
+  await expect(page.locator('[data-action="finds-tab"]')).toHaveCount(0);
+
+  for (const who of ['team', 'admin']) {
+    const seen = await as(browser, who);
+    await seen.page.goto('/scanner/finds'); await seen.page.waitForSelector('body[data-ready="true"]');
+    await seen.page.locator('[data-action="finds-tab"][data-index="completion"]').click();
+    const row = seen.page.locator('.batch-row');
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText('973 Torso');
+    await expect(row).toContainText('Piece found for held fig Town Figure (test)');
+    await expect(row).toContainText(`Piece in drawer B2 · ${pieceName}`);
+    await expect(row).toContainText(`Fig in drawer A1 · ${figName}`);
+    await expect(row.locator('[data-action="open-find"]')).toHaveAttribute('href', `/scanner/batch?id=${pieceBatch}`);
+    await expect(seen.page.locator('body')).not.toContainText('$');
+    await expect(seen.page.locator('body')).not.toContainText(figBatch);
+    expect(await duplicateActions(seen.page)).toEqual([]);
+    expect(seen.errs).toEqual([]);
+    await seen.ctx.close();
+  }
 });

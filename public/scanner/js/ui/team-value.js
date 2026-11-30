@@ -41,3 +41,13 @@ export function pieceValue(card, i) {
   if (!m || !v || !Number.isInteger(v.value_cents) || typeof m.currency !== 'string') return null;
   return h('span', {class: 'piece-value', 'data-slot': 'piece-value'}, valueText(v.value_cents, m.currency));
 }
+
+const ORDER = {order_piece: 'Suggested: order the missing piece', part_out: 'Suggested: part it out'};
+/** A held fig that named its missing pieces (L-56): what ordering them costs, the fig after ordering vs the pieces here parted out. Team and admin only: the server sends these fields to no one else. */
+export function heldFigOrder(card) {
+  const m = card?.minifig;
+  if (!m || typeof m.currency !== 'string' || !('order_suggestion' in m)) return null;
+  const say = (label, cents) => (Number.isInteger(cents) ? `${label}: ${valueText(cents, m.currency)}` : null);
+  return h('p', {class: 'muted', 'data-slot': 'held-fig-order'}, [say('Missing piece', m.missing_value_cents), say('Fig after ordering', m.net_if_ordered_cents),
+    say('Parted out without it', m.present_parts_value_cents), ORDER[m.order_suggestion] ?? 'Not enough value data to suggest.'].filter(Boolean).join(' · '));
+}

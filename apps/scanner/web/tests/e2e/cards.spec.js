@@ -171,7 +171,7 @@ test('check by hand, no match and Parts We Need: pick a guess to approve; no mat
   const wanted = next(page);
   await expect(wanted.locator('.card-title')).toHaveText('3005 Brick 1 x 1');
   await wanted.locator('[data-action="color"]', {hasText: 'Yellow'}).click();
-  await expect(wanted.locator('.badge')).toHaveText(['Parts We Need']);
+  await expect(wanted.locator('.badge')).toHaveText(['Wanted']);
   await expect(wanted.locator('.card-actions [data-action]:not([data-action="part-page"])')).toHaveText(['Set aside']);
   await wanted.locator('[data-action="set-aside"]').click();
   await expect(page.locator('.card-thin[data-state="set_aside"]')).toHaveCount(1);
@@ -236,7 +236,7 @@ test('a minifig piece on Parts We Need is celebrated quietly, says don\'t put it
   const card = next(page);
   await expect(card.locator('.card-title')).toContainText('3626');
   await expect(card.locator('.card-title')).toContainText('Minifigure, Head');
-  await expect(card.locator('.badge')).toHaveText(['Parts We Need']);
+  await expect(card.locator('.badge')).toHaveText(['Wanted']);
   await expect(card.locator('[data-slot="wanted-flag"]')).toHaveText("Wanted part found. Set it aside: don't put this in the drawer.");
   await expect(card.locator('.card-actions [data-action]:not([data-action="part-page"])')).toHaveText(['Set aside']);
   await expect(card.locator('[data-action="name-as-fig"], [data-action="approve"], [data-action="drop"]')).toHaveCount(0);

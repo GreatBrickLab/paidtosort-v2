@@ -25,7 +25,7 @@ function boxes(p, crops, ctx) {
     for (const card of here) {
       const view = card.id === ctx.nextId ? bigCard : isDecided(card) ? thinCard : compactCard;
       const fig = ctx.figs?.[card.id];
-      items.push(h('li', {}, guarded(view, card, {thumb: card.parent_card_id ? null : thumb, piece: Boolean(card.parent_card_id), job, ro: ctx.ro, busy: ctx.figBusy === card.id, figNote: fig, piecesOpen: ctx.piecesOpen?.has(card.id), hasCrop: Boolean(crops?.[box - 1]?.blob) && !ctx.figTried?.has(card.id)})));
+      items.push(h('li', {}, guarded(view, card, {thumb: card.parent_card_id ? null : thumb, piece: Boolean(card.parent_card_id), job, ro: ctx.ro, busy: ctx.figBusy === card.id, figNote: fig, piecesOpen: ctx.piecesOpen?.has(card.id), holdPicked: ctx.holdOpen?.get(card.id), hasCrop: Boolean(crops?.[box - 1]?.blob) && !ctx.figTried?.has(card.id)})));
     }
     if (!here.length && job) items.push(h('li', {}, jobRow(job, {thumb})));
   }

@@ -12,7 +12,7 @@ function undecidedState(c) {
 }
 function allowedFor(c) {
   if (c.state !== 'pending') return ['dropped', 'unknown'];
-  if (c.badges.includes('parts_we_need') || c.badges.includes('order_needs')) return ['set_aside'];
+  if (['wanted', 'parts_we_need', 'order_needs'].some(b => c.badges.includes(b))) return ['set_aside'];
   if (c.item_type === 'P' && c.color_id === null) return ['dropped', 'set_aside', 'unknown'];
   return ['approved', 'dropped', 'set_aside', 'unknown'];
 }
