@@ -11,6 +11,7 @@ import { type Catalog, FixtureCatalog, NotConfiguredCatalog } from './scanner/ad
 import { BrickognizeRecognizer, NotConfiguredRecognizer, type Recognizer } from './scanner/adapters/recognizer';
 import { SampleRecognizer } from './scanner/adapters/sample-recognizer';
 import { R } from './scanner/routes';
+import { DEFAULT_STORES, bindStore } from './scanner/tenant';
 import * as S from './scanner/schemas';
 import spec from '../contract/openapi.json';
 
@@ -80,6 +81,8 @@ export function createApp(over: AppOverrides = {}) {
   app.use(`${API_BASE}/*`, sameSiteForCookies);
   app.use(`${API_BASE}/scanner/*`, requireAuth(getVerifier));
   app.use(`${API_BASE}/scanner/*`, requireRole);
+  // The caller's store, once, before any handler (A&S PR57 M1): an unknown store is 403 `need: store` and nothing is written.
+  app.use(`${API_BASE}/scanner/*`, bindStore(() => over.deps?.stores ?? DEFAULT_STORES));
   // Production has no catalog feed yet (see pickCatalog): refuse every scanner call clearly, after auth, never on made-up data.
   const catalogFor = (c: { env: unknown; req: { url: string } }): Catalog => over.deps?.catalog ?? pickCatalog(c.env as Env | undefined, c.req.url);
   app.use(`${API_BASE}/scanner/*`, async (c, next) => {

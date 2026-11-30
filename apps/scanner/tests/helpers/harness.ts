@@ -23,27 +23,27 @@ export const covered = new Set<string>(); // "operationId status"
 
 export { PEOPLE, type Who } from './people';
 
-export async function setup(opts: { limit?: number; perMinute?: number; globalPerMinute?: number; globalPerHour?: number; eventsPerBatch?: number; writeAttempts?: number; purgeChance?: number; defaults?: boolean; defaultRecognizer?: boolean; defaultCatalog?: boolean; env?: Record<string, string>; now?: () => Date; rateLimit?: import('../../src/platform/ratelimit').RateLimitHook } = {}) {
+export async function setup(opts: { limit?: number; perMinute?: number; globalPerMinute?: number; globalPerHour?: number; eventsPerBatch?: number; writeAttempts?: number; purgeChance?: number; defaults?: boolean; defaultRecognizer?: boolean; defaultCatalog?: boolean; env?: Record<string, string>; now?: () => Date; stores?: import('../../src/scanner/tenant').StoreRegistry; people?: Record<string, Principal>; rateLimit?: import('../../src/platform/ratelimit').RateLimitHook } = {}) {
   const mf = new Miniflare({ modules: true, script: 'export default { fetch() { return new Response(null) } }', d1Databases: ['DB'] });
   const db = await mf.getD1Database('DB');
   await loadSchema(db);
   const tokens: Record<string, Principal> = {}; const tokenOf = {} as Record<Who, string>;
-  for (const [k, v] of Object.entries(PEOPLE)) { const t = `pts_test_${rand(32).replace(/[^A-Za-z0-9]/g, 'x')}`; tokens[t] = v; tokenOf[k as Who] = t; }
+  for (const [k, v] of Object.entries({ ...PEOPLE, ...opts.people })) { const t = `pts_test_${rand(32).replace(/[^A-Za-z0-9]/g, 'x')}`; tokens[t] = v; tokenOf[k as Who] = t; }
   const recognizer = new StubRecognizer();
   const logs: Record<string, unknown>[] = [];
   // `defaults: true` builds the app exactly as shipped (PreviewVerifier with no preview env = refuse all, no recognizer configured): nothing injected.
   const verifier = new FakeLocalVerifier(tokens);
   const make = () => (opts.defaults ? createApp({ log: (l) => logs.push(l) }) : createApp({ verifier, deps: { ...(opts.defaultCatalog ? {} : { catalog: new FixtureCatalog() }), ...(opts.defaultRecognizer ? {} : { recognizer }), identifyHourlyLimit: opts.limit ?? 100, identifyPerMinuteLimit: opts.perMinute ?? 20,
     identifyGlobalPerMinute: opts.globalPerMinute, identifyGlobalPerHour: opts.globalPerHour, eventsPerBatch: opts.eventsPerBatch, writeAttempts: opts.writeAttempts, identifyPurgeChance: opts.purgeChance ?? 0,
-    now: opts.now, rateLimit: opts.rateLimit }, log: (l) => logs.push(l) }));
+    now: opts.now, rateLimit: opts.rateLimit, ...(opts.stores ? { stores: opts.stores } : {}) }, log: (l) => logs.push(l) }));
   // app2 = a second isolate on the same D1 (its own in-memory per-batch queue), for cross-isolate race tests.
   const app = make(); const app2 = make();
   const env = { DB: db, ...opts.env };
 
-  async function call(who: Who | null, method: string, path: string, o: { body?: unknown; form?: FormData; raw?: BodyInit; key?: string | null; headers?: Record<string, string>; host?: string; app?: 1 | 2; via?: 'key' | 'cookie' } = {}) {
+  async function call(who: Who | (string & {}) | null, method: string, path: string, o: { body?: unknown; form?: FormData; raw?: BodyInit; key?: string | null; headers?: Record<string, string>; host?: string; app?: 1 | 2; via?: 'key' | 'cookie' } = {}) {
     const headers: Record<string, string> = { ...(o.headers ?? {}) };
-    if (who && o.via === 'cookie') headers.cookie = `${SESSION_COOKIE}=${tokenOf[who]}`;
-    else if (who) headers.authorization = `Bearer ${tokenOf[who]}`;
+    if (who && o.via === 'cookie') headers.cookie = `${SESSION_COOKIE}=${(tokenOf as Record<string, string>)[who]}`;
+    else if (who) headers.authorization = `Bearer ${(tokenOf as Record<string, string>)[who]}`;
     if (['POST', 'PATCH'].includes(method) && o.key !== null) headers['idempotency-key'] = o.key ?? `k-${rand(16)}`;
     let body: BodyInit | undefined;
     if (o.raw !== undefined) body = o.raw; else if (o.form) body = o.form; else if (o.body !== undefined) { body = JSON.stringify(o.body); headers['content-type'] = 'application/json'; }

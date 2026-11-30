@@ -30,7 +30,7 @@ API only. No auth-seam, key, scope, database schema, table or binding change, an
 - route checks on card, list, batch, expand, batch list and finish.
 - The reducer is untouched, and the rules and reducer tests are still green.
 
-## Follow-up (stacked on #57 at cb12450): year, and API review #57 N1, N2, N4
+## Follow-up on #57 (after cb12450): year, and API review #57 N1, N2, N4
 
 - **Year** (display addendum, review Q1): `created_at_text` and the batch `*_text` fields add the year when the time's local year
   differs from the current local year in the store zone: "Nov 30, 2025, 6:41 AM", "Mon Nov 30, 2025, 6:12 AM". The current time
@@ -39,4 +39,22 @@ API only. No auth-seam, key, scope, database schema, table or binding change, an
   `DEFAULT_ZONE` is gone, so a new caller can't silently get Chicago time.
 - **N2:** one `TimeZone` schema serves `ScannerStore.time_zone` and both display objects.
 - **N4:** the `need` field text in the problem schema now lists a scope, `owner`, `role` and `store`.
-- Not here: N3 (validate zones once stores move to a table) and N5 (the CHANGELOG line, queued for the docs PR).
+- **N3 / A&S L1:** `checkStores` builds an `Intl.DateTimeFormat` for each store's locale and zone once per registry; a bad
+  value is a clear config error (500) at the store step, not a RangeError in every reply.
+- Not here: N5 (the CHANGELOG line, queued for the docs PR).
+
+## A&S review of #57 (NO-GO at cb12450): M1 to M3
+
+- **M1, store before the handler:** `tenant.bindStore` runs on every `/scanner/*` route right after auth and the role step
+  (before the catalog gate, body checks and any handler). It resolves the store once from the principal and puts it on the
+  context; `zone()` and GET /scanner/store read it with `storeFromCtx` (missing = 403, never a default). An unknown or
+  non-string `store_id` is 403 problem+json `need: store` and nothing is written. Before this, PATCH and POST card wrote and
+  then refused while formatting the reply, and POST drawer, batch events, batch drawers and /me never checked. The spec route
+  goes through the same step (it already needs a scanner role), so the table has no exception.
+- **M2:** `cardView` needs `zone`; `DEFAULT_ZONE` is removed (N1 above).
+- **M3, locks:** `LOCK store-bound-display` (tests/store-bound-display.test.ts: two stores, New York en-US and Tokyo de-DE, on
+  card, card list, batch, batch expand and batch list; query and header store or zone values ignored) and
+  `LOCK unknown-store-fails-closed` (tests/security.test.ts: every route in the ROUTES table, by key and cookie, unknown and
+  non-string store ids, 403 `need: store`; re-reads after refused PATCH card, POST card and POST drawer show no change).
+  Mutants Z1 (zone ignores the principal), Z2 (the old lazy lookup after the write) and Z3 (default zone on cards: now a type
+  error) are killed.
