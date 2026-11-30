@@ -138,7 +138,8 @@ function decisions(c, hasCrop, busy) {
 }
 
 /** The catalog picture (openapi image_url, API-RULES §21.1), its URL used exactly as sent. CSP img-src stays 'self' (no CSP
- * change), so it is drawn only from this origin's /img/ path; any backslash is refused (browsers read it as a slash).
+ * change), so it is drawn only from this origin's picture path (the prefix checked below); any backslash is refused
+ * (browsers read it as a slash).
  * Anything refused collapses the box, the same as null or a picture that fails to load (review of #50 F2, A&S L1).
  * TODO(card-data 7c, BRIEF-image-url): the API sends no image_url yet. */
 export function pictureUrl(url, origin = location.origin) {

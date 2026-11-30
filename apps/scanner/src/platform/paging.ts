@@ -14,6 +14,6 @@ export function decodeCursor(c: string | undefined): Record<string, string | num
   throw problem(400, 'invalid_request', { errors: [{ field: 'cursor', message: 'Not a cursor from this API' }] });
 }
 
-export const listOf = <T extends z.ZodTypeAny>(item: T, name: string) => z.object({
-  object: z.literal('list'), data: z.array(item), has_more: z.boolean(), next_cursor: z.string().nullable(),
+export const listOf = <T extends z.ZodTypeAny, X extends z.ZodRawShape = {}>(item: T, name: string, extra?: X) => z.object({
+  object: z.literal('list'), ...(extra ?? ({} as X)), data: z.array(item), has_more: z.boolean(), next_cursor: z.string().nullable(),
 }).openapi(name);
