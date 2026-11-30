@@ -2,6 +2,7 @@
 // Neither list has an amount. Order refs show only here, and only for an open-order find.
 import {h, clear, put} from '../ui/dom.js';
 import {swatch} from '../ui/card.js';
+import {foundLine} from '../ui/fig-match.js';
 import {listFinds, reason} from '../api.js';
 import {gatePanel, whoAmI} from '../ui/gate.js';
 import {applyTheme} from '../prefs.js';
@@ -42,6 +43,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
       h('p', {}, why),
       f.order_ref ? h('p', {class: 'mono'}, f.order_ref) : null,
       h('p', {class: 'muted'}, [`${f.fig_batch_id ? 'Piece in drawer' : 'Drawer'} ${f.drawer_code}`, f.batch_name, day(f.at)].filter(Boolean).join(' · ')),
+      ...(f.missing_found ?? []).map(m => h('p', {class: 'muted', 'data-slot': 'missing-found'}, foundLine(m))),
       f.fig_batch_id ? h('p', {class: 'muted'}, [`Fig in drawer ${f.fig_drawer_code}`, f.fig_batch_name].join(' · ')) : null,
       h('div', {class: 'row-inline'}, h('a', {class: 'btn btn-line', href: `/scanner/batch?id=${encodeURIComponent(f.batch_id)}`, 'data-action': 'open-find'},
         'Open', h('span', {class: 'sr-only'}, ` ${f.name || f.part_no || 'find'} in ${f.batch_name}`))));

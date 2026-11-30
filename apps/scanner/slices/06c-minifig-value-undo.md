@@ -364,3 +364,20 @@ Tests (L-56)
   A test-only recognizer answer `plaintorso` (973 with no category) gives a loose torso without a fig search.
 - No D1 schema, no new event type, no wrangler, workflow, dependency, header or auth change. One new route (`use-for-fig`), as
   this slice specifies.
+
+## Results: 6c.5
+
+- A&S #44 L1: the "slot already filled" lookup no longer comes from the owner's newest 20 completion batches. `Store.batchesFillingFigsIn`
+  asks D1 directly for the owner's batches holding a `card.decided` with `completes.batch_id` in the batches of the held figs being
+  read (the owner's newest 20 held batches plus the batch being read, at most 21 ids), then reduces only those batches. It has no
+  count limit, so a slot stays filled however many newer completion batches exist. Reopening the fig batch cannot make it offer
+  that slot again. The held-batch list is still the newest 20 (that limit decides which held figs are offered, not whether a slot
+  is filled). No schema change: it reads `scan_events` the way `cardBatch` already does.
+- A&S #44 L2 and the three A&S proposed locks are committed as written in `fig-completion-locks.test.ts` (order beats held fig,
+  one slot across batches, not processed).
+- Missing piece found (Web Boss, Nov 30): when a piece is used for a held fig, the fig stays held. The held card gets
+  `missing_found` (part, name, color, the piece's batch name and drawer), derived from the completion events, and the held find
+  carries the same list. The card and the Held figs row say "Missing piece found: Torso (White), set aside in batch <name>, drawer
+  <code>". No money in it. Sorters can only read their own batches, so no other sorter sees it; team and admin see it on the Held
+  figs list and on the card. Reopening the piece takes the line away. No new event type, route, table or auth change.
+

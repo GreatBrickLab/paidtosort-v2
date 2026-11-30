@@ -137,3 +137,38 @@ test('piece rows at 390: a long name wraps to two lines, and color, qty and valu
   });
   expect(m).toEqual({clipped: false, nameStyle: 'clip', metaLines: 1, valueAtRight: true, sameLine: true});
 });
+
+test('Missing piece found: the held fig and its Held figs row say where the piece went, the fig stays held, and no money shows', async ({page, request, browser}) => {
+  const figBatch = await holdTorso(page, request);
+  const {id: pieceBatch, card} = await torsoLater(page, request);
+  await card.locator('[data-action="use-for-fig"]').click();
+  await expect(page.locator('.card-thin[data-state="set_aside"]')).toContainText('Set aside for held fig Town Figure (test)');
+  await expect(sync(page)).toHaveText(/^All changes synced/);
+  const pieceName = await page.locator('h1').textContent();
+  const LINE = `Missing piece found: Torso (White), set aside in batch ${pieceName}, drawer A1`;
+
+  await page.goto(`/scanner/batch?id=${figBatch}`); await page.waitForSelector('body[data-ready="true"]');
+  const held = page.locator('.card-thin[data-state="set_aside"]');
+  await expect(held).toContainText('Held: missing Torso (White)');
+  await expect(held.locator('[data-slot="missing-found"]')).toHaveText(LINE);
+  await expect(page.locator('body')).not.toContainText('$');
+
+  const other = await browser.newContext({baseURL: test.info().project.use.baseURL});
+  const b = await other.newPage(); await signIn(b, 'sorterB');
+  await b.goto(`/scanner/batch?id=${figBatch}`); await b.waitForSelector('body[data-ready="true"]');
+  await expect(b.locator('body')).not.toContainText('Missing piece found');
+  await other.close();
+
+  for (const who of ['team', 'admin']) {
+    const ctx = await browser.newContext({baseURL: test.info().project.use.baseURL});
+    const p = await ctx.newPage(); await signIn(p, who);
+    await p.goto('/scanner/finds'); await p.waitForSelector('body[data-ready="true"]');
+    const row = p.locator('.batch-row');
+    await expect(row).toHaveCount(1);
+    await expect(row.locator('[data-slot="missing-found"]')).toHaveText(LINE);
+    await expect(p.locator('body')).not.toContainText('$');
+    expect(await duplicateActions(p)).toEqual([]);
+    await ctx.close();
+  }
+  expect(pieceBatch).not.toBe(figBatch);
+});
