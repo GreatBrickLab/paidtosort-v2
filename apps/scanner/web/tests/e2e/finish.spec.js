@@ -1,7 +1,7 @@
 // Slice 5: Finish at the live edge, the finished panel, admin export (BSX, CSV), Processed and reopen. Titles are guards in LOCKED.md.
 import {test, expect} from '@playwright/test';
 import {reset, signIn, startBatch, scanLabel, trackErrors} from './helpers.js';
-import {photo, TWO_PARTS} from './photos.js';
+import {photo, SAME_COLOR} from './photos.js';
 import {duplicateActions, sidewaysOverflow} from './checks.js';
 import {readFile} from 'node:fs/promises';
 
@@ -28,7 +28,7 @@ async function ready(page) {
 async function shoot(page) {
   const chooser = page.waitForEvent('filechooser');
   await page.click('[data-action="upload"]');
-  await (await chooser).setFiles(await photo(page, TWO_PARTS));
+  await (await chooser).setFiles(await photo(page, SAME_COLOR));
   await page.click('[data-action="looks-good"]');
   await expect(page.locator('.photo-row .card[data-card]')).toHaveCount(2);
 }

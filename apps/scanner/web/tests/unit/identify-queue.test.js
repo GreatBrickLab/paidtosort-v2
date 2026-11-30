@@ -8,7 +8,7 @@ const bad = (status, code, extra = {}, retryAfterS = null) => ({ok: false, statu
 const card = id => ({ok: true, status: 201, data: {id, state: 'pending'}});
 const flush = () => new Promise(r => setTimeout(r, 0));
 
-function harness(answer) {
+function harness(answer, extra = {}) {
   const calls = []; const timers = []; let t = 0; let n = 0; let online = true; const sent = new Set(['ev-1']); const cards = [];
   const pending = [];
   const api = {
@@ -16,7 +16,7 @@ function harness(answer) {
     retryIdentify: (cardId, crop, key) => new Promise(resolve => { calls.push({kind: 'retry', cardId, key}); pending.push(() => resolve(answer(calls.length, calls.at(-1)))); }),
   };
   const q = createIdentifyQueue('bat_test', {api, isSent: id => sent.has(id), isOnline: () => online, onCard: c => cards.push(c),
-    now: () => t, setTimer: (fn, ms) => timers.push({fn, at: t + ms}), random: () => 0, makeKey: () => `key-${++n}`});
+    now: () => t, setTimer: (fn, ms) => timers.push({fn, at: t + ms}), random: () => 0, makeKey: () => `key-${++n}`, ...extra});
   return {q, calls, cards, sent, pending,
     async answerAll() { while (pending.length) { pending.shift()(); await flush(); } },
     async advance(ms) { t += ms; for (const tm of timers.filter(x => x.at <= t)) { timers.splice(timers.indexOf(tm), 1); tm.fn(); } await flush(); },
@@ -84,4 +84,25 @@ describe('identify queue', () => {
     expect(h.q.jobs()[0]).toMatchObject({state: 'failed', cardId: null, reason: 'Part naming isn\'t switched on here yet.'});
     expect(h.calls).toHaveLength(1);
   });
+  it('reads each crop\'s color once, before the first send, and sends it with the card request; a resend and a naming retry do not read it again', async () => {
+    const read = [];
+    const colorGuess = async b => { read.push(b); return {ranked: [{color_id: 7, fit: 0.9}]}; };
+    const h = harness(i => (i === 1 ? bad(429, 'rate_limited', {}, 20) : i === 2 ? bad(502, 'id_service_error', {card_id: 'crd_err'}) : card('crd_a')), {colorGuess});
+    h.q.add({photoId: 'pho_1', eventId: 'ev-1', drawer: 'A1', crops: crops(1)});
+    await flush(); await h.answerAll();
+    await h.advance(20000); await h.answerAll();
+    await h.advance(1000); await h.answerAll();
+    expect(read).toHaveLength(1);
+    expect(h.calls.map(c => c.kind)).toEqual(['create', 'create', 'retry']);
+    expect(h.calls[0].meta).toEqual({photo_id: 'pho_1', box: 1, drawer_code: 'A1', color_guess: {ranked: [{color_id: 7, fit: 0.9}]}});
+    expect(h.calls[1].meta.color_guess).toEqual(h.calls[0].meta.color_guess);
+    expect(JSON.stringify(h.q.jobs())).not.toContain('color_id');
+  });
+  it('a crop whose color can\'t be read is still sent, with no guess', async () => {
+    const h = harness(() => card('crd_a'), {colorGuess: async () => null});
+    h.q.add({photoId: 'pho_1', eventId: 'ev-1', drawer: 'A1', crops: crops(1)});
+    await flush();
+    expect(h.calls[0].meta).toEqual({photo_id: 'pho_1', box: 1, drawer_code: 'A1'});
+  });
 });
+

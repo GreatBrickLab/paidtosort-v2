@@ -5,7 +5,7 @@ one place it lives and the slice that ships it. `web/tests/unit/structure.test.j
 not in this table, if an action marked for a shipped slice is missing from the code, or if a banned action shows up.
 Card actions repeat once per card; every other action appears at most once per screen (T3).
 
-Carried over from the parked front end (Nov 24) and re-cut into slices. Shipped so far: **slice 5**, and of slice 6 (one PR per feature): **6a**, **6b**, **6c.1**, **6c.2**, **6c.3**, **6c.4**.
+Carried over from the parked front end (Nov 24) and re-cut into slices. Shipped so far: **slice 5**, and of slice 6 (one PR per feature): **6a**, **6b**, **6c.1**, **6c.2**, **6c.3**, **6c.4**, **6d.1**.
 
 Screens: S1 batch list (`/scanner/`), NB New batch (`/scanner/new`), S2 batch screen (`/scanner/batch?id=…`), P1 phone camera (later), SI preview test sign-in (`/scanner/sign-in`, A&S HANDOFF 0005: preview hosts only, linked from nowhere).
 
@@ -50,8 +50,9 @@ Screens: S1 batch list (`/scanner/`), NB New batch (`/scanner/new`), S2 batch sc
 | `reopen` | Approved row | Back to undecided | 4 |
 | `expand` | Undecided compact row | Opens that card in place | 4 |
 | `pick` | Check-by-hand card | Picks one of the top candidates | 4 |
-| `color` | Card color chips (top 3) | Sets the color | 4 |
-| `more-colors` | Card | Any other color the part comes in | 6 |
+| `color` | Card color chips (best 3 guesses) and the More colors grid | Sets the color (picking from the grid closes it) | 4 |
+| `grid-color` | Card, More colors grid | Sets the color to the tapped one of all the part's colors and closes the grid | 6d.1 |
+| `more-colors` | Card color chips | Opens or closes the grid of every color that exists for the part, right in the card (screen only) | 6d.1 |
 | `qty-minus` | Card | One fewer | 4 |
 | `qty-plus` | Card | One more | 4 |
 | `retry-identify` | Error card, or a box whose naming stopped before it got a card (while the crop is still in memory) | Try naming it again | 4 |
@@ -96,6 +97,6 @@ upload, no front/back switch"). `add-box` / `draw-box` / `split-box` are banned 
 draws a box; no split). `looks-good`, `delete-box`, `undo-box` are new for the box check (Nov 24, 9:45 to 10:28 AM).
 
 Slice 4 re-cut: `set-aside` ships with cards, because the server already lets a Parts We Need card only be set aside, so a
-card without it could not be decided. `more-colors` moves to slice 6: the card shows the part's first 3 valid colors, and
-"any other color" needs a catalog colors route that doesn't exist yet. `setting-showPartValues` moves to slice 6: cards show
+card without it could not be decided. `more-colors` moved to slice 6, and shipped in 6d.1 (the card sends every
+valid color for the part, so no extra route was needed). `setting-showPartValues` moves to slice 6: cards show
 no prices in this slice, so the setting would change nothing (v1 failure #9).

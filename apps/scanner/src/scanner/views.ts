@@ -2,6 +2,7 @@
 import type { Catalog } from './adapters/catalog';
 import { CURRENCY, toCents } from '../platform/conventions';
 import { figSuggestion } from './fig-value';
+import { colorChoices } from './color-guess';
 import { EMPTY_INDEX, type FigIndex, figMatch, foundPieces, missingFound, orderSuggestion } from './fig-completion';
 import {
   type BatchState, type Card, allowedDecisions, batchValue, cardColorId, cardState, chosen, counts, finds, itemType, wantedKind,
@@ -70,6 +71,7 @@ const matchView = (m: { fig_card_id: string; fig_batch_id: string; fig_name: str
 export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: boolean; seesValue?: boolean; seesFigValue?: boolean; figs?: FigIndex } = {}) {
   const p = chosen(c); const t = itemType(c); const color = cardColorId(c, cat);
   const badges: string[] = [];
+  const choices = p && t === 'P' ? colorChoices(c.color_guess, p.part_no, cat.validColors(p.part_no)) : null;
   const kind = p && t === 'P' ? wantedKind(c, cat) : null;
   const match = p && t === 'P' && kind !== 'order' ? figMatch(s, c, cat, opts.figs ?? EMPTY_INDEX) : null; // an open order comes first
   if (p && t === 'P') {
@@ -79,7 +81,7 @@ export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: 
     else if (kind === 'parts_we_need') badges.push(opts.seesValue ? 'parts_we_need' : 'wanted');
     else {
       if (!cat.inStock(p.part_no, color) && !mergesInto(s, c, cat)) badges.push('new_lot');
-      if (!c.color_edited) badges.push('check_color');
+      if (!c.color_edited && !choices?.sure) badges.push('check_color');
       if (cat.part(p.part_no)?.mold_variants?.length) badges.push('check_mold');
       const v = cat.value(p.part_no, color);
       // A rarity tier is the value in disguise, so it follows the same role gate as every price (fails closed).
@@ -87,7 +89,13 @@ export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: 
       if (tier) badges.push(tier[1]);
     }
   }
-  const colors = p && t === 'P' ? cat.validColors(p.part_no).slice(0, 3).map((id) => ({ color_id: id, name: cat.colorName(id), score: null })) : [];
+  const chip = (x: { color_id: number; fit: number | null }) => ({ color_id: x.color_id, name: cat.colorName(x.color_id), score: x.fit });
+  const colors = choices ? choices.ordered.slice(0, 3).map(chip) : [];
+  // A color picked from More colors takes the first chip, so the chosen color is always on screen.
+  if (choices && c.color_edited && c.color_id !== null && !colors.some((x) => x.color_id === c.color_id) && choices.ordered.some((x) => x.color_id === c.color_id))
+    colors.splice(0, 3, chip(choices.ordered.find((x) => x.color_id === c.color_id)!), ...colors.slice(0, 2));
+  const validColors = choices ? choices.ordered.map((x) => ({ color_id: x.color_id, name: cat.colorName(x.color_id), score: null }))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.color_id - b.color_id) : [];
   const figPieces = t === 'M' && p ? cat.figPieces(p.part_no) : null;
   let minifig = null;
   if (figPieces && p && opts.seesFigValue) minifig = minifigValues(s, c, p.part_no, figPieces, cat, Boolean(opts.seesValue));
@@ -100,7 +108,7 @@ export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: 
   const out: Record<string, unknown> = {
     id: c.id, object: 'card', batch_id: s.batch.id, photo_id: c.photo_id, photo_number: photo?.number ?? null, box: c.box, drawer_code: c.drawer,
     parent_card_id: c.parent_card_id, item_type: t, state: cardState(c), identify, pick: c.pick, chosen: p, qty: c.qty, color_id: color,
-    colors, note: c.note, badges, allowed_decisions: allowedDecisions(c, cat), held: c.held, hold_reason: c.hold_reason, help_text: c.help_text,
+    colors, valid_colors: validColors, note: c.note, badges, allowed_decisions: allowedDecisions(c, cat), held: c.held, hold_reason: c.hold_reason, help_text: c.help_text,
     merges_into: mergesInto(s, c, cat), fig_piece_count: figPieces ? figPieces.length : null,
     fig_pieces: figPieces ? figPieces.map((x) => ({ part_no: x.part_no, name: cat.part(x.part_no)?.name ?? '', color_id: x.color_id, color_name: cat.colorName(x.color_id), qty: x.qty })) : null,
     minifig, missing_pieces: c.held && c.missing?.length ? c.missing.map((m) => ({ part_no: m.part_no, name: cat.part(m.part_no)?.name ?? '', color_id: m.color_id, color_name: cat.colorName(m.color_id), qty: m.qty })) : null,

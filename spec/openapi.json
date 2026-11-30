@@ -5077,7 +5077,14 @@
               "$ref": "#/components/schemas/ScannerColor"
             },
             "maxItems": 3,
-            "description": "Top 3 colors, limited to colors that exist for the part"
+            "description": "The three chips: the best guesses limited to colors that exist for the part (catalog order when there is no guess). A color picked from More colors takes the first chip."
+          },
+          "valid_colors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScannerColor"
+            },
+            "description": "Every color that exists for the part, for the More colors grid (alphabetical, score null)."
           },
           "note": {
             "type": "string",
@@ -5411,6 +5418,7 @@
           "qty",
           "color_id",
           "colors",
+          "valid_colors",
           "note",
           "badges",
           "allowed_decisions",
@@ -5539,7 +5547,8 @@
               "null"
             ],
             "minimum": 0,
-            "maximum": 1
+            "maximum": 1,
+            "description": "How close this color looks to the crop (1 = same look); null when the crop gave no reading for it."
           }
         },
         "required": [
@@ -6060,7 +6069,7 @@
           "meta": {
             "type": "string",
             "maxLength": 2000,
-            "description": "JSON text: {\"photo_id\":\"pho_…\",\"box\":4,\"drawer_code\":\"test-a1\",\"kind\":\"part\"|\"fig\"}",
+            "description": "JSON text: {\"photo_id\":\"pho_…\",\"box\":4,\"drawer_code\":\"test-a1\",\"kind\":\"part\"|\"fig\",\"color_guess\":{\"ranked\":[{\"color_id\":5,\"fit\":0.9}]}} (color_guess optional)",
             "example": "{\"photo_id\":\"pho_Hn3kW8qZ2xPm5RtL\",\"box\":4}"
           }
         },

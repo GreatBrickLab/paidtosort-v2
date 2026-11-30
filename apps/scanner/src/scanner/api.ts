@@ -513,7 +513,7 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
       }
     }
     return write(c, batch_id, { body, status: () => (ident?.status === 'error' ? identifyProblem({ identify: ident } as Card).status : 201),
-      run: (s) => [{ type: 'card.added', payload: { card_id: newId('crd'), photo_id: m.data.photo_id ?? null, box: m.data.box ?? null, drawer_code: drawerOf(s), kind, identify: ident, identify_call: 1 } }],
+      run: (s) => [{ type: 'card.added', payload: { card_id: newId('crd'), photo_id: m.data.photo_id ?? null, box: m.data.box ?? null, drawer_code: drawerOf(s), kind, identify: ident, identify_call: 1, ...(m.data.color_guess ? { color_guess: m.data.color_guess } : {}) } }],
       respond: (s, _r, f, replay) => {
         const card = findCard(s, f.card_id);
         if (f.response_status >= 400 && cardState(card) === 'error') throw identifyProblem(card);

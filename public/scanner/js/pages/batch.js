@@ -13,6 +13,7 @@ import {timeline, listOrder} from '../ui/timeline.js';
 import {overlay, isDecided} from '../shared/cards.js';
 import {createCardStore} from '../card-store.js';
 import {createIdentifyQueue} from '../identify-queue.js';
+import {guessFromBlob} from '../shared/color-guess.js';
 import {nextText, syncLine, refusedRows, drawerForm} from '../ui/live-edge.js';
 import {createDock} from '../ui/capture-dock.js';
 import {syncText} from '../batch-log.js';
@@ -79,8 +80,8 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     nextId = open.some(c => c.id === openId) ? openId : open[0]?.id ?? null;
     const jobs = queue.jobs();
     const keep = focusKey();
-    const changed = swap('list', JSON.stringify([st.drawers, st.current_drawer, st.photo_list, inMemory, cards, jobs, nextId, ro, figBusy, figNotes, [...figTried], [...piecesOpen], [...holdOpen].map(([k, v]) => [k, [...v]])]), slots.list,
-      () => [h('h2', {id: 'drawers-h'}, 'Drawers'), timeline(st, dock.cropsFor, {cards, jobs, nextId, ro: Boolean(ro), figBusy, figs: figNotes, figTried, piecesOpen, holdOpen})]);
+    const changed = swap('list', JSON.stringify([st.drawers, st.current_drawer, st.photo_list, inMemory, cards, jobs, nextId, ro, figBusy, figNotes, [...figTried], [...piecesOpen], [...moreOpen], [...holdOpen].map(([k, v]) => [k, [...v]])]), slots.list,
+      () => [h('h2', {id: 'drawers-h'}, 'Drawers'), timeline(st, dock.cropsFor, {cards, jobs, nextId, ro: Boolean(ro), figBusy, figs: figNotes, figTried, piecesOpen, moreOpen, holdOpen})]);
     if (changed) refocus(keep);
     swap('next', `${ro}|${st.current_drawer}`, slots.next, () => h('p', {'data-slot': 'next'}, nextText(st, ro)));
     flow.sawStatus(st.status);
@@ -155,7 +156,8 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     if (a === 'undo' || a === 'reopen') log.append('card.reopened', {card_id: c.id});
     if (a === 'qty-minus' && c.qty > 1) edit('qty', c.qty - 1);
     if (a === 'qty-plus' && c.qty < 9999) edit('qty', c.qty + 1);
-    if (a === 'color') edit('color_id', Number(el.dataset.color));
+    if (a === 'color' || a === 'grid-color') { moreOpen.delete(c.id); edit('color_id', Number(el.dataset.color)); }
+    if (a === 'more-colors') { if (!moreOpen.delete(c.id)) moreOpen.add(c.id); render(); }
     if (a === 'pick') edit('pick', Number(el.dataset.index));
     if (a === 'expand') { openId = c.id; render(); focusCard(c.id); }
     if (a === 'fig-pieces') { if (!piecesOpen.delete(c.id)) piecesOpen.add(c.id); render(); }
@@ -186,6 +188,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     invalid_request: 'This fig has no known pieces, so it cannot be parted out.',
     no_fig_match: 'This piece no longer finishes that held fig. Keep it as a part or set it aside.',
   };
+  const moreOpen = new Set(); // screen-only: opening the all-colors grid writes nothing; picking a color closes it
   const piecesOpen = new Set(); // screen-only: opening a fig's piece list writes nothing (L-54)
   const holdOpen = new Map(); // screen-only: card id → the chosen missing-piece indexes, until Hold is tapped (L-56)
   let figBusy = null; const figNotes = {}; const sticks = new Map();
@@ -238,7 +241,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
   const ready = () => log && dock && store && queue;
   log = await openBatchLog(id, {user: w.me.user, onChange: () => { if (!ready()) return; queue.pump(); store.seen(log.lastSeq()); render(); }});
   store = createCardStore(id, {onChange: () => ready() && render()});
-  queue = createIdentifyQueue(id, {isSent: e => log.isSent(e), isOnline: () => log.status().online, onChange: () => ready() && render(), onCard: () => store.refresh()});
+  queue = createIdentifyQueue(id, {isSent: e => log.isSent(e), isOnline: () => log.status().online, onChange: () => ready() && render(), onCard: () => store.refresh(), colorGuess: guessFromBlob});
   dock = createDock({log, onLabel: openDrawer, onPhoto: p => queue.add(p), blocked: () => (!log.state().current_drawer ? 'Scan the drawer label first. Every photo goes into that drawer.'
     : !log.status().online ? 'Offline: taking photos is paused. Everything already done is kept on this device.'
     : loadPrefs().captureMode === 'oneAtATime' && (queue.open() || cards.some(c => !isDecided(c))) ? 'One at a time: decide this photo\'s cards before the next photo (change this in Your settings).' : null)});

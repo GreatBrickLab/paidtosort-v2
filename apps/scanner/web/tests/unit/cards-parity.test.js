@@ -16,7 +16,7 @@ const BASE = () => { seq = 0; return [ev('batch.created', {name: 'Sam', conditio
   ev('card.added', {card_id: 'crd_c', identify: {status: 'none'}}), ev('card.added', {card_id: 'crd_d', identify: {status: 'error', error_code: 'id_service_error'}})]; };
 const views = events => { const s = reduce('bat_test', events); return s.cards.map(c => cardView(s, c, cat)); };
 const KEYS = ['id', 'state', 'qty', 'color_id', 'pick', 'allowed_decisions'];
-const pick = (cards, keys = KEYS) => cards.map(c => ({...Object.fromEntries(keys.map(k => [k, c[k]])), part: c.chosen?.part_no ?? null}));
+const pick = (cards, keys = KEYS) => cards.map(c => ({...Object.fromEntries(keys.map(k => [k, k === 'chips' ? c.colors.map(x => x.color_id) : c[k]])), part: c.chosen?.part_no ?? null}));
 
 function same(more, keys) {
   const base = BASE(); const before = views(base);
@@ -33,6 +33,10 @@ describe('browser card overlay = server reducer', () => {
     ev('card.decided', {card_id: 'crd_c', state: 'dropped'}), ev('card.reopened', {card_id: 'crd_c'})]));
   it('qty minus and plus (0 is refused by both), and color from the top 3', () => same([ev('card.edited', {card_id: 'crd_a', field: 'qty', to: 3}),
     ev('card.edited', {card_id: 'crd_a', field: 'qty', to: 0}), ev('card.edited', {card_id: 'crd_a', field: 'color_id', to: 11})]));
+  it('a color from More colors (not one of the three chips) is taken by both and takes the first chip; one the part does not come in is refused by both', () => {
+    same([ev('card.edited', {card_id: 'crd_a', field: 'color_id', to: 7})], [...KEYS, 'chips']);
+    same([ev('card.edited', {card_id: 'crd_a', field: 'color_id', to: 3})], [...KEYS, 'chips']);
+  });
   it('a decided card ignores edits', () => same([ev('card.decided', {card_id: 'crd_a', state: 'approved'}), ev('card.edited', {card_id: 'crd_a', field: 'qty', to: 5})]));
   // Colors, badges and Approve for a newly picked part need the catalog, so they arrive with the next refresh.
   it('check by hand: picking a guess makes it pending with that part', () => {
