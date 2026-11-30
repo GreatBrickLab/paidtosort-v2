@@ -103,4 +103,17 @@ describe('Held fig completion slots (slice 6c.5)', () => {
     expect(spy).toHaveBeenCalledTimes(1);
     spy.mockRestore();
   });
+
+  test('a held find names the missing pieces the sorter picked (no money), and none when the sorter was not sure', async () => {
+    const b = await batchWithDrawer(h);
+    const named = (await addCard(h, b.batch.id, 'fig')).json.id; const unsure = (await addCard(h, b.batch.id, 'fig')).json.id;
+    expect((await hold(named)).status).toBe(200);
+    expect((await h.call('sorterA', 'POST', `/scanner/cards/${unsure}/hold`, { body: { reason: 'missing_piece' } })).status).toBe(200);
+    const rows = (await h.call('admin', 'GET', '/scanner/finds?type=held')).json.data;
+    const by = (id: string) => rows.find((x: { card_id: string }) => x.card_id === id);
+    expect(by(named).missing_pieces).toEqual([expect.objectContaining({ part_no: '3626', color_id: 3, qty: 1, name: expect.any(String), color_name: expect.any(String) })]);
+    expect(JSON.stringify(by(named))).not.toMatch(/cents|value|\$/);
+    expect(by(unsure).missing_pieces).toBeNull();
+  });
 });
+

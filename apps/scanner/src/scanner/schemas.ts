@@ -140,6 +140,8 @@ export const Find = z.object({
   part_no: z.string().nullable(), name: z.string(), color_id: z.number().int().nullable(), drawer_code: DrawerCode, reason: z.string().nullable(),
   order_ref: z.string().max(40).nullable().openapi({ description: 'The open order this set-aside part is for, or null. This list is team and admin only. No amount.' }),
   missing_found: z.array(MissingFound).nullable().openapi({ description: 'type=held only: pieces of this held fig that were found and set aside, with the batch and drawer. null otherwise.' }),
+  missing_pieces: z.array(z.object({ part_no: z.string(), name: z.string(), color_id: z.number().int().min(0), color_name: z.string(), qty: z.number().int().min(1) })).max(10).nullable()
+    .openapi({ description: 'type=held only: the pieces the sorter named as missing, as on the card. null when none were named or for other types. No values.' }),
   fig_card_id: orNull(CardId), fig_batch_id: orNull(BatchId), fig_batch_name: z.string().nullable(), fig_drawer_code: z.string().nullable(), fig_name: z.string().nullable()
     .openapi({ description: 'fig_completion only: the held fig this piece was found for, in its own batch and drawer. null otherwise.' }),
   at: Timestamp,

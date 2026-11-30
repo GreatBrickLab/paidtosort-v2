@@ -245,8 +245,8 @@ export function finds(s: BatchState, cat: Catalog) {
   for (const c of s.cards) {
     const p = chosen(c);
     const base = { card_id: c.id, part_no: p?.part_no ?? null, name: p?.name || (p ? cat.part(p.part_no)?.name ?? '' : ''), color_id: cardColorId(c, cat), drawer_code: c.drawer, at: c.updated_at };
-    const none = { order_ref: null, fig_card_id: null, fig_batch_id: null, fig_batch_name: null, fig_drawer_code: null, fig_name: null, missing_found: null };
-    if (c.held) out.push({ type: 'held', ...base, reason: c.hold_reason, ...none });
+    const none = { order_ref: null, fig_card_id: null, fig_batch_id: null, fig_batch_name: null, fig_drawer_code: null, fig_name: null, missing_found: null, missing_pieces: null };
+    if (c.held) out.push({ type: 'held', ...base, reason: c.hold_reason, ...none, missing_pieces: c.missing?.length ? c.missing.map((m) => ({ part_no: m.part_no, name: cat.part(m.part_no)?.name ?? '', color_id: m.color_id, color_name: cat.colorName(m.color_id), qty: m.qty })) : null });
     else if (c.decision === 'set_aside' && c.completes) {
       const f = c.completes;
       out.push({ type: 'fig_completion', ...base, reason: 'completes', ...none, fig_card_id: f.card_id, fig_batch_id: f.batch_id, fig_batch_name: f.batch_name, fig_drawer_code: f.drawer_code, fig_name: f.fig_name });

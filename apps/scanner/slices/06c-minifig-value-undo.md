@@ -392,4 +392,8 @@ Tests (L-56)
   uses to mark a slot filled, so the count is above 0 if and only if the batch fills a slot. Locked by `LOCK fig-completion-count-reliable`
   (route use, device-sync reopen, finish, reopen) and a test that the held list asks once per owner.
 - A&S #45 L2: his test is added as written in `fig-slot-owner.test.ts` as `LOCK fig-slot-lookup-owner-only`, named in LOCKED.md (L-56).
+- Preview fixes (Web Boss, Nov 30): on a held fig's thin card the "Missing piece found" line and the admin order text now span the full
+  card width (`grid-column:1/-1`, like `.row-note`), under the title, at 390. A 390px layout check covers sorter and admin. The Held figs
+  list row names the missing pieces like the card does ("Held: missing Torso (White)"); the held find gained `missing_pieces` (same shape
+  as the card, no money, null when the sorter wasn't sure). Additive field on `ScannerFind`.
 
