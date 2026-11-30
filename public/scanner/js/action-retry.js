@@ -7,6 +7,7 @@ export const LANDED = {
   finish: b => b?.status === 'finished',
   hold: c => c?.held === true,
   'part-out': c => c?.state === 'parted_out',
+  'undo-part-out': c => c?.item_type === 'M' && c?.state !== 'parted_out',
   keep: c => c?.item_type === 'M' && c?.state === 'approved',
   'as-fig': c => c?.item_type === 'M',
 };

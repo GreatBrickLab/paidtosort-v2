@@ -103,3 +103,73 @@ test('axe: the minifig card at 390 and 1280', async ({page, request}) => {
     expect(await tapSizes(page), String(w)).toEqual([]);
   }
 });
+
+// Slice 6c.1 (L-47, L-53): Undo part out puts the fig back together, only while none of its pieces is decided.
+const pieceCards = page => page.locator('.card', {hasText: 'Piece of a parted-out fig'});
+async function partedOut(page, request) {
+  const id = await ready(page);
+  await force(request, ['fig']);
+  await shoot(page, await photo(page, ONE));
+  await expect(cards(page)).toHaveCount(1);
+  const fig = (await cards(page).evaluateAll(els => els.map(e => e.dataset.card)))[0];
+  await page.locator(`.card-next[data-card="${fig}"] [data-action="part-out"]`).click();
+  await expect(pieceCards(page)).toHaveCount(3);
+  await expect(sync(page)).toHaveText(/^All changes synced/);
+  return {id, fig, row: page.locator(`.card[data-card="${fig}"]`)};
+}
+async function backTogether(page, fig) {
+  await expect(pieceCards(page)).toHaveCount(0);
+  const big = page.locator(`.card-next[data-card="${fig}"]`);
+  for (const [a, text] of [['keep-fig', 'Keep as fig'], ['part-out', 'Part out'], ['hold-fig', 'Hold: a piece is missing'], ['drop', 'Drop'], ['unknown', 'Unknown']]) await expect(big.locator(`[data-action="${a}"]`)).toHaveText(text);
+}
+
+test('Part out, then Undo part out: the pieces go, the fig is back with all its choices, and a reload and a second device agree', async ({page, request, browser}) => {
+  const {id, fig, row} = await partedOut(page, request);
+  await expect(row).toContainText('Parted out: its pieces are below');
+  await expect(row.locator('[data-action="undo-part-out"]')).toHaveText('Undo part out');
+  await page.context().setOffline(true);
+  await row.locator('[data-action="undo-part-out"]').click();
+  await expect(row.locator('[data-slot="fig-status"]')).toHaveText('Parting out and holding need the server. Try again when you are back online.');
+  await expect(pieceCards(page)).toHaveCount(3);
+  await page.context().setOffline(false);
+  await row.locator('[data-action="undo-part-out"]').click();
+  await backTogether(page, fig);
+  await expect(page.locator(`#card-h-${fig}`)).toBeFocused();
+  await expect(sync(page)).toHaveText(/^All changes synced/);
+  await page.reload(); await page.waitForSelector('body[data-ready="true"]');
+  await backTogether(page, fig);
+  const ctx = await browser.newContext({baseURL: test.info().project.use.baseURL});
+  const other = await ctx.newPage(); await signIn(other, 'sorterA');
+  await other.goto(`/scanner/batch?id=${id}`); await other.waitForSelector('body[data-ready="true"]');
+  await backTogether(other, fig);
+  await ctx.close();
+});
+
+test('Undo part out is refused with a plain message while a piece is approved, and works after that piece is reopened', async ({page, request}) => {
+  const {fig, row} = await partedOut(page, request);
+  const ids = await pieceCards(page).evaluateAll(els => els.map(e => e.dataset.card));
+  const [first] = ids; const all = page.locator(ids.map(i => `.card[data-card="${i}"]`).join(', '));
+  await page.locator(`.card-next[data-card="${first}"] [data-action="approve"]`).click();
+  await expect(page.locator(`[data-card="${first}"] [data-action="reopen"]`)).toHaveCount(1);
+  await expect(sync(page)).toHaveText(/^All changes synced/);
+  await row.locator('[data-action="undo-part-out"]').click();
+  await expect(row.locator('[data-slot="fig-status"]')).toHaveText('Some of this fig\'s pieces are already decided (1 of 3 pieces). Reopen them first, then undo.');
+  await expect(all).toHaveCount(3);
+  await expect(row).toContainText('Parted out: its pieces are below');
+  await page.locator(`[data-card="${first}"] [data-action="reopen"]`).click();
+  await expect(sync(page)).toHaveText(/^All changes synced/);
+  await row.locator('[data-action="undo-part-out"]').click();
+  await backTogether(page, fig);
+  await expect(all).toHaveCount(0);
+});
+
+test('axe and 44 px taps: the parted-out row with Undo part out at 390 and 1280', async ({page, request}) => {
+  const {row} = await partedOut(page, request);
+  await expect(row.locator('[data-action="undo-part-out"]')).toBeVisible();
+  for (const [w, h] of [[1280, 800], [390, 844]]) {
+    await page.setViewportSize({width: w, height: h});
+    const {violations} = await new AxeBuilder({page}).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+    expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`), String(w)).toEqual([]);
+    expect(await tapSizes(page), String(w)).toEqual([]);
+  }
+});

@@ -48,6 +48,7 @@ const ROUTES: Record<string, Req> = {
   scannerDecideCard: { method: 'POST', tpl: '/scanner/cards/{card_id}/decision', path: () => `/scanner/cards/${f.card}/decision`, body: () => ({ state: 'dropped' }) },
   scannerReopenCard: { method: 'POST', tpl: '/scanner/cards/{card_id}/reopen', path: () => `/scanner/cards/${f.card}/reopen` },
   scannerPartOutFig: { method: 'POST', tpl: '/scanner/cards/{card_id}/part-out', path: () => `/scanner/cards/${f.fig}/part-out`, body: () => ({}) },
+  scannerUndoPartOut: { method: 'POST', tpl: '/scanner/cards/{card_id}/undo-part-out', path: () => `/scanner/cards/${f.fig}/undo-part-out` },
   scannerHoldFig: { method: 'POST', tpl: '/scanner/cards/{card_id}/hold', path: () => `/scanner/cards/${f.fig}/hold`, body: () => ({ reason: 'other' }) },
   scannerNeedHelp: { method: 'POST', tpl: '/scanner/cards/{card_id}/need-help', path: () => `/scanner/cards/${f.card}/need-help`, body: () => ({ text: 'help' }) },
   scannerCreateExport: { method: 'POST', tpl: '/scanner/batches/{batch_id}/exports', path: () => `/scanner/batches/${f.finished}/exports`, body: () => ({ format: 'json' }) },

@@ -200,6 +200,12 @@
           "count": {
             "type": "integer"
           },
+          "decided": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
           "retry_after_s": {
             "type": "integer",
             "minimum": 0
@@ -1494,6 +1500,31 @@
           }
         },
         "additionalProperties": false
+      },
+      "ScannerUndoPartOutResult": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "enum": [
+              "part_out_undone"
+            ]
+          },
+          "fig": {
+            "$ref": "#/components/schemas/ScannerCard"
+          },
+          "removed_card_ids": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScannerCardId"
+            }
+          }
+        },
+        "required": [
+          "object",
+          "fig",
+          "removed_card_ids"
+        ]
       },
       "ScannerHoldRequest": {
         "type": "object",
@@ -3615,7 +3646,7 @@
           "scanner-cards"
         ],
         "summary": "Send one crop; the server names it and makes a card",
-        "description": "The crop (max 300 KB) is named by the free recognizer tier on the server, held in memory for that one call and never stored. A parts search that finds nothing, or whose top score is under 0.30, tries the minifig search once on that same crop. The fig answer is kept only when it would be auto-picked (top score at least 0.70, and not within 0.05 of the next) and the top match is a minifig; otherwise the card is `no_match`. The same single minifig search also runs when the top part (score 0.30 or more) is a minifig component: the category the namer sends is Minifigure with a body part (head, hair, headgear, torso, legs, hips, arm, hand, neckwear, body wear), or the part number is on a short list of body-part molds, matched exactly or with a letter-led print or variant suffix (973 torso, 970 legs, 971 hips, 3815/3816/3817 hips and legs, 3626 head, 981/982 arms, 983 hands, 3625/3901 hair). Loose minifig pieces stay part cards: the card becomes a minifig card only when the fig answer clears the same cutoff AND scores strictly higher than the top part, or the crop is a long box (long side 1.5 to 2.4 times the short side) like a whole figure. A fig that does not clear the cutoff makes a `check_by_hand` minifig only when the top part is also under 0.70 and the fig scores higher. Otherwise, and when the minifig search fails, the part card is unchanged. A parts error never starts a minifig search. If that minifig search fails, a weak parts answer is kept (`check_by_hand`); with no parts answer the card is saved as `error`. Top score below 0.70, or the top two within 0.05, gives `check_by_hand` with no pre-pick. Recognizer trouble is never turned into \"no match\": the card is saved as `error` (so Retry works) and the answer is a real error (429 / 502 / 504) carrying `card_id`. Our own cap (100 per hour per person) gives 429 `rate_limited` and makes no card.",
+        "description": "The crop (max 300 KB) is named by the free recognizer tier on the server, held in memory for that one call and never stored. A parts search that finds nothing, or whose top score is under 0.30, tries the minifig search once on that same crop. The fig answer is kept only when it would be auto-picked (top score at least 0.70, and not within 0.05 of the next) and the top match is a minifig; otherwise the card is `no_match`. The same single minifig search also runs when the top part (score 0.30 or more) is a minifig component: the category the namer sends is Minifigure with a body part (head, hair, headgear, torso, legs, hips, arm, hand, neckwear, body wear), or the part number is on a short list of body-part molds, matched exactly or with a letter-led print or variant suffix (973, 76382, 88585 torso; 970, 41879, 37364, 16709 legs; 971 hips; 3815/3816/3817 hips and legs; 3626, 28621 head; 981/982 arms; 983 hands; 3625, 3901, 62810, 6093, 92081 hair). Loose minifig pieces stay part cards: the card becomes a minifig card only when the fig answer clears the same cutoff AND scores strictly higher than the top part, or the crop is a long box (long side 1.5 to 2.4 times the short side) like a whole figure. A fig that does not clear the cutoff makes a `check_by_hand` minifig only when the top part is also under 0.70 and the fig scores higher. Otherwise, and when the minifig search fails, the part card is unchanged. A parts error never starts a minifig search. If that minifig search fails, a weak parts answer is kept (`check_by_hand`); with no parts answer the card is saved as `error`. Top score below 0.70, or the top two within 0.05, gives `check_by_hand` with no pre-pick. Recognizer trouble is never turned into \"no match\": the card is saved as `error` (so Retry works) and the answer is a real error (429 / 502 / 504) carrying `card_id`. Our own cap (100 per hour per person) gives 429 `rate_limited` and makes no card.",
         "parameters": [
           {
             "schema": {
@@ -4617,7 +4648,7 @@
           "scanner-cards"
         ],
         "summary": "Undo a decision",
-        "description": "The Undo row after Drop, or reopening a done row.",
+        "description": "The Undo row after Drop, or reopening a done row. A parted-out fig is 409 `decision_not_allowed`: use Undo part out.",
         "parameters": [
           {
             "schema": {
@@ -4810,6 +4841,148 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ScannerPartOutResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request` (with `errors[]`), `idempotency_key_missing`, `ambiguous_credentials` (session cookie and API key on one request) or `too_many_crops`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found` (also for batches the key may not see, so ids do not leak)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A state rule refused the write (see `code`), including `batch_event_limit` when a batch is full, or `write_conflict` (other changes to this batch landed first; nothing saved; `Retry-After`; retry with the same Idempotency-Key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`crop_too_large` (crop over 300 KB or over 1024 px on its long side) or `body_too_large`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "`unsupported_media_type` / `image_data_refused`: only the naming routes accept image data, and they accept only `multipart/form-data`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`idempotency_mismatch` (this key was used with a different request) or `constraint_violation` (a value broke a storage rule; nothing saved)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scanner/cards/{card_id}/undo-part-out": {
+      "post": {
+        "operationId": "scannerUndoPartOut",
+        "tags": [
+          "scanner-minifigs"
+        ],
+        "summary": "Undo part out",
+        "description": "Puts a parted-out fig back to undecided and removes the piece cards its part-out made (they leave every list, count, lot, find, summary and export; the event log keeps them). Only while none of those pieces is decided: else 409 `pieces_decided` with `decided`, `total` and `first_card_id`. 409 `not_a_minifig`, or `decision_not_allowed` when the fig is not parted out. A device cannot do this through the event log.",
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/ScannerCardId"
+            },
+            "required": true,
+            "name": "card_id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+              "description": "Unique per logical write (UUID v4 is fine). Reuse it to retry safely.",
+              "example": "4b0c5e2a-1f7e-4c1a-9d3b-2b8f0a6c7d11"
+            },
+            "required": true,
+            "description": "Unique per logical write (UUID v4 is fine). Reuse it to retry safely.",
+            "name": "idempotency-key",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The fig (undecided again) and the ids of the removed piece cards",
+            "headers": {
+              "Idempotent-Replayed": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                },
+                "description": "`true` when this answer replays an earlier request with the same Idempotency-Key"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScannerUndoPartOutResult"
                 }
               }
             }

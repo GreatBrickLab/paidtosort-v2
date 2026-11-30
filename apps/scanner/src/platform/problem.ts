@@ -2,7 +2,7 @@
 // (BEST-PRACTICE-CHECK.md #5). NOTE: the pts-v2 README #5 example shows {"error":{code,message,request_id}}.
 // This WIP follows the parent's Nov 24 11:38 AM instruction (problem+json). Swapping shapes = change problemBody() only.
 export interface ProblemExtras {
-  detail?: string; need?: string; batch_id?: string; card_id?: string; first_card_id?: string; count?: number;
+  detail?: string; need?: string; batch_id?: string; card_id?: string; first_card_id?: string; count?: number; decided?: number; total?: number;
   retry_after_s?: number; limit?: 'hourly' | 'minute' | 'global_minute' | 'global_hourly' | number; limit_bytes?: number; errors?: { field: string; message: string }[];
 }
 

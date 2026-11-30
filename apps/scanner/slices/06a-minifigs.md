@@ -27,3 +27,5 @@ The test recognizer has a `fig` answer (`cty0001`).
 
 Local, Nov 29: spec, lint:spec, typecheck, `npm test` (505 passed, 1 skipped), bundle:pages (unchanged), gitleaks (no leaks),
 merge-platform-spec `--check`. Full e2e (Chromium): 97 passed.
+
+Later: a parted-out fig now has Undo part out (slice 6c.1, L-53; see `06c-minifig-value-undo.md`).

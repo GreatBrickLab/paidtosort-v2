@@ -129,6 +129,8 @@ export function listBatches({owner = 'me', status, cursor, limit = 50} = {}, o) 
 const inCard = (id, tail) => `/cards/${encodeURIComponent(id)}${tail}`;
 /** Parts out a minifig with its known pieces: the pieces come back as cards. Needs the server (it makes the piece cards). */
 export const partOutFig = (cardId, o) => call('POST', inCard(cardId, '/part-out'), {...o, body: {}});
+/** Puts a parted-out fig back together: its piece cards go. Refused (409 pieces_decided) while any piece is decided. */
+export const undoPartOut = (cardId, o) => call('POST', inCard(cardId, '/undo-part-out'), o);
 /** Holds a minifig that is missing a piece (admins see it on Held figs). */
 export const holdFig = (cardId, o) => call('POST', inCard(cardId, '/hold'), {...o, body: {reason: 'missing_piece'}});
 /** Team and admin lists. type is `held` or `parts_we_need`. The answer has no value fields. */

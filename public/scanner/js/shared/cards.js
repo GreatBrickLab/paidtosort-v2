@@ -23,6 +23,7 @@ export function overlay(cards, events) {
   for (const e of events) {
     const p = e.payload || {}; const c = by.get(p.card_id);
     if (!c || !e.type.startsWith('card.')) continue;
+    if (e.type === 'card.updated' && p.voided === true) { by.delete(c.id); continue; } // Undo part out removed this piece (L-53)
     if (e.type === 'card.decided' && c.allowed_decisions.includes(p.state)) { c.state = p.state; c.allowed_decisions = []; }
     if (e.type === 'card.reopened' && isDecided(c)) { c.state = undecidedState(c); c.allowed_decisions = allowedFor(c); }
     if (e.type !== 'card.edited' || isDecided(c)) continue;
@@ -35,5 +36,5 @@ export function overlay(cards, events) {
       Object.assign(c, {pick: p.to, chosen: next, state: 'pending'}); c.allowed_decisions = allowedFor(c);
     }
   }
-  return cards.map(c => by.get(c.id));
+  return cards.filter(c => by.has(c.id)).map(c => by.get(c.id));
 }

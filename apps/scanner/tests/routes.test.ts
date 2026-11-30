@@ -112,6 +112,14 @@ describe('sorter flow', () => {
     const order = list.json.data.map((c: any) => c.id);
     expect(order.indexOf(r.json.pieces[0].id)).toBe(order.indexOf(fig.json.id) + 1);
   });
+  test('minifig: undo part out → the fig is undecided again and its pieces are gone', async () => {
+    const fig = await addCard(h, ids.batch, 'fig');
+    const out = await h.call('sorterA', 'POST', `/scanner/cards/${fig.json.id}/part-out`, { body: {} });
+    const r = conforms(await h.call('sorterA', 'POST', `/scanner/cards/${fig.json.id}/undo-part-out`), 'POST', '/scanner/cards/{card_id}/undo-part-out');
+    expect(r.status).toBe(200); expect(r.json.fig.state).toBe('pending');
+    expect([...r.json.removed_card_ids].sort()).toEqual(out.json.pieces.map((p: any) => p.id).sort());
+    await h.call('sorterA', 'POST', `/scanner/cards/${fig.json.id}/decision`, { body: { state: 'dropped' } });
+  });
   test('minifig: hold (missing piece) → held, admin list', async () => {
     const fig = await addCard(h, ids.batch, 'fig');
     const r = conforms(await h.call('sorterA', 'POST', `/scanner/cards/${fig.json.id}/hold`, { body: { reason: 'missing_piece' } }), 'POST', '/scanner/cards/{card_id}/hold');

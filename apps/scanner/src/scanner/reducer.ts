@@ -43,7 +43,7 @@ export function reduce(batchId: string, events: StoredEvent[]): BatchState {
     batch: { id: batchId, name: '', condition: 'U', status: 'open', owner_id: '', owner_name: '', note: '', created_at: '', finished_at: null, processed_at: null },
     drawers: [], current_drawer: null, photos: [], cards: [], exports: [], last_seq: 0, updated_at: '',
   };
-  const byId = new Map<string, Card>();
+  const byId = new Map<string, Card>(); const voided = new Set<string>(); let added = 0;
   for (const e of events) {
     const p = e.payload || {};
     if (e.seq > s.last_seq) s.last_seq = e.seq;
@@ -66,17 +66,19 @@ export function reduce(batchId: string, events: StoredEvent[]): BatchState {
         s.photos.push({ id: String(p.photo_id), number: s.photos.length + 1, drawer, boxes: p.boxes | 0 }); break;
       }
       case 'card.added': {
-        if (!p.card_id || byId.has(p.card_id)) break;
+        if (!p.card_id || byId.has(p.card_id) || voided.has(p.card_id)) break;
         const drawer = normDrawer(p.drawer_code) ?? s.current_drawer ?? '';
         const c: Card = { id: String(p.card_id), photo_id: p.photo_id ?? null, box: Number.isInteger(p.box) ? p.box : null, drawer,
           parent_card_id: p.parent_card_id ?? null, kind: p.kind === 'fig' ? 'fig' : 'part', identify: p.identify ?? { status: 'error', error_code: 'id_service_error' },
           pick: null, override: null, qty: Number.isInteger(p.qty) ? p.qty : 1, color_id: Number.isInteger(p.color_id) ? p.color_id : null,
           color_edited: Number.isInteger(p.color_id), note: '', decision: null, held: false, hold_reason: null, help_text: null, fig_tried: false,
-          order: s.cards.length, created_at: e.at, updated_at: e.at };
+          order: added++, created_at: e.at, updated_at: e.at };
         byId.set(c.id, c); s.cards.push(c); break;
       }
       case 'card.updated':
         if (!card) break;
+        // Slice 6c.1 (L-53): Undo part out voids the piece cards. The events stay in the log; the card leaves every list, count and lot.
+        if (p.voided === true) { voided.add(card.id); byId.delete(card.id); s.cards = s.cards.filter((x) => x !== card); break; }
         if (p.fig_tried) card.fig_tried = true;
         if (p.identify) { card.identify = p.identify; card.pick = null; }
         if (p.kind === 'fig') { card.kind = 'fig'; card.override = null; card.color_id = null; card.color_edited = false; }
@@ -265,6 +267,7 @@ export function rejectReason(s: BatchState, e: { type: string; payload: Record<s
     if (e.type === 'card.decided' && !(allowedDecisions(c, cat) as string[]).includes(p.state)) return 'decision_not_allowed';
     if (e.type === 'card.decided' && (p.held || p.help_text)) return 'route_only';
     if (e.type === 'card.reopened' && isUndecided(c)) return 'not_decided';
+    if (e.type === 'card.reopened' && c.decision === 'parted_out') return 'route_only'; // Undo part out has its own route (L-53)
   }
   return null;
 }
