@@ -59,6 +59,12 @@ test.afterEach(() => { expect(errs, 'console or page errors').toEqual([]); });
 
 test('Hold with the missing piece named, then a later scan of that piece offers Use for that fig or Keep as part', async ({page, request, browser}) => {
   const figBatch = await holdTorso(page, request);
+  await expect(page.locator('[data-slot="held-fig-order"]')).toHaveCount(0);
+  const team = await browser.newContext({baseURL: test.info().project.use.baseURL});
+  const t = await team.newPage(); await signIn(t, 'team');
+  await t.goto(`/scanner/batch?id=${figBatch}`); await t.waitForSelector('body[data-ready="true"]');
+  await expect(t.locator('[data-slot="held-fig-order"]')).toHaveText('Missing piece: $1.50 · Suggested: part it out (fig after ordering $3.00 vs parted out $6.80)');
+  await team.close();
   const {card} = await torsoLater(page, request);
   await expect(card.locator('.badge')).toHaveText(['Finishes a held fig']);
   await expect(card.locator('[data-slot="fig-match"]')).toHaveText(/^This finishes held fig Town Figure \(test\) \(batch .+, drawer A1\)\. Use it for that fig, or keep it as a part\.$/);
