@@ -228,3 +228,20 @@ for (const width of [390, 1280]) {
     await check('reopened');
   });
 }
+
+test('a minifig piece on Parts We Need is celebrated quietly, says don\'t put it in the drawer, and can only be set aside', async ({page, request}) => {
+  await ready(page);
+  await force(request, ['fighead', 'none']); // 3626 is a minifig component, so the parts answer is followed by one fig search
+  await shoot(page, await photo(page, {parts: [{x: 300, y: 200, w: 160, h: 160}]}));
+  const card = next(page);
+  await expect(card.locator('.card-title')).toContainText('3626');
+  await expect(card.locator('.card-title')).toContainText('Minifigure, Head');
+  await expect(card.locator('.badge')).toHaveText(['Parts We Need']);
+  await expect(card.locator('[data-slot="wanted-flag"]')).toHaveText("Wanted part found. Set it aside: don't put this in the drawer.");
+  await expect(card.locator('.card-actions [data-action]:not([data-action="part-page"])')).toHaveText(['Set aside']);
+  await expect(card.locator('[data-action="name-as-fig"], [data-action="approve"], [data-action="drop"]')).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText('ORD-TEST-1');
+  await card.locator('[data-action="set-aside"]').click();
+  await expect(sync(page)).toHaveText(/^All changes synced/);
+  await expect(page.locator('.card-thin[data-state="set_aside"]')).toHaveCount(1);
+});

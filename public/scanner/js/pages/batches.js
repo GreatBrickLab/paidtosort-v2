@@ -56,7 +56,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
         h('div', {class: 'seg', role: 'group', 'aria-label': 'Whose batches'},
           h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'filter-mine', 'aria-pressed': String(!ui.all)}, 'Mine'),
           h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'filter-all', 'aria-pressed': String(ui.all)}, 'All sorters')),
-        h('a', {class: 'btn btn-line', href: '/scanner/finds', 'data-action': 'held-figs'}, 'Held figs')));
+        h('a', {class: 'btn btn-line', href: '/scanner/finds', 'data-action': 'held-figs'}, 'Finds')));
       page.push(h('section', {'aria-labelledby': 'list-h'}, h('h2', {id: 'list-h'}, ui.all ? 'All batches' : 'Earlier batches'),
         ui.rows.length ? h('ul', {class: 'plain batch-list'}, ui.rows.map(b => row(b, false))) : h('p', {class: 'muted'}, 'No other batches yet.'),
         ui.cursor ? h('div', {class: 'row-inline'}, h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'more-batches'}, 'Show more')) : null));

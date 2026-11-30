@@ -23,7 +23,7 @@ export function figPieces(c, open) {
       link),
     open ? h('ul', {class: 'plain piece-list', id, 'aria-label': 'Pieces in this fig'}, c.fig_pieces.map((p, i) => h('li', {class: 'piece-row'},
       swatch(p.color_id),
-      h('span', {class: 'piece-text'}, h('span', {class: 'mono'}, p.part_no), ' ', p.name, h('span', {class: 'muted'}, ` · ${p.color_name} · × ${p.qty}`)),
-      pieceValue(c, i),
+      h('span', {class: 'piece-name'}, h('span', {class: 'mono'}, p.part_no), ' ', p.name),
+      h('span', {class: 'piece-meta'}, h('span', {class: 'muted'}, `${p.color_name} · × ${p.qty}`), pieceValue(c, i)),
       pageLink({'data-action': 'fig-piece-page'}, PART_PAGE(p.part_no), `Open part page: ${p.part_no}`)))) : null);
 }

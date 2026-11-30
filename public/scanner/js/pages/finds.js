@@ -1,18 +1,20 @@
-// Held figs: the finds list (type=held) for team and admin. A sorter gets the closed panel and no request.
-// The find has no amount fields, so this page shows none.
+// Finds for team and admin: Held figs and Wanted found. A sorter gets the closed panel and no request.
+// Neither list has an amount. Order refs show only here, and only for an open-order find.
 import {h, clear, put} from '../ui/dom.js';
 import {swatch} from '../ui/card.js';
 import {listFinds, reason} from '../api.js';
 import {gatePanel, whoAmI} from '../ui/gate.js';
 import {applyTheme} from '../prefs.js';
 
-const REASON = {missing_piece: 'Held: a piece is missing'};
+const TABS = [{id: 'held', label: 'Held figs', type: 'held'}, {id: 'wanted', label: 'Wanted found', type: 'parts_we_need'}];
+const HELD = {missing_piece: 'Held: a piece is missing'};
 const day = t => new Date(t).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago'});
 const canSee = me => (me?.key.scopes ?? []).includes('batches:read_all');
+const tabOf = id => TABS.find(t => t.id === id) ?? TABS[0];
 
 export async function main(root = document.querySelector('[data-slot="page"]')) {
   applyTheme();
-  const ui = {gate: 'loading', me: null, rows: [], cursor: null, loadError: null, focus: null};
+  const ui = {gate: 'loading', me: null, tab: 'held', rows: [], cursor: null, loadError: null, focus: null};
 
   async function signIn() {
     const w = await whoAmI();
@@ -20,7 +22,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     return w.gate === 'ok';
   }
   async function load({more = false} = {}) {
-    const r = await listFinds('held', {cursor: more ? ui.cursor : undefined});
+    const r = await listFinds(tabOf(ui.tab).type, {cursor: more ? ui.cursor : undefined});
     if (r.status === 401) { ui.gate = 'out'; return; }
     if (r.status === 403 || (!r.ok && r.problem?.need === 'batches:read_all')) { ui.gate = 'closed'; ui.rows = []; return; }
     if (!r.ok) { ui.loadError = reason(r); return; }
@@ -32,12 +34,16 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
   function row(f) {
     const title = f.part_no ? [h('span', {class: 'mono part-no'}, f.part_no), f.name ? [' ', h('span', {class: 'part-name'}, f.name)] : null] : (f.name || 'Held fig');
     const dot = Number.isInteger(f.color_id) && f.color_id > 0 ? swatch(f.color_id) : null;
+    const why = ui.tab === 'wanted'
+      ? (f.reason === 'order' ? 'An open order needs this part.' : 'Parts We Need')
+      : (HELD[f.reason] || 'Held');
     return h('li', {class: 'batch-row', 'data-card': f.card_id},
       h('h2', {class: 'batch-name'}, dot, dot ? ' ' : null, title),
-      h('p', {}, REASON[f.reason] || 'Held'),
+      h('p', {}, why),
+      f.order_ref ? h('p', {class: 'mono'}, f.order_ref) : null,
       h('p', {class: 'muted'}, [`Drawer ${f.drawer_code}`, f.batch_name, day(f.at)].filter(Boolean).join(' · ')),
       h('div', {class: 'row-inline'}, h('a', {class: 'btn btn-line', href: `/scanner/batch?id=${encodeURIComponent(f.batch_id)}`, 'data-action': 'open-find'},
-        'Open', h('span', {class: 'sr-only'}, ` ${f.name || f.part_no || 'held fig'} in ${f.batch_name}`))));
+        'Open', h('span', {class: 'sr-only'}, ` ${f.name || f.part_no || 'find'} in ${f.batch_name}`))));
   }
   function closed() {
     return h('section', {class: 'panel', 'aria-labelledby': 'finds-closed'},
@@ -45,15 +51,22 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
       h('p', {}, 'This list is for the team and admins.'),
       h('div', {class: 'row-inline'}, h('a', {class: 'btn btn-line', href: '/scanner/', 'data-action': 'back-to-batches'}, 'Back to your batches')));
   }
+  function tabs() {
+    return h('div', {class: 'seg', role: 'tablist', 'aria-label': 'Which finds'}, TABS.map(t =>
+      h('button', {type: 'button', class: 'btn btn-line', role: 'tab', id: `finds-tab-${t.id}`, 'data-action': 'finds-tab', 'data-index': t.id,
+        'aria-selected': String(ui.tab === t.id), 'aria-controls': 'finds-panel'}, t.label)));
+  }
   function render() {
-    const page = [h('h1', {tabindex: '-1'}, 'Held figs')];
+    const page = [h('h1', {tabindex: '-1'}, 'Finds')];
     if (ui.gate === 'closed') page.push(closed());
     else if (ui.gate !== 'ok') page.push(gatePanel(ui.gate, ui.loadError));
     else {
-      if (ui.loadError) page.push(h('div', {class: 'row-note tone-bad'}, h('p', {}, `Couldn't load held figs. ${ui.loadError}`),
+      page.push(tabs());
+      if (ui.loadError) page.push(h('div', {class: 'row-note tone-bad'}, h('p', {}, `Couldn't load finds. ${ui.loadError}`),
         h('div', {class: 'row-inline'}, h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'reload-list'}, 'Try again'))));
-      page.push(h('section', {'aria-label': 'Held figs'},
-        ui.rows.length ? h('ul', {class: 'plain'}, ui.rows.map(row)) : h('p', {class: 'muted'}, 'No held figs.'),
+      const empty = ui.tab === 'wanted' ? 'No wanted parts found.' : 'No held figs.';
+      page.push(h('section', {id: 'finds-panel', role: 'tabpanel', 'aria-labelledby': `finds-tab-${ui.tab}`},
+        ui.rows.length ? h('ul', {class: 'plain'}, ui.rows.map(row)) : h('p', {class: 'muted'}, empty),
         ui.cursor ? h('div', {class: 'row-inline'}, h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'more-finds'}, 'Show more')) : null));
     }
     put(clear(root), page);
@@ -63,6 +76,12 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
 
   root.addEventListener('click', async e => {
     const el = e.target.closest('[data-action]'); if (!el || el.tagName === 'A') return;
+    if (el.dataset.action === 'finds-tab' && canSee(ui.me)) {
+      const next = el.dataset.index === 'wanted' ? 'wanted' : 'held';
+      if (next === ui.tab) return;
+      ui.tab = next; ui.cursor = null; ui.rows = []; ui.loadError = null;
+      await load(); ui.focus = `#finds-tab-${ui.tab}`; return render();
+    }
     if (el.dataset.action === 'more-finds' && canSee(ui.me)) { await load({more: true}); return render(); }
     if (el.dataset.action === 'reload-list') {
       if (ui.gate !== 'ok') await signIn();
