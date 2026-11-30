@@ -78,6 +78,12 @@ export const pieceView = (cat: Catalog, x: { part_no: string; color_id: number; 
   return { ...v, ...pieceNames(v) };
 };
 
+/** The answer to include[]=values (card-data v2 item 2): granted only to the roles that may see part values (team, admin). */
+export function valuesStatus(opts: { values?: boolean; seesValue?: boolean }) {
+  const requested = Boolean(opts.values);
+  const granted = requested && Boolean(opts.seesValue);
+  return { requested, granted, reason: granted ? null : requested ? 'role' as const : 'not_requested' as const };
+}
 export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: boolean; seesValue?: boolean; seesFigValue?: boolean; figs?: FigIndex } = {}) {
   const p = chosen(c); const t = itemType(c); const color = cardColorId(c, cat);
   const badges: string[] = [];
@@ -128,6 +134,7 @@ export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: 
     completes: c.completes && c.decision === 'set_aside' ? matchView({ fig_card_id: c.completes.card_id, fig_batch_id: c.completes.batch_id, fig_name: c.completes.fig_name, batch_name: c.completes.batch_name, drawer_code: c.completes.drawer_code }) : null,
     name_rules_version: NAME_RULES_VERSION, created_at: c.created_at, updated_at: c.updated_at,
   };
+  out.values = valuesStatus(opts);
   if (opts.values && opts.seesValue) { out.value_cents = p ? toCents(cat.value(p.part_no, color)) : null; out.currency = CURRENCY; }
   // Order refs are team and admin only (the same fail-closed gate as batch money). A sorter never gets the key.
   if (kind === 'order' && opts.seesValue && p) {

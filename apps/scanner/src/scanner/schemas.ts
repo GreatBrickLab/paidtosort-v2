@@ -101,6 +101,14 @@ export const MissingFound = z.object({ part_no: z.string(), name: raw('display_n
   color_name: raw('color_display_name'), color_display_name: DisplayName('The color name'), batch_name: z.string(), drawer_code: z.string() }).strict().openapi('ScannerMissingFound');
 const FigLink = z.object({ fig_card_id: CardId, fig_batch_id: BatchId, fig_name: raw('fig_display_name'), fig_display_name: DisplayName('The held fig name'), batch_name: z.string(), drawer_code: z.string() }).strict().openapi('ScannerFigLink');
 
+// Card-data v2 item 2 (BRIEF-card-data-v2 §7a, API-RULES §8.3): include[]=values is a request the server may refuse, and says so.
+export const VALUES_REASONS = ['role', 'store_policy', 'not_requested'] as const;
+export const ValuesStatus = z.object({
+  requested: z.boolean().openapi({ description: '`include[]=values` was sent on this request.' }),
+  granted: z.boolean().openapi({ description: 'Per-part values are in this response. With `granted: true`, `value_cents: null` means only "no price data".' }),
+  reason: z.enum(VALUES_REASONS).nullable().openapi({ 'x-extensible': true, description: 'Why values were not sent; null when granted. `not_requested`: no `include[]=values`. `role`: the caller\'s role may not see part values (sorters). `store_policy`: reserved, not sent yet (no per-store value policy exists). Clients must handle unknown reasons as "not granted".' }),
+}).openapi('ScannerValuesStatus', { description: 'Outcome of `include[]=values`, so a client can tell "not requested", "refused" and "no price data" apart without guessing from missing fields. UI rule: part values are shown only in the fig value area; a client must not render `value_cents` anywhere else, and sorters see money only there.' });
+
 export const Card = z.object({
   id: CardId, object: z.literal('card'), batch_id: BatchId, photo_id: orNull(PhotoId),
   photo_number: z.number().int().nullable().openapi({ description: 'For "Photo 1 · box 4"' }), box: z.number().int().min(1).nullable(),
@@ -128,6 +136,7 @@ export const Card = z.object({
   order_refs: z.array(z.string().min(1).max(40)).max(10).optional().openapi({ description: 'Open-order references for this part. Sent only to the team and admin roles, and only on an order_needs card. Omitted for sorters. No amounts.' }),
   value_cents: Cents.optional().openapi({ description: 'Per-part value, only with include[]=values and only for the team and admin roles: never sent to sorters.' }),
   currency: Currency.optional().openapi({ description: 'Sent with value_cents (team and admin only).' }),
+  values: ValuesStatus.openapi({ description: 'Whether this card carries per-part values (`include[]=values`), and why not. Write routes take no `include[]`, so their card says `not_requested`.' }),
   name_rules_version: NameRulesVersion, created_at: Timestamp, updated_at: Timestamp,
 }).strict().openapi('ScannerCard');
 

@@ -1223,6 +1223,9 @@
             ],
             "description": "Sent with value_cents (team and admin only)."
           },
+          "values": {
+            "$ref": "#/components/schemas/ScannerValuesStatus"
+          },
           "name_rules_version": {
             "$ref": "#/components/schemas/ScannerNameRulesVersion"
           },
@@ -1266,6 +1269,7 @@
           "missing_found",
           "fig_match",
           "completes",
+          "values",
           "name_rules_version",
           "created_at",
           "updated_at"
@@ -1482,6 +1486,39 @@
           "drawer_code"
         ],
         "additionalProperties": false
+      },
+      "ScannerValuesStatus": {
+        "type": "object",
+        "properties": {
+          "requested": {
+            "type": "boolean",
+            "description": "`include[]=values` was sent on this request."
+          },
+          "granted": {
+            "type": "boolean",
+            "description": "Per-part values are in this response. With `granted: true`, `value_cents: null` means only \"no price data\"."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "role",
+              "store_policy",
+              "not_requested",
+              null
+            ],
+            "x-extensible": true,
+            "description": "Why values were not sent; null when granted. `not_requested`: no `include[]=values`. `role`: the caller's role may not see part values (sorters). `store_policy`: reserved, not sent yet (no per-store value policy exists). Clients must handle unknown reasons as \"not granted\"."
+          }
+        },
+        "required": [
+          "requested",
+          "granted",
+          "reason"
+        ],
+        "description": "Whether this card carries per-part values (`include[]=values`), and why not. Write routes take no `include[]`, so their card says `not_requested`."
       },
       "ScannerCreateBatchRequest": {
         "type": "object",
@@ -1898,6 +1935,16 @@
               "string",
               "null"
             ]
+          },
+          "values": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ScannerValuesStatus"
+              },
+              {
+                "description": "The same values status as on each card in `data` (one answer per request)."
+              }
+            ]
           }
         },
         "required": [
@@ -1905,7 +1952,8 @@
           "name_rules_version",
           "data",
           "has_more",
-          "next_cursor"
+          "next_cursor",
+          "values"
         ]
       },
       "ScannerCreateCardForm": {
@@ -2868,10 +2916,10 @@
                   "values"
                 ]
               },
-              "description": "Per-part values are opt-in, and only for the team and admin roles: ignored for sorters, who never see prices."
+              "description": "Per-part values are opt-in, and only for the team and admin roles. A sorter may ask; the server refuses and says so in `values` (`granted: false`, `reason: \"role\"`) and sends no `value_cents`. Any other value is 400 `invalid_request`."
             },
             "required": false,
-            "description": "Per-part values are opt-in, and only for the team and admin roles: ignored for sorters, who never see prices.",
+            "description": "Per-part values are opt-in, and only for the team and admin roles. A sorter may ask; the server refuses and says so in `values` (`granted: false`, `reason: \"role\"`) and sends no `value_cents`. Any other value is 400 `invalid_request`.",
             "name": "include[]",
             "in": "query",
             "style": "form",
@@ -4275,10 +4323,10 @@
                   "values"
                 ]
               },
-              "description": "Per-part values are opt-in, and only for the team and admin roles: ignored for sorters, who never see prices."
+              "description": "Per-part values are opt-in, and only for the team and admin roles. A sorter may ask; the server refuses and says so in `values` (`granted: false`, `reason: \"role\"`) and sends no `value_cents`. Any other value is 400 `invalid_request`."
             },
             "required": false,
-            "description": "Per-part values are opt-in, and only for the team and admin roles: ignored for sorters, who never see prices.",
+            "description": "Per-part values are opt-in, and only for the team and admin roles. A sorter may ask; the server refuses and says so in `values` (`granted: false`, `reason: \"role\"`) and sends no `value_cents`. Any other value is 400 `invalid_request`.",
             "name": "include[]",
             "in": "query",
             "style": "form",
@@ -4571,10 +4619,10 @@
                   "values"
                 ]
               },
-              "description": "Per-part values are opt-in, and only for the team and admin roles: ignored for sorters, who never see prices."
+              "description": "Per-part values are opt-in, and only for the team and admin roles. A sorter may ask; the server refuses and says so in `values` (`granted: false`, `reason: \"role\"`) and sends no `value_cents`. Any other value is 400 `invalid_request`."
             },
             "required": false,
-            "description": "Per-part values are opt-in, and only for the team and admin roles: ignored for sorters, who never see prices.",
+            "description": "Per-part values are opt-in, and only for the team and admin roles. A sorter may ask; the server refuses and says so in `values` (`granted: false`, `reason: \"role\"`) and sends no `value_cents`. Any other value is 400 `invalid_request`.",
             "name": "include[]",
             "in": "query",
             "style": "form",
