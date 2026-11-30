@@ -29,6 +29,13 @@ let errs;
 test.beforeEach(async ({page, request}) => { await reset(request); errs = trackErrors(page); });
 test.afterEach(() => { expect(errs, 'console or page errors').toEqual([]); });
 
+// L-40 as narrowed (Chris, Nov 29 9:16 PM): a sorter sees money only in a minifig card's own values.
+const moneyOutsideFigs = page => page.evaluate(() => {
+  const b = document.body.cloneNode(true);
+  for (const e of b.querySelectorAll('[data-slot="fig-values"], [data-slot="piece-value"]')) e.remove();
+  return b.textContent.includes('$') ? b.textContent.replace(/\s+/g, ' ').trim() : '';
+});
+
 test('a parts search with no match tries the minifig search once, and a fig that clears the cutoff becomes the card', async ({page, request}) => {
   await ready(page);
   await force(request, ['none', 'fig']);
@@ -37,7 +44,7 @@ test('a parts search with no match tries the minifig search once, and a fig that
   await expect(card.locator('.card-title')).toHaveText('cty0001 Town Figure (test)');
   await expect(card).toHaveAttribute('data-state', 'pending');
   await expect(card.locator('[data-action="keep-fig"]')).toBeVisible();
-  await expect(page.locator('body')).not.toContainText('$');
+  expect(await moneyOutsideFigs(page)).toEqual('');
   const calls = await seen(request);
   expect(calls).toHaveLength(2);
   expect(calls.map(c => c.kind)).toEqual(['part', 'fig']);
@@ -65,7 +72,7 @@ test('a weak part, a low fig and two close figs: only a fig that clears the cuto
   expect((await seen(request)).map(c => c.kind)).toEqual(['part', 'fig', 'part', 'fig', 'part', 'fig']);
 });
 
-test('This is a minifig re-names a part or a no-match box; a kept fig row has no color dot; a sorter sees no values', async ({page, request}) => {
+test('This is a minifig re-names a part or a no-match box; a kept fig row has no color dot; a sorter sees values only on the fig card', async ({page, request}) => {
   await ready(page);
   const file = await photo(page, ONE);
   await force(request, ['sure']);
@@ -92,7 +99,7 @@ test('This is a minifig re-names a part or a no-match box; a kept fig row has no
   await force(request, ['fig']);
   await none.locator('[data-action="name-as-fig"]').click();
   await expect(page.locator('.card-next .card-title')).toHaveText('cty0001 Town Figure (test)');
-  await expect(page.locator('body')).not.toContainText('$');
+  expect(await moneyOutsideFigs(page)).toEqual('');
   await expect(sync(page)).toHaveText(/^All changes synced/);
 });
 
@@ -170,7 +177,7 @@ test('a confident minifig torso triggers one fig search: a fig above the cutoff 
   await expect(page.locator('.card', {hasText: '3001 Brick 2 x 4'})).toHaveCount(1);
   await expect(page.locator('.card', {hasText: 'Town Figure'})).toHaveCount(1);
   expect(await seen(request)).toHaveLength(5);
-  await expect(page.locator('body')).not.toContainText('$');
+  expect(await moneyOutsideFigs(page)).toEqual('');
   await expect(sync(page)).toHaveText(/^All changes synced/);
 });
 
