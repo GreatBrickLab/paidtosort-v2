@@ -37,6 +37,7 @@ registerProblemTitles({
 
 export interface ScannerDeps { db: D1Database; catalog: Catalog; recognizer: Recognizer; now?: () => Date; identifyHourlyLimit?: number; identifyPerMinuteLimit?: number; identifyGlobalPerMinute?: number; identifyGlobalPerHour?: number; eventsPerBatch?: number; writeAttempts?: number; identifyPurgeChance?: number; spec: unknown; rateLimit?: RateLimitHook; stores?: StoreRegistry }
 import { type StoreRegistry, storeOf } from './tenant';
+import { zoneOf } from './display';
 import { ID_LIMITS, MAX_EVENTS_PER_BATCH, WRITE_LIMITS } from './limits';
 const MAX_CROP = ID_LIMITS.maxCropBytes;
 
@@ -150,7 +151,9 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
   const seesValue = (c: Ctx) => ['team', 'admin'].includes(principalOf(c).role);
   const includeValues = (c: Ctx) => (valid(c, 'query')?.['include[]'] ?? []).includes('values');
   const seesFigValue = (c: Ctx) => seesFigValues(principalOf(c).role); // L-40 narrowed for the minifig object only (L-54)
-  const cardOut = (c: Ctx, s: BatchState, card: Card) => cardView(s, card, env(c).catalog, { values: includeValues(c), seesValue: seesValue(c), seesFigValue: seesFigValue(c), figs: figsOf.get(c) ?? EMPTY_INDEX });
+  // Display text uses the caller's store zone and locale, bound from the principal (card-data v2 step 5).
+  const zone = (c: Ctx) => zoneOf(storeOf(principalOf(c), getDeps(c).stores));
+  const cardOut = (c: Ctx, s: BatchState, card: Card) => cardView(s, card, env(c).catalog, { values: includeValues(c), seesValue: seesValue(c), seesFigValue: seesFigValue(c), figs: figsOf.get(c) ?? EMPTY_INDEX, zone: zone(c) });
 
   // ---------- me ----------
   const gate = (c: Ctx) => { const p = principalOf(c); if (!hasScope(p, 'batches:read')) throw problem(403, 'forbidden', { need: 'batches:read' }); return p; };
@@ -174,7 +177,7 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
       startingAfter: cur ? { created_at: String(cur.c), id: String(cur.i) } : null });
     const page = rows.slice(0, q.limit).filter((row) => canRead(p, row));
     const last = rows.length > q.limit ? rows[q.limit - 1] : null;
-    return json(c, { object: 'list', data: page.map((r) => batchView(r, seesValue(c))), has_more: !!last, next_cursor: last ? encodeCursor({ c: last.created_at, i: last.id }) : null });
+    return json(c, { object: 'list', data: page.map((r) => batchView(r, seesValue(c), zone(c))), has_more: !!last, next_cursor: last ? encodeCursor({ c: last.created_at, i: last.id }) : null });
   });
 
   add(R.createBatch, async (c) => {
@@ -184,7 +187,7 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
     const prior = await e.store.findCreateByKey(p.user_id, key);
     if (prior) {
       if (JSON.parse(prior.payload_json).request_hash !== hash) throw problem(422, 'idempotency_mismatch');
-      return json(c, batchView((await e.store.getBatch(prior.batch_id))!, seesValue(c)), 201, true);
+      return json(c, batchView((await e.store.getBatch(prior.batch_id))!, seesValue(c), zone(c)), 201, true);
     }
     const open = await e.store.findOpenBatch(p.user_id);
     if (open) throw problem(409, 'open_batch_exists', { batch_id: open.id, detail: 'Resume it, or finish it and start a new one.' });
@@ -202,13 +205,13 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
       if (again) throw problem(409, 'open_batch_exists', { batch_id: again.id });
       throw err;
     }
-    return json(c, batchView(row, seesValue(c)), 201);
+    return json(c, batchView(row, seesValue(c), zone(c)), 201);
   });
 
   add(R.getBatch, async (c) => {
     const e = env(c); const { batch_id } = valid(c, 'param'); const q = valid(c, 'query');
     const { row } = await readableBatch(c, e.store, batch_id);
-    const out: Record<string, unknown> = batchView(row, seesValue(c));
+    const out: Record<string, unknown> = batchView(row, seesValue(c), zone(c));
     const exp: string[] = q['expand[]'] ?? [];
     if (exp.length) {
       const s = reduce(batch_id, await e.store.events(batch_id));
@@ -229,7 +232,7 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
         if (body.note !== undefined) d.push({ type: 'batch.noted', payload: { note: body.note } });
         return d;
       },
-      respond: (_s, row, _f, replay) => json(c, batchView(row, seesValue(c)), 200, replay) });
+      respond: (_s, row, _f, replay) => json(c, batchView(row, seesValue(c), zone(c)), 200, replay) });
   });
 
   add(R.finishBatch, async (c) => {
@@ -243,7 +246,7 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
         if (k.undecided > 0) throw problem(409, 'cards_undecided', { count: k.undecided, first_card_id: firstUndecided(s)!.id, detail: `${k.undecided} card(s) still need Approve, Drop, Set aside or Unknown.` });
         return [{ type: 'batch.finished', payload: {} }];
       },
-      respond: (s, row, _f, replay) => json(c, finishSummary(s, e.catalog, row, seesValue(c)), 200, replay) });
+      respond: (s, row, _f, replay) => json(c, finishSummary(s, e.catalog, row, seesValue(c), zone(c)), 200, replay) });
   });
 
   add(R.reopenBatch, async (c) => {
@@ -257,7 +260,7 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
         if (open && open.id !== batch_id) throw problem(409, 'open_batch_exists', { batch_id: open.id });
         return [{ type: 'batch.reopened', payload: {} }];
       },
-      respond: (_s, row, _f, replay) => json(c, batchView(row, seesValue(c)), 200, replay) });
+      respond: (_s, row, _f, replay) => json(c, batchView(row, seesValue(c), zone(c)), 200, replay) });
   });
 
   add(R.markBatchProcessed, async (c) => {
@@ -269,7 +272,7 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
         if (s.batch.status === 'processed') throw problem(409, 'batch_processed');
         return [{ type: 'batch.processed', payload: {} }];
       },
-      respond: (_s, row, _f, replay) => json(c, batchView(row, seesValue(c)), 200, replay) });
+      respond: (_s, row, _f, replay) => json(c, batchView(row, seesValue(c), zone(c)), 200, replay) });
   });
 
   // ---------- sync ----------
