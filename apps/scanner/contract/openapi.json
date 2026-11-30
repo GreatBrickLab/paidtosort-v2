@@ -647,6 +647,56 @@
         "x-extensible": true,
         "description": "Badge ids. Clients skip ids they don't know. The rare_* tiers are a rarity word only, never an amount (UI copy rule: values show only in the fig value area); because a tier follows the value, they are sent to the team and admin roles only: never to sorters. A wanted part has one quiet flag (L-55): team and admin get parts_we_need or order_needs; a sorter gets wanted for both. held_fig: this part finishes one of the batch owner's held figs (L-56). One of these at most: an open order, then a held fig, then Parts We Need. Display text: GET /scanner/badges or the card's badge_details."
       },
+      "ScannerStore": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "enum": [
+              "store"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^sto_[a-z0-9]{10,32}$",
+            "description": "Opaque store id. Taken from the signed-in account, never from a request value.",
+            "example": "sto_examplestore"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "example": "Example Store"
+          },
+          "time_zone": {
+            "type": "string",
+            "pattern": "^[A-Za-z_]+(\\/[A-Za-z0-9_+-]+){0,2}$",
+            "description": "The store's IANA time zone, used only for server-made display text. API timestamps stay UTC.",
+            "example": "America/Chicago"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "description": "ISO 4217 code for money amounts (integer cents).",
+            "example": "USD"
+          },
+          "locale": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$",
+            "description": "BCP 47 tag for display text.",
+            "example": "en-US"
+          }
+        },
+        "required": [
+          "object",
+          "id",
+          "name",
+          "time_zone",
+          "currency",
+          "locale"
+        ],
+        "description": "The calling account's store settings (card-data v2 step 4). The store is bound from the credential through the tenant-scoped helper; any store id sent in a query, header or body is ignored."
+      },
       "ScannerBatchList": {
         "type": "object",
         "properties": {
@@ -2717,7 +2767,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2843,7 +2893,66 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scanner/store": {
+      "get": {
+        "operationId": "scannerGetStore",
+        "tags": [
+          "scanner-me"
+        ],
+        "summary": "Your store's settings: name, time zone, currency, locale",
+        "description": "The store comes from the signed-in account (session or key) through the tenant-scoped helper, never from a parameter: a `store_id` in the query, a header or a body is ignored. Clients use `time_zone` and `locale` instead of hard-coding them. Planned platform path: `/api/v1/store` (see the PR).",
+        "responses": {
+          "200": {
+            "description": "The caller's store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScannerStore"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request` (with `errors[]`), `idempotency_key_missing`, `ambiguous_credentials` (session cookie and API key on one request) or `too_many_crops`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2948,7 +3057,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3040,7 +3149,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3184,7 +3293,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3294,7 +3403,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3436,7 +3545,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3578,7 +3687,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3720,7 +3829,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3874,7 +3983,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3973,7 +4082,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4115,7 +4224,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4246,7 +4355,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4398,7 +4507,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4591,7 +4700,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4701,7 +4810,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4887,7 +4996,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4997,7 +5106,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5149,7 +5258,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5350,7 +5459,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5551,7 +5660,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5693,7 +5802,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5845,7 +5954,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5987,7 +6096,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6139,7 +6248,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6291,7 +6400,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6443,7 +6552,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6595,7 +6704,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6714,7 +6823,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6811,7 +6920,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6918,7 +7027,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6979,7 +7088,7 @@
             }
           },
           "403": {
-            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site",
+            "description": "`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site",
             "content": {
               "application/problem+json": {
                 "schema": {

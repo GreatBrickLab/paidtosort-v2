@@ -8,7 +8,7 @@ import * as S from './schemas';
 const PROBLEM_TEXT: Record<number, string> = {
   400: '`invalid_request` (with `errors[]`), `idempotency_key_missing`, `ambiguous_credentials` (session cookie and API key on one request) or `too_many_crops`',
   401: '`unauthenticated` (no session cookie and no API key), `api_key_invalid` or `session_invalid`',
-  403: '`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet); `cross_origin_refused` for a session-cookie call from another site',
+  403: '`forbidden`, with `need` naming the missing scope (or `owner`, or `role` for an account with no role yet, or `store` for an account not linked to a store); `cross_origin_refused` for a session-cookie call from another site',
   404: '`not_found` (also for batches the key may not see, so ids do not leak)',
   409: 'A state rule refused the write (see `code`), including `batch_event_limit` when a batch is full, or `write_conflict` (other changes to this batch landed first; nothing saved; `Retry-After`; retry with the same Idempotency-Key)',
   413: '`crop_too_large` (crop over 300 KB or over 1024 px on its long side) or `body_too_large`',
@@ -61,6 +61,10 @@ export const R = {
       304: { description: 'Not modified: the If-None-Match tag is current. No body.', headers: { ...BADGE_CACHE_HEADERS, ETag: { schema: { type: 'string' as const } } } },
       ...problems(400, 401, 403),
     } }),
+
+  getStore: createRoute({ method: 'get', path: '/scanner/store', operationId: 'scannerGetStore', tags: ['scanner-me'], summary: 'Your store\'s settings: name, time zone, currency, locale',
+    description: 'The store comes from the signed-in account (session or key) through the tenant-scoped helper, never from a parameter: a `store_id` in the query, a header or a body is ignored. Clients use `time_zone` and `locale` instead of hard-coding them. Planned platform path: `/api/v1/store` (see the PR).',
+    responses: { 200: ok(S.Store, 'The caller\'s store'), ...problems(400, 401, 403) } }),
 
   getMe: createRoute({ method: 'get', path: '/scanner/me', operationId: 'scannerGetMe', tags: ['scanner-me'], summary: 'Who this key belongs to', description: 'The person behind the key, with role and scopes. Pending users (no role) get 403.',
     responses: { 200: ok(S.Me, 'The key owner'), ...problems(400, 401, 403) } }),
