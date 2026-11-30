@@ -5,7 +5,7 @@ one place it lives and the slice that ships it. `web/tests/unit/structure.test.j
 not in this table, if an action marked for a shipped slice is missing from the code, or if a banned action shows up.
 Card actions repeat once per card; every other action appears at most once per screen (T3).
 
-Carried over from the parked front end (Nov 24) and re-cut into slices. Shipped so far: **slice 5**, and of slice 6 (one PR per feature): **6a**, **6b**, **6c.1**, **6c.2**, **6c.3**, **6c.4**, **6d.1**.
+Carried over from the parked front end (Nov 24) and re-cut into slices. Shipped so far: **slice 5**, and of slice 6 (one PR per feature): **6a**, **6b**, **6c.1**, **6c.2**, **6c.3**, **6c.4**, **6d.1**, **6e.1**.
 
 Screens: S1 batch list (`/scanner/`), NB New batch (`/scanner/new`), S2 batch screen (`/scanner/batch?id=…`), P1 phone camera (later), SI preview test sign-in (`/scanner/sign-in`, A&S HANDOFF 0005: preview hosts only, linked from nowhere).
 
@@ -13,7 +13,7 @@ Screens: S1 batch list (`/scanner/`), NB New batch (`/scanner/new`), S2 batch sc
 |---|---|---|---|
 | `sign-in` | Any screen's signed-out row; S2 sync line when signed out | Goes to the platform sign-in | 1 |
 | `preview-sign-in` | SI, test key form | Sends the test key once; the server sets the session cookie | 3 |
-| `sign-out` | SI, when signed in | Ends the session (unsent changes stay on this device for their owner) | 3 |
+| `sign-out` | SI, when signed in; the top bar of S1, NB, S2 and Finds when signed in (6e.1) | Ends the session (unsent changes stay on this device for their owner) | 3 |
 | `reload-list` | Any screen's "couldn't reach" row; S1 load error row | Try loading again | 1 |
 | `start-new` | S1, "No open batch" panel | Goes to the New batch screen | 2 |
 | `condition` | NB, "Start a batch" panel | Used / New for the batch | 1 |
@@ -43,12 +43,13 @@ Screens: S1 batch list (`/scanner/`), NB New batch (`/scanner/new`), S2 batch sc
 | `delete-box` | S2 / P1 box check, the touched box | Delete it (Undo in the row) | 3 |
 | `undo-box` | S2 / P1 box check row after a delete | Bring the box back | 3 |
 | `setting-captureMode` | S1, Your settings | Photos first / one at a time (it is about deciding cards, so it ships with cards) | 4 |
-| `approve` | Card (pending, or check by hand after a pick) | Approve | 4 |
+| `approve` | Card (pending, or check by hand after a pick); quick Approve on a collapsed row of a sure part (6e.1) | Approve | 4 |
 | `drop` | Card | Drop (instant; Undo in the row) | 4 |
 | `unknown` | Card | To the unknowns bin (left out of the file) | 4 |
 | `undo` | Dropped / set-aside / unknown row | Back to undecided | 4 |
 | `reopen` | Approved row | Back to undecided | 4 |
-| `expand` | Undecided compact row | Opens that card in place | 4 |
+| `expand` | Undecided collapsed row (the whole row is the button; `aria-expanded=false`) | Opens that card in place | 4 |
+| `collapse` | The open card's row (chevron, `aria-expanded=true`) | Closes the open card back to its row (screen only: no event, no state change) | 6e.1 |
 | `pick` | Check-by-hand card | Picks one of the top candidates | 4 |
 | `color` | Card color chips (best 3 guesses) and the More colors grid | Sets the color (picking from the grid closes it) | 4 |
 | `grid-color` | Card, More colors grid | Sets the color to the tapped one of all the part's colors and closes the grid | 6d.1 |

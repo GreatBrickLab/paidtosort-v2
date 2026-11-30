@@ -203,7 +203,7 @@ test('naming busy (429 with Retry-After): the card says so and is named after th
 });
 
 for (const width of [390, 1280]) {
-  test(`T16 card layout: picture as tall as the info, no overlaps, no gap over 14 px, nothing covers a control, every action listed @${width}`, async ({page, request}) => {
+  test(`T16 card layout: slim rows open in place, no overlaps, no gap over 14 px, nothing covers a control, every action listed @${width}`, async ({page, request}) => {
     await page.setViewportSize({width, height: width === 390 ? 844 : 800});
     await ready(page);
     await force(request, ['sure', 'unsure', 'wanted', 'none']);

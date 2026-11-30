@@ -55,7 +55,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
       h('div', {class: 'row-inline'}, h('a', {class: 'btn btn-line', href: '/scanner/', 'data-action': 'back-to-batches'}, 'Back to your batches')));
   }
   function tabs() {
-    return h('div', {class: 'seg', role: 'tablist', 'aria-label': 'Which finds'}, TABS.map(t =>
+    return h('div', {class: 'seg tabs-strip', role: 'tablist', 'aria-label': 'Which finds'}, TABS.map(t =>
       h('button', {type: 'button', class: 'btn btn-line', role: 'tab', id: `finds-tab-${t.id}`, 'data-action': 'finds-tab', 'data-index': t.id,
         'aria-selected': String(ui.tab === t.id), 'aria-controls': 'finds-panel'}, t.label)));
   }

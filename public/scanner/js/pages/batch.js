@@ -29,7 +29,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
   applyTheme();
   const id = new URLSearchParams(location.search).get('id') ?? '';
   const done = () => { document.body.dataset.ready = 'true'; };
-  const stop = node => { put(clear(root), h('h1', {tabindex: '-1'}, 'Batch'), node); done(); };
+  const stop = node => { root.classList.remove('batch-layout'); put(clear(root), h('h1', {tabindex: '-1'}, 'Batch'), node); done(); };
 
   const w = await whoAmI();
   if (w.gate !== 'ok') return stop(gatePanel(w.gate, w.why));
@@ -43,6 +43,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
   const form = drawerForm();
   const dockSlot = h('div');
   const edge = h('section', {class: 'panel live-edge', 'aria-labelledby': 'next-h'}, h('h2', {id: 'next-h'}, 'Next'), slots.next, slots.finish, form, status, dockSlot, slots.refused, slots.sync);
+  root.classList.add('batch-layout'); // at 1100 px and up: the list on the left, the live edge beside it (QA 03fdd52f: 1280 used only 860 px)
   put(clear(root), slots.head, slots.finished, slots.list, edge);
   const input = form.querySelector('#drawer-code'); const err = form.querySelector('#drawer-err');
   const top = document.querySelector('[data-slot="sync-top"]');
@@ -54,17 +55,19 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     if (!k) return;
     const scope = k.card ? `[data-card="${CSS.escape(k.card)}"]` : `[data-job="${CSS.escape(k.job)}"]`;
     // A color from the More colors grid is gone once picked: focus goes to the chip that now shows it as pressed.
-    const act = k.action === 'grid-color' ? 'color' : k.action;
+    // Closing a card puts focus on its row's open button; a quick Approve leaves it on that card's done row (6e.1).
+    const act = k.action === 'grid-color' ? 'color' : k.action === 'collapse' ? 'expand' : k.action;
     const hue = k.color === undefined ? '' : `[data-color="${CSS.escape(k.color)}"]`;
-    const el = slots.list.querySelector(`${scope}[data-action="${act}"]${hue}:not([disabled])`) ?? slots.list.querySelector(`#card-h-${CSS.escape(k.card ?? '')}`);
+    const el = slots.list.querySelector(`${scope}[data-action="${act}"]${hue}:not([disabled])`) ?? slots.list.querySelector(`#card-h-${CSS.escape(k.card ?? '')}`)
+      ?? slots.list.querySelector(`${scope} [data-action]:not([disabled])`);
     el?.focus({preventScroll: true});
   }
   function focusCard(id) { requestAnimationFrame(() => { const el = document.getElementById(`card-h-${id}`); el?.scrollIntoView({block: 'nearest'}); el?.focus({preventScroll: true}); }); }
 
-  let log = null; let dock = null; let store = null; let queue = null; let openId = null; let cards = []; let nextId = null;
+  let log = null; let dock = null; let store = null; let queue = null; let openId = null; let shut = null; let cards = []; let nextId = null;
   const scopes = w.me.key?.scopes ?? [];
   const who = {mine, canExport: scopes.includes('exports:create'), canProcess: scopes.includes('batches:process')};
-  const showCard = cid => { if (!cid) return; openId = cid; render(); focusCard(cid); };
+  const showCard = cid => { if (!cid) return; openId = cid; shut = null; render(); focusCard(cid); };
   const flow = createFinishFlow({id, log: {retryNow: () => log.retryNow(), status: () => log.status()}, onChange: () => ready() && render(), focusCard: showCard});
   flow.state.info = b.data; flow.state.seen = b.data.status;
   function render() {
@@ -81,10 +84,11 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     cards = overlay(listOrder(st, store.list()), [...log.eventsAfter(store.loadedSeq()), ...log.waitingEvents()]);
     const open = cards.filter(c => !isDecided(c));
     nextId = open.some(c => c.id === openId) ? openId : open[0]?.id ?? null;
+    const openCard = shut && shut === nextId ? null : nextId; // the open card, unless the sorter closed it (screen only)
     const jobs = queue.jobs();
     const keep = focusKey();
-    const changed = swap('list', JSON.stringify([st.drawers, st.current_drawer, st.photo_list, inMemory, cards, jobs, nextId, ro, figBusy, figNotes, [...figTried], [...piecesOpen], [...moreOpen], [...holdOpen].map(([k, v]) => [k, [...v]])]), slots.list,
-      () => [h('h2', {id: 'drawers-h'}, 'Drawers'), timeline(st, dock.cropsFor, {cards, jobs, nextId, ro: Boolean(ro), figBusy, figs: figNotes, figTried, piecesOpen, moreOpen, holdOpen})]);
+    const changed = swap('list', JSON.stringify([st.drawers, st.current_drawer, st.photo_list, inMemory, cards, jobs, openCard, ro, figBusy, figNotes, [...figTried], [...piecesOpen], [...moreOpen], [...holdOpen].map(([k, v]) => [k, [...v]])]), slots.list,
+      () => [h('h2', {id: 'drawers-h'}, 'Drawers'), timeline(st, dock.cropsFor, {cards, jobs, nextId: openCard, ro: Boolean(ro), figBusy, figs: figNotes, figTried, piecesOpen, moreOpen, holdOpen})]);
     if (changed) refocus(keep);
     swap('next', `${ro}|${st.current_drawer}`, slots.next, () => h('p', {'data-slot': 'next'}, nextText(st, ro)));
     flow.sawStatus(st.status);
@@ -142,7 +146,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     if (card) cardAction(el.dataset.action, card, el);
   });
   async function cardAction(a, c, el) {
-    const decide = async state => { const wasNext = c.id === nextId; openId = null; await log.append('card.decided', {card_id: c.id, state}); if (wasNext && nextId) focusCard(nextId); };
+    const decide = async state => { const wasNext = c.id === nextId; if (wasNext || c.id === openId) openId = null; shut = null; await log.append('card.decided', {card_id: c.id, state}); if (wasNext && nextId) focusCard(nextId); };
     const edit = (field, to) => log.append('card.edited', {card_id: c.id, field, to});
     if (a === 'approve') decide('approved');
     if (a === 'keep-fig') keepFig(c);
@@ -162,7 +166,8 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     if (a === 'color' || a === 'grid-color') { moreOpen.delete(c.id); edit('color_id', Number(el.dataset.color)); }
     if (a === 'more-colors') { if (!moreOpen.delete(c.id)) moreOpen.add(c.id); render(); }
     if (a === 'pick') edit('pick', Number(el.dataset.index));
-    if (a === 'expand') { openId = c.id; render(); focusCard(c.id); }
+    if (a === 'expand') { openId = c.id; shut = null; render(); focusCard(c.id); }
+    if (a === 'collapse') { shut = c.id; render(); }
     if (a === 'fig-pieces') { if (!piecesOpen.delete(c.id)) piecesOpen.add(c.id); render(); }
     if (a === 'name-as-fig') askFig(c);
   }

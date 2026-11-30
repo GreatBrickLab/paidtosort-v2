@@ -35,8 +35,8 @@ export const duplicateActions = page => page.evaluate(() => {
 });
 export const sidewaysOverflow = page => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 /**
- * The card template (DESIGN-ROUND2 #16): for every card, the picture is as tall as the info (within 2 px), no badge or chip
- * overlaps another, no gap over 14 px between the picture and the info or between rows of the info, nothing sticks out.
+ * The card template, direction C (slice 6e.1; L-22): no badge or chip overlaps another, nothing sticks out, a collapsed row is
+ * at most 80 px tall, and the open card has no gap over 14 px between its row and its detail or between rows of the detail.
  */
 export const cardLayout = page => page.evaluate(() => {
   const out = [];
@@ -46,11 +46,12 @@ export const cardLayout = page => page.evaluate(() => {
     const id = card.dataset.card ?? card.dataset.job; const box = r(card);
     const kids = [...card.children].filter(k => r(k).height > 0);
     for (const k of card.querySelectorAll('*')) { const b = r(k); if (b.width && (b.right > box.right + 1 || b.left < box.left - 1)) out.push(`${id}: ${k.className || k.tagName} sticks out`); }
+    if (card.classList.contains('card-compact') && box.height > 80.5) out.push(`${id}: collapsed row is ${Math.round(box.height)} px`);
     if (card.classList.contains('card-next')) {
-      const pic = card.querySelector('.card-pic'); const info = card.querySelector('.card-info');
-      if (Math.abs(r(pic).height - r(info).height) > 2) out.push(`${id}: picture ${Math.round(r(pic).height)} px vs info ${Math.round(r(info).height)} px`);
+      const head = card.querySelector('.c-head'); const more = card.querySelector('.c-more');
+      const pic = head.querySelector('.c-media'); const info = head.querySelector('.card-info');
       if (r(info).left - r(pic).right > 14) out.push(`${id}: ${Math.round(r(info).left - r(pic).right)} px between picture and info`);
-      const rows = [...info.children].filter(k => r(k).height > 0);
+      const rows = [head, ...[...more.children].filter(k => r(k).height > 0)];
       for (let i = 1; i < rows.length; i++) { const g = r(rows[i]).top - r(rows[i - 1]).bottom; if (g > 14) out.push(`${id}: ${Math.round(g)} px gap above ${rows[i].className || rows[i].tagName}`); }
     }
     for (let i = 0; i < kids.length; i++) for (let j = i + 1; j < kids.length; j++) if (hit(r(kids[i]), r(kids[j]))) out.push(`${id}: ${kids[i].className} overlaps ${kids[j].className}`);
