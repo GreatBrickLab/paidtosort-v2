@@ -7,6 +7,7 @@ import {cardView} from '../../../src/scanner/views';
 import {FixtureCatalog} from '../../../src/scanner/adapters/catalog';
 
 const cat = new FixtureCatalog();
+const ZONE = {time_zone: 'America/Chicago', locale: 'en-US', now: new Date('2026-11-29T18:00:00.000Z')}; // zone is required (no default)
 let seq = 0;
 const ev = (type, payload = {}) => ({seq: ++seq, type, payload, user_id: 'usr_sam_test', device_id: null, at: '2026-11-29T12:00:00.000Z'});
 const sure = part => ({status: 'ok', candidates: [{part_no: part, name: '', item_type: 'P', score: 0.93}]});
@@ -14,7 +15,7 @@ const close = {status: 'ok', candidates: [{part_no: '3001', name: 'Brick 2 x 4',
 const BASE = () => { seq = 0; return [ev('batch.created', {name: 'Sam', condition: 'U'}), ev('drawer.opened', {code: 'A1'}),
   ev('card.added', {card_id: 'crd_a', identify: sure('3001')}), ev('card.added', {card_id: 'crd_b', identify: close}),
   ev('card.added', {card_id: 'crd_c', identify: {status: 'none'}}), ev('card.added', {card_id: 'crd_d', identify: {status: 'error', error_code: 'id_service_error'}})]; };
-const views = events => { const s = reduce('bat_test', events); return s.cards.map(c => cardView(s, c, cat)); };
+const views = events => { const s = reduce('bat_test', events); return s.cards.map(c => cardView(s, c, cat, {zone: ZONE})); };
 const KEYS = ['id', 'state', 'qty', 'color_id', 'pick', 'allowed_decisions'];
 const pick = (cards, keys = KEYS) => cards.map(c => ({...Object.fromEntries(keys.map(k => [k, k === 'chips' ? c.colors.map(x => x.color_id) : c[k]])), part: c.chosen?.part_no ?? null}));
 

@@ -4,12 +4,15 @@ import { execFileSync } from 'node:child_process';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { SESSION_COOKIE, STANDARD_HEADERS } from '../src/platform/security';
 const SESSION = `${SESSION_COOKIE}=sess-test-value`;
-import { SPEC, type H, type Who, addCard, batchWithDrawer, cardForm, conforms, crop, setup } from './helpers/harness';
+import { PEOPLE, SPEC, type H, type Who, addCard, batchWithDrawer, cardForm, conforms, crop, setup } from './helpers/harness';
+import type { Principal } from '../src/platform/auth';
 
 let h: H;
 const f: Record<string, string> = {};
 beforeAll(async () => {
-  h = await setup();
+  // stray*: sorter A's own user with a store the registry does not know (or a non-string store id). Same user, so object
+  // checks would pass: only the store step can refuse them.
+  h = await setup({ people: { stray: { ...PEOPLE.sorterA, store_id: 'sto_unknownstore01' } as Principal, strayNum: { ...PEOPLE.sorterA, store_id: 42 } as unknown as Principal } });
   // A finished batch of sorter A with an export, then an open one with a card.
   const done = await batchWithDrawer(h, 'sorterA');
   const c1 = await addCard(h, done.batch.id);
@@ -159,6 +162,51 @@ describe('kit #3 across sorters (lists)', () => {
     expect(listA.json.data.every((b: any) => b.owner.id === 'usr_sam_test')).toBe(true);
     expect((await h.call('sorterA', 'GET', `/scanner/batches/${mine.json.id}`)).status).toBe(404);
     expect((await h.call('sorterB', 'GET', `/scanner/batches?status=finished`)).json.data).toEqual([]);
+  });
+});
+
+// LOCK unknown-store-fails-closed (A&S PR57 M1/M3): the store is resolved once, before any handler. A principal whose store the
+// registry does not know gets 403 problem+json `need: store` on every route in the table, by key and by cookie, and nothing
+// is written (re-reads of both batches' events, the card, the cards and the drawers are unchanged).
+describe('LOCK unknown-store-fails-closed', () => {
+  const snapshot = async () => ({
+    open: (await h.call('sorterA', 'GET', `/scanner/batches/${f.open}/events`)).json,
+    finished: (await h.call('sorterA', 'GET', `/scanner/batches/${f.finished}/events`)).json,
+    card: (await h.call('sorterA', 'GET', `/scanner/cards/${f.card}`)).json,
+    cards: (await h.call('sorterA', 'GET', `/scanner/batches/${f.open}/cards`)).json.data.length,
+    drawers: (await h.call('sorterA', 'GET', `/scanner/batches/${f.open}/drawers`)).json,
+    batches: (await h.call('sorterA', 'GET', '/scanner/batches')).json.data.length,
+  });
+  test('every route in the security table: 403 need store, problem+json, no data, nothing written', async () => {
+    const before = await snapshot();
+    for (const [op, r] of Object.entries(ROUTES)) {
+      for (const who of ['stray', 'strayNum']) for (const via of ['key', 'cookie'] as const) {
+        const res = await h.call(who, r.method, r.path(), { body: r.body?.(), form: r.form?.(), via, headers: via === 'cookie' ? { 'sec-fetch-site': 'same-origin' } : undefined });
+        expect(res.status, `${op} ${who} ${via}`).toBe(403);
+        expect(res.headers.get('content-type')).toBe('application/problem+json');
+        expect(res.json.code).toBe('forbidden'); expect(res.json.need, op).toBe('store'); NO_DATA(res.json);
+      }
+    }
+    expect(await snapshot()).toEqual(before);
+  });
+  test('refused PATCH card, POST card and POST drawer: a re-read shows no change', async () => {
+    // its own harness, so sorter A can open a fresh batch (one open batch per sorter)
+    const h = await setup({ people: { stray: { ...PEOPLE.sorterA, store_id: 'sto_unknownstore01' } as Principal } });
+    try {
+    const b = await batchWithDrawer(h, 'sorterA'); const bid = b.batch.id; const cid = (await addCard(h, bid)).json.id;
+    const card0 = (await h.call('sorterA', 'GET', `/scanner/cards/${cid}`)).json;
+    const cards0 = (await h.call('sorterA', 'GET', `/scanner/batches/${bid}/cards`)).json.data.length;
+    const drawers0 = (await h.call('sorterA', 'GET', `/scanner/batches/${bid}/drawers`)).json;
+    const patch = await h.call('stray', 'PATCH', `/scanner/cards/${cid}`, { body: { qty: card0.qty + 3 } });
+    const post = await h.call('stray', 'POST', `/scanner/batches/${bid}/cards`, { form: cardForm({}) });
+    const drawer = await h.call('stray', 'POST', `/scanner/batches/${bid}/drawers`, { body: { code: 'test-z9' } });
+    for (const x of [patch, post, drawer]) { expect(x.status).toBe(403); expect(x.json.need).toBe('store'); }
+    expect((await h.call('sorterA', 'GET', `/scanner/cards/${cid}`)).json).toEqual(card0);
+    expect((await h.call('sorterA', 'GET', `/scanner/batches/${bid}/cards`)).json.data.length).toBe(cards0);
+    expect((await h.call('sorterA', 'GET', `/scanner/batches/${bid}/drawers`)).json).toEqual(drawers0);
+    // the same write by the same user with a known store goes through (so the refusal above is the store step, not the request)
+    expect((await h.call('sorterA', 'PATCH', `/scanner/cards/${cid}`, { body: { qty: card0.qty + 3 } })).status).toBe(200);
+    } finally { await h.close(); }
   });
 });
 

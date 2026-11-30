@@ -2,6 +2,7 @@
 import type { Catalog } from './adapters/catalog';
 import { CURRENCY, toCents } from '../platform/conventions';
 import { figSuggestion } from './fig-value';
+import { type DisplayCtx, batchDisplay, cardDisplay } from './display';
 import { colorChoices, checkColorShown, colorSourceOf } from './color-guess';
 import { NAME_RULES_VERSION, colorNames, figNames, partNames, pieceNames } from './display-names';
 import { EMPTY_INDEX, type FigIndex, figMatch, foundPieces, missingFound, orderSuggestion } from './fig-completion';
@@ -27,13 +28,13 @@ export function summaryOf(s: BatchState, cat: Catalog) {
 /** Batch money (estimated value and its currency) is for team and admin only: sorters never see prices (Chris; Web Boss, Nov 29). */
 const money = (seesValue: boolean, cents: number | null) => (seesValue ? { estimated_value_cents: cents, currency: CURRENCY } : {});
 
-export function batchView(row: BatchRow, seesValue: boolean) {
+export function batchView(row: BatchRow, seesValue: boolean, zone: DisplayCtx) {
   const sum = JSON.parse(row.summary_json || '{}');
   return {
     id: row.id, object: 'batch' as const, name: row.name, status: row.status, condition: row.condition, note: sum.note ?? '',
     owner: { id: row.owner_user_id, name: sum.owner_name ?? '' }, counts: sum.counts, ...money(seesValue, sum.estimated_value_cents ?? null),
     current_drawer: sum.current_drawer ?? null, exports: sum.exports ?? 0, last_seq: row.last_seq, created_at: row.created_at,
-    updated_at: row.updated_at, finished_at: row.finished_at, processed_at: row.processed_at, name_rules_version: NAME_RULES_VERSION,
+    updated_at: row.updated_at, finished_at: row.finished_at, processed_at: row.processed_at, name_rules_version: NAME_RULES_VERSION, display: batchDisplay(row, zone),
   };
 }
 
@@ -84,7 +85,7 @@ export function valuesStatus(opts: { values?: boolean; seesValue?: boolean }) {
   const granted = requested && Boolean(opts.seesValue);
   return { requested, granted, reason: granted ? null : requested ? 'role' as const : 'not_requested' as const };
 }
-export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: boolean; seesValue?: boolean; seesFigValue?: boolean; figs?: FigIndex } = {}) {
+export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: boolean; seesValue?: boolean; seesFigValue?: boolean; figs?: FigIndex; zone: DisplayCtx }) {
   const p = chosen(c); const t = itemType(c); const color = cardColorId(c, cat);
   const badges: string[] = [];
   const choices = p && t === 'P' ? colorChoices(c.color_guess, p.part_no, cat.validColors(p.part_no)) : null;
@@ -134,6 +135,7 @@ export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: 
     completes: c.completes && c.decision === 'set_aside' ? matchView({ fig_card_id: c.completes.card_id, fig_batch_id: c.completes.batch_id, fig_name: c.completes.fig_name, batch_name: c.completes.batch_name, drawer_code: c.completes.drawer_code }) : null,
     name_rules_version: NAME_RULES_VERSION, created_at: c.created_at, updated_at: c.updated_at,
   };
+  out.display = cardDisplay(out as { created_at: string; drawer_code: string | null; photo_number: number | null; box: number | null }, opts.zone);
   out.values = valuesStatus(opts);
   if (opts.values && opts.seesValue) { out.value_cents = p ? toCents(cat.value(p.part_no, color)) : null; out.currency = CURRENCY; }
   // Order refs are team and admin only (the same fail-closed gate as batch money). A sorter never gets the key.
@@ -144,9 +146,9 @@ export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: 
   return out;
 }
 
-export function finishSummary(s: BatchState, cat: Catalog, row: BatchRow, seesValue: boolean) {
+export function finishSummary(s: BatchState, cat: Catalog, row: BatchRow, seesValue: boolean, zone: DisplayCtx) {
   const ls = lots(s, cat);
-  return { object: 'finish_summary' as const, batch: batchView(row, seesValue), parts: ls.reduce((n, l) => n + l.qty, 0), lots: ls.length,
+  return { object: 'finish_summary' as const, batch: batchView(row, seesValue, zone), parts: ls.reduce((n, l) => n + l.qty, 0), lots: ls.length,
     drawers: s.drawers.length, new_lots: ls.filter((l) => !cat.inStock(l.part_no, l.color_id)).length,
     held_figs: s.cards.filter((c) => c.held).length, ...money(seesValue, toCents(batchValue(s, cat))) };
 }
