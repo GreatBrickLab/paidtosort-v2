@@ -42,6 +42,7 @@ const OWNER_WRITES: Record<string, W> = {
   scannerUndoPartOut: { path: () => `/scanner/cards/${f.parted}/undo-part-out` },
   scannerHoldFig: { path: () => `/scanner/cards/${f.fig}/hold`, body: () => ({ reason: 'other' }) },
   scannerNeedHelp: { path: () => `/scanner/cards/${f.card}/need-help`, body: () => ({ text: 'help' }) },
+  scannerUseForFig: { path: () => `/scanner/cards/${f.card}/use-for-fig`, body: () => ({ fig_card_id: f.fig, fig_batch_id: f.open }) },
 };
 // Writes that are not "change your own batch": making a batch, and the admin-scoped export and processed routes.
 const NOT_OWNER_WRITES = ['scannerCreateBatch', 'scannerCreateExport', 'scannerMarkBatchProcessed'];

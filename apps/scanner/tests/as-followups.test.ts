@@ -112,7 +112,7 @@ describe('4. schema', () => {
     const sum = JSON.parse((await h.db.prepare('SELECT summary_json s FROM scan_batches WHERE id = ?').bind(batch.id).first<{ s: string }>())!.s);
     expect(sum).not.toHaveProperty('finds');
     expect(hold.status, hold.text).toBeLessThan(300);
-    expect(sum.finds_count).toEqual({ held: 1, parts_we_need: 0 });
+    expect(sum.finds_count).toEqual({ held: 1, parts_we_need: 0, fig_completion: 0 });
     expect(JSON.stringify(sum).length).toBeLessThan(4096);
     const list = await h.call('admin', 'GET', '/scanner/finds?type=held');
     expect(list.status, list.text).toBe(200); expect(list.json.data.map((f: any) => f.card_id)).toEqual([card.json.id]);

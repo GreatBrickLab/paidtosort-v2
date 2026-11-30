@@ -130,8 +130,12 @@ export const R = {
     description: 'Puts a parted-out fig back to undecided and removes the piece cards its part-out made (they leave every list, count, lot, find, summary and export; the event log keeps them). Only while none of those pieces is decided: else 409 `pieces_decided` with `decided`, `total` and `first_card_id`. 409 `not_a_minifig`, or `decision_not_allowed` when the fig is not parted out. A device cannot do this through the event log.',
     request: { ...W, params: CardParams }, responses: { 200: ok(S.UndoPartOutResult, 'The fig (undecided again) and the ids of the removed piece cards', true), ...problems(...WRITE_PROBLEMS) } }),
 
-  holdFig: createRoute({ method: 'post', path: '/scanner/cards/{card_id}/hold', operationId: 'scannerHoldFig', tags: ['scanner-minifigs'], summary: 'Hold a minifig that is missing a piece', description: 'Decision `set_aside` with `held` true; shows on the admin Held figs list; left out of export.',
+  holdFig: createRoute({ method: 'post', path: '/scanner/cards/{card_id}/hold', operationId: 'scannerHoldFig', tags: ['scanner-minifigs'], summary: 'Hold a minifig that is missing a piece', description: 'Decision `set_aside` with `held` true; shows on the admin Held figs list; left out of export. `missing` is optional: which of this fig\'s pieces are missing (each a piece of this fig in the catalog, else 400). A later scan of that part and color in the same owner\'s batches is offered for this fig.',
     request: { ...W, params: CardParams, body: jsonBody(S.HoldBody) }, responses: { 200: ok(S.Card, 'Held', true), ...problems(...WRITE_PROBLEMS) } }),
+
+  useForFig: createRoute({ method: 'post', path: '/scanner/cards/{card_id}/use-for-fig', operationId: 'scannerUseForFig', tags: ['scanner-minifigs'], summary: 'Use a found piece for a held fig',
+    description: 'Re-checks that this part and color is a missing piece of that held fig (same owner only), then sets this piece aside with a link to the fig. Never writes into the fig\'s batch. The piece shows on the admin finds list as `fig_completion`. 409 `no_fig_match` when it is not (or no longer) a match; `decision_not_allowed` when the card cannot be set aside or is wanted elsewhere. A device cannot do this through the event log.',
+    request: { ...W, params: CardParams, body: jsonBody(S.UseForFigBody) }, responses: { 200: ok(S.Card, 'Set aside for that fig', true), ...problems(...WRITE_PROBLEMS) } }),
 
   needHelp: createRoute({ method: 'post', path: '/scanner/cards/{card_id}/need-help', operationId: 'scannerNeedHelp', tags: ['scanner-cards'], summary: 'Unknown part: Need help in one tap', description: 'Decision `unknown` with the help text. No tracking. Posting to the team help feed is a platform hook, not built here.',
     request: { ...W, params: CardParams, body: jsonBody(S.NeedHelpBody) }, responses: { 200: ok(S.Card, 'Marked unknown', true), ...problems(...WRITE_PROBLEMS) } }),
@@ -148,8 +152,8 @@ export const R = {
     responses: { 200: { description: 'The file', headers: { 'Content-Disposition': { schema: { type: 'string' }, description: 'attachment; filename="scan-<batch>-YYYYMMDD-HHMM.<ext>" (Chicago time)' } },
       content: { 'application/xml': { schema: z.string() }, 'text/csv': { schema: z.string() }, 'application/json': { schema: S.ExportJson } } }, ...problems(400, 401, 403, 404) } }),
 
-  listFinds: createRoute({ method: 'get', path: '/scanner/finds', operationId: 'scannerListFinds', tags: ['scanner-finds'], summary: 'Admin lists: held figs, wanted parts found', description: 'Scope `batches:read_all`. `type=parts_we_need` is Wanted found: a set-aside part on Parts We Need (`reason` `parts_we_need`) or an open order (`reason` `order`, with `order_ref`). Newest first. No amounts.',
-    request: { query: z.object({ type: z.enum(['held', 'parts_we_need']).openapi({ param: { name: 'type', in: 'query' } }), limit: LimitParam, cursor: CursorParam }) },
+  listFinds: createRoute({ method: 'get', path: '/scanner/finds', operationId: 'scannerListFinds', tags: ['scanner-finds'], summary: 'Admin lists: held figs, wanted parts found, pieces found for held figs', description: 'Scope `batches:read_all`. `type=parts_we_need` is Wanted found: a set-aside part on Parts We Need (`reason` `parts_we_need`) or an open order (`reason` `order`, with `order_ref`). `type=fig_completion` is a piece set aside for a held fig, with the fig\'s batch and drawer (`fig_*`). Newest first. No amounts.',
+    request: { query: z.object({ type: z.enum(['held', 'parts_we_need', 'fig_completion']).openapi({ param: { name: 'type', in: 'query' } }), limit: LimitParam, cursor: CursorParam }) },
     responses: { 200: ok(FindList, 'Finds'), ...problems(400, 401, 403) } }),
 
   getSpec: createRoute({ method: 'get', path: '/scanner/openapi.json', operationId: 'scannerGetSpec', tags: ['scanner-meta'], summary: 'This contract as JSON', description: 'The scanner part of the platform spec (DRAFT 1).',

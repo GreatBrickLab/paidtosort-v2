@@ -2,6 +2,7 @@
 import type { Catalog } from './adapters/catalog';
 import { CURRENCY, toCents } from '../platform/conventions';
 import { figSuggestion } from './fig-value';
+import { EMPTY_INDEX, type FigIndex, figMatch, orderSuggestion } from './fig-completion';
 import {
   type BatchState, type Card, allowedDecisions, batchValue, cardColorId, cardState, chosen, counts, finds, itemType, wantedKind,
   lots, mergesInto,
@@ -12,7 +13,8 @@ export interface BatchRow {
   summary_json: string; created_at: string; updated_at: string; finished_at: string | null; processed_at: string | null; processed_by: string | null;
 }
 
-const findCounts = (fs: Record<string, unknown>[]) => ({ held: fs.filter((f) => f.type === 'held').length, parts_we_need: fs.filter((f) => f.type === 'parts_we_need').length });
+const findCounts = (fs: Record<string, unknown>[]) => ({ held: fs.filter((f) => f.type === 'held').length, parts_we_need: fs.filter((f) => f.type === 'parts_we_need').length,
+  fig_completion: fs.filter((f) => f.type === 'fig_completion').length });
 
 /** The cached summary stored in scan_batches.summary_json, rebuilt on every append. Counts only (bounded size, ADR 0009). */
 export function summaryOf(s: BatchState, cat: Catalog) {
@@ -41,7 +43,7 @@ export function drawerViews(s: BatchState) {
 const RARE: [number, 'rare_20' | 'rare_5' | 'rare_1'][] = [[20, 'rare_20'], [5, 'rare_5'], [1, 'rare_1']];
 
 /** Slice 6c.2 (L-54): the fig and part-out values, the suggestion and each piece's value. The only fig money maths is in the Catalog. */
-function minifigValues(s: BatchState, c: Card, figNo: string, pieces: { part_no: string; color_id: number; qty: number }[], cat: Catalog) {
+function minifigValues(s: BatchState, c: Card, figNo: string, pieces: { part_no: string; color_id: number; qty: number }[], cat: Catalog, seesValue: boolean) {
   const fig = cat.figValue(figNo); const out = cat.partOutValue(figNo);
   // A piece is a new lot when it is not in stock and no other approved card in this batch (not this fig's own pieces) has it.
   const inBatch = (no: string, color: number) => s.cards.some((x) => x.id !== c.id && x.parent_card_id !== c.id && cardState(x) === 'approved' && chosen(x)?.part_no === no && cardColorId(x, cat) === color);
@@ -49,16 +51,32 @@ function minifigValues(s: BatchState, c: Card, figNo: string, pieces: { part_no:
   const sug = figSuggestion({ fig, partOut: out.total, piecesKnown: out.pieces_known, newLotPieces: newLots });
   return { fig_value_cents: toCents(fig), part_out_value_cents: toCents(out.total), currency: CURRENCY, suggestion: sug.suggestion, suggestion_reason: sug.reason,
     pieces_known: out.pieces_known, pieces_valued: out.pieces_valued, new_lot_pieces: newLots,
-    piece_values: pieces.map((x) => ({ part_no: x.part_no, color_id: x.color_id, value_cents: toCents(cat.value(x.part_no, x.color_id)) })) };
+    piece_values: pieces.map((x) => ({ part_no: x.part_no, color_id: x.color_id, value_cents: toCents(cat.value(x.part_no, x.color_id)) })),
+    ...(seesValue && c.held && c.missing?.length ? heldOrder(c, fig, out.total, cat) : {}) };
 }
 
-export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: boolean; seesValue?: boolean; seesFigValue?: boolean } = {}) {
+/** Slice 6c.4 (L-56), team and admin only: the missing pieces' cost, the fig after ordering them, the pieces still here, and which way to go. */
+function heldOrder(c: Card, fig: number | null, partOut: number | null, cat: Catalog) {
+  const costs = c.missing!.map((m) => { const v = cat.value(m.part_no, m.color_id); return v === null ? null : v * m.qty; });
+  const missing = costs.some((v) => v === null) ? null : Math.round(costs.reduce((n: number, v) => n + (v as number), 0) * 100) / 100;
+  const o = orderSuggestion(fig, partOut, missing);
+  return { missing_value_cents: toCents(missing), net_if_ordered_cents: toCents(o.net), present_parts_value_cents: toCents(o.present), order_suggestion: o.suggestion };
+}
+
+/** One match a card can show, by the order Web Boss set (Nov 30): an open order, then finishing a held fig, then Parts We Need. */
+const matchView = (m: { fig_card_id: string; fig_batch_id: string; fig_name: string; batch_name: string; drawer_code: string }) =>
+  ({ fig_card_id: m.fig_card_id, fig_batch_id: m.fig_batch_id, fig_name: m.fig_name, batch_name: m.batch_name, drawer_code: m.drawer_code });
+
+export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: boolean; seesValue?: boolean; seesFigValue?: boolean; figs?: FigIndex } = {}) {
   const p = chosen(c); const t = itemType(c); const color = cardColorId(c, cat);
   const badges: string[] = [];
   const kind = p && t === 'P' ? wantedKind(c, cat) : null;
+  const match = p && t === 'P' ? figMatch(s, c, cat, opts.figs ?? EMPTY_INDEX) : null;
   if (p && t === 'P') {
-    if (kind === 'order') badges.push('order_needs');
-    else if (kind === 'parts_we_need') badges.push('parts_we_need');
+    // One badge. Which list wants the part (an order or Parts We Need) is team and admin only; a sorter sees `wanted` (A&S #43 I1).
+    if (kind === 'order') badges.push(opts.seesValue ? 'order_needs' : 'wanted');
+    else if (match || (c.completes && c.decision === 'set_aside')) badges.push('held_fig');
+    else if (kind === 'parts_we_need') badges.push(opts.seesValue ? 'parts_we_need' : 'wanted');
     else {
       if (!cat.inStock(p.part_no, color) && !mergesInto(s, c, cat)) badges.push('new_lot');
       if (!c.color_edited) badges.push('check_color');
@@ -72,7 +90,7 @@ export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: 
   const colors = p && t === 'P' ? cat.validColors(p.part_no).slice(0, 3).map((id) => ({ color_id: id, name: cat.colorName(id), score: null })) : [];
   const figPieces = t === 'M' && p ? cat.figPieces(p.part_no) : null;
   let minifig = null;
-  if (figPieces && p && opts.seesFigValue) minifig = minifigValues(s, c, p.part_no, figPieces, cat);
+  if (figPieces && p && opts.seesFigValue) minifig = minifigValues(s, c, p.part_no, figPieces, cat, Boolean(opts.seesValue));
   const photo = c.photo_id ? s.photos.find((x) => x.id === c.photo_id) : undefined;
   const identify: Record<string, unknown> = { status: c.identify.status };
   if (c.identify.candidates) identify.candidates = c.identify.candidates;
@@ -85,7 +103,10 @@ export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: 
     colors, note: c.note, badges, allowed_decisions: allowedDecisions(c, cat), held: c.held, hold_reason: c.hold_reason, help_text: c.help_text,
     merges_into: mergesInto(s, c, cat), fig_piece_count: figPieces ? figPieces.length : null,
     fig_pieces: figPieces ? figPieces.map((x) => ({ part_no: x.part_no, name: cat.part(x.part_no)?.name ?? '', color_id: x.color_id, color_name: cat.colorName(x.color_id), qty: x.qty })) : null,
-    minifig, created_at: c.created_at, updated_at: c.updated_at,
+    minifig, missing_pieces: c.held && c.missing?.length ? c.missing.map((m) => ({ part_no: m.part_no, name: cat.part(m.part_no)?.name ?? '', color_id: m.color_id, color_name: cat.colorName(m.color_id), qty: m.qty })) : null,
+    fig_match: match ? matchView(match) : null,
+    completes: c.completes && c.decision === 'set_aside' ? matchView({ fig_card_id: c.completes.card_id, fig_batch_id: c.completes.batch_id, fig_name: c.completes.fig_name, batch_name: c.completes.batch_name, drawer_code: c.completes.drawer_code }) : null,
+    created_at: c.created_at, updated_at: c.updated_at,
   };
   if (opts.values && opts.seesValue) { out.value_cents = p ? toCents(cat.value(p.part_no, color)) : null; out.currency = CURRENCY; }
   // Order refs are team and admin only (the same fail-closed gate as batch money). A sorter never gets the key.

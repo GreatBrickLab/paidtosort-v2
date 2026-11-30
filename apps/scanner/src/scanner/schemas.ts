@@ -23,7 +23,7 @@ export const BatchStatus = z.enum(['open', 'finished', 'processed']).openapi('Sc
 export const Condition = z.enum(['U', 'N']).openapi('ScannerCondition', { description: 'U = used, N = new' });
 export const CardState = z.enum(['identifying', 'pending', 'check_by_hand', 'no_match', 'error', 'approved', 'dropped', 'set_aside', 'unknown', 'parted_out']).openapi('ScannerCardState');
 export const Decision = z.enum(['approved', 'dropped', 'set_aside', 'unknown']).openapi('ScannerDecision');
-export const Badge = z.enum(['new_lot', 'check_color', 'check_mold', 'rare_1', 'rare_5', 'rare_20', 'parts_we_need', 'order_needs']).openapi('ScannerBadge', { description: 'The rare_* tiers show a value, so they are sent to the team and admin roles only: never to sorters. parts_we_need and order_needs are the quiet wanted flags (L-55).' });
+export const Badge = z.enum(['new_lot', 'check_color', 'check_mold', 'rare_1', 'rare_5', 'rare_20', 'parts_we_need', 'order_needs', 'wanted', 'held_fig']).openapi('ScannerBadge', { description: 'The rare_* tiers show a value, so they are sent to the team and admin roles only: never to sorters. A wanted part has one quiet flag (L-55): team and admin get parts_we_need or order_needs; a sorter gets wanted for both. held_fig: this part finishes one of the batch owner\'s held figs (L-56). One of these at most: an open order, then a held fig, then Parts We Need.' });
 export const Scope = z.enum(['scan:write', 'batches:read', 'batches:read_all', 'exports:create', 'batches:process']).openapi('ApiKeyScope');
 
 export const Problem = z.object({
@@ -64,6 +64,8 @@ export const Identify = z.object({
 
 export const Color = z.object({ color_id: z.number().int().min(0), name: z.string(), score: z.number().min(0).max(1).nullable() }).openapi('ScannerColor');
 
+const FigLink = z.object({ fig_card_id: CardId, fig_batch_id: BatchId, fig_name: z.string(), batch_name: z.string(), drawer_code: z.string() }).strict().openapi('ScannerFigLink');
+
 export const Card = z.object({
   id: CardId, object: z.literal('card'), batch_id: BatchId, photo_id: orNull(PhotoId),
   photo_number: z.number().int().nullable().openapi({ description: 'For "Photo 1 · box 4"' }), box: z.number().int().min(1).nullable(),
@@ -78,8 +80,13 @@ export const Card = z.object({
     .openapi({ description: 'The pieces in this minifig, for everyone (no values). null for parts.' }),
   minifig: z.object({ fig_value_cents: Cents, part_out_value_cents: Cents, currency: Currency, suggestion: z.enum(['keep', 'part_out']).nullable(),
     suggestion_reason: z.enum(['higher', 'close', 'missing_values']), pieces_known: z.number().int().min(0), pieces_valued: z.number().int().min(0), new_lot_pieces: z.number().int().min(0),
-    piece_values: z.array(z.object({ part_no: z.string(), color_id: z.number().int().min(0), value_cents: Cents })) }).nullable()
-    .openapi({ description: 'This minifig card\'s own values (whole fig, each piece, the parts total) and the keep / part-out suggestion. Sent to the sorter, team and admin roles by name (Chris, Nov 29 9:16 PM); any other role gets null. null for parts. Batch, finish and per-part values stay team and admin only.' }),
+    piece_values: z.array(z.object({ part_no: z.string(), color_id: z.number().int().min(0), value_cents: Cents })),
+    missing_value_cents: Cents.optional(), net_if_ordered_cents: Cents.optional(), present_parts_value_cents: Cents.optional(), order_suggestion: z.enum(['order_piece', 'part_out']).nullable().optional() }).nullable()
+    .openapi({ description: 'This minifig card\'s own values (whole fig, each piece, the parts total) and the keep / part-out suggestion. Sent to the sorter, team and admin roles by name (Chris, Nov 29 9:16 PM); any other role gets null. null for parts. Batch, finish and per-part values stay team and admin only. On a held fig with named missing pieces, team and admin also get missing_value_cents, net_if_ordered_cents, present_parts_value_cents and order_suggestion (L-56); sorters never do.' }),
+  missing_pieces: z.array(z.object({ part_no: z.string(), name: z.string(), color_id: z.number().int().min(0), color_name: z.string(), qty: z.number().int().min(1) })).max(10).nullable()
+    .openapi({ description: 'The pieces a held fig is missing, when the sorter named them. null otherwise. No values.' }),
+  fig_match: orNull(FigLink).openapi({ description: 'The batch owner\'s held fig this undecided part would finish, or null. Same owner only (L-56).' }),
+  completes: orNull(FigLink).openapi({ description: 'The held fig this set-aside piece was used for, or null.' }),
   order_refs: z.array(z.string().min(1).max(40)).max(10).optional().openapi({ description: 'Open-order references for this part. Sent only to the team and admin roles, and only on an order_needs card. Omitted for sorters. No amounts.' }),
   value_cents: Cents.optional().openapi({ description: 'Per-part value, only with include[]=values and only for the team and admin roles: never sent to sorters.' }),
   currency: Currency.optional().openapi({ description: 'Sent with value_cents (team and admin only).' }),
@@ -127,9 +134,11 @@ export const ExportJson = z.object({
 }).openapi('ScannerExportFile');
 
 export const Find = z.object({
-  object: z.literal('find'), type: z.enum(['held', 'parts_we_need']), card_id: CardId, batch_id: BatchId, batch_name: z.string(),
+  object: z.literal('find'), type: z.enum(['held', 'parts_we_need', 'fig_completion']), card_id: CardId, batch_id: BatchId, batch_name: z.string(),
   part_no: z.string().nullable(), name: z.string(), color_id: z.number().int().nullable(), drawer_code: DrawerCode, reason: z.string().nullable(),
   order_ref: z.string().max(40).nullable().openapi({ description: 'The open order this set-aside part is for, or null. This list is team and admin only. No amount.' }),
+  fig_card_id: orNull(CardId), fig_batch_id: orNull(BatchId), fig_batch_name: z.string().nullable(), fig_drawer_code: z.string().nullable(), fig_name: z.string().nullable()
+    .openapi({ description: 'fig_completion only: the held fig this piece was found for, in its own batch and drawer. null otherwise.' }),
   at: Timestamp,
 }).openapi('ScannerFind');
 
@@ -168,7 +177,11 @@ export const DecisionBody = z.object({ state: Decision }).strict().openapi('Scan
 export const PartOutBody = z.object({
   pieces: z.array(z.object({ part_no: PartNo, color_id: z.number().int().min(0), qty: z.number().int().min(1).max(99).optional(), name: z.string().max(200).optional() }).strict()).min(1).max(50).optional(),
 }).strict().openapi('ScannerPartOutRequest');
-export const HoldBody = z.object({ reason: z.enum(['missing_piece', 'other']) }).strict().openapi('ScannerHoldRequest');
+export const HoldBody = z.object({ reason: z.enum(['missing_piece', 'other']),
+  missing: z.array(z.object({ part_no: PartNo, color_id: z.number().int().min(0), qty: z.number().int().min(1).max(99) }).strict()).min(1).max(10).optional()
+    .openapi({ description: 'Optional (slice 6c.4): which of this fig\'s pieces are missing. Each must be a piece of this fig in the catalog, else 400.' }),
+}).strict().openapi('ScannerHoldRequest');
+export const UseForFigBody = z.object({ fig_card_id: CardId, fig_batch_id: BatchId }).strict().openapi('ScannerUseForFigRequest');
 export const NeedHelpBody = z.object({ text: z.string().trim().min(1).max(500) }).strict().openapi('ScannerNeedHelpRequest');
 export const CreateExportBody = z.object({ format: z.enum(['bsx', 'csv', 'json']) }).strict().openapi('ScannerCreateExportRequest');
 export const AppendEventsBody = z.object({
