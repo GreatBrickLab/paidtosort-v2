@@ -29,18 +29,20 @@ export const Scope = z.enum(['scan:write', 'batches:read', 'batches:read_all', '
 export const Problem = z.object({
   type: z.string().url(), title: z.string(), status: z.number().int().min(400).max(599), code: z.string(),
   detail: z.string().optional(), instance: z.string().optional(), request_id: z.string(),
-  need: z.string().optional().openapi({ description: 'Missing scope, or `owner`' }),
+  need: z.string().optional().openapi({ description: 'What is missing: a scope (e.g. `batches:read`), `owner`, `role` (no scanner role yet) or `store` (the account is not linked to a known store).' }),
   batch_id: BatchId.optional(), card_id: CardId.optional(), first_card_id: CardId.optional(), count: z.number().int().optional(),
   decided: z.number().int().optional(), total: z.number().int().optional(),
   retry_after_s: z.number().int().min(0).optional(), limit: z.union([z.enum(['hourly', 'minute', 'global_minute', 'global_hourly']), z.number().int()]).optional(),
   errors: z.array(z.object({ field: z.string(), message: z.string() })).optional(),
 }).passthrough().openapi('Problem', { description: 'RFC 9457 problem details with `code` and `request_id` extension members (one error contract, platform base #5)' });
 
+/** One IANA time zone pattern for the store and every display object (review of #57, N2). */
+const TimeZone = z.string().regex(/^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/);
 export const Store = z.object({
   object: z.literal('store'),
   id: z.string().regex(/^sto_[a-z0-9]{10,32}$/).openapi({ description: 'Opaque store id. Taken from the signed-in account, never from a request value.', example: 'sto_examplestore' }),
   name: z.string().min(1).max(80).openapi({ example: 'Example Store' }),
-  time_zone: z.string().regex(/^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/).openapi({ description: 'The store\'s IANA time zone, used only for server-made display text. API timestamps stay UTC.', example: 'America/Chicago' }),
+  time_zone: TimeZone.openapi({ description: 'The store\'s IANA time zone, used only for server-made display text. API timestamps stay UTC.', example: 'America/Chicago' }),
   currency: z.string().regex(/^[A-Z]{3}$/).openapi({ description: 'ISO 4217 code for money amounts (integer cents).', example: 'USD' }),
   locale: z.string().regex(/^[a-z]{2,3}(-[A-Z]{2})?$/).openapi({ description: 'BCP 47 tag for display text.', example: 'en-US' }),
 }).openapi('ScannerStore', { description: 'The calling account\'s store settings (card-data v2 step 4). The store is bound from the credential through the tenant-scoped helper; any store id sent in a query, header or body is ignored.' });
@@ -109,20 +111,19 @@ export const ValuesStatus = z.object({
   reason: z.enum(VALUES_REASONS).nullable().openapi({ 'x-extensible': true, description: 'Why values were not sent; null when granted. `not_requested`: no `include[]=values`. `role`: the caller\'s role may not see part values (sorters). `store_policy`: reserved, not sent yet (no per-store value policy exists). Clients must handle unknown reasons as "not granted".' }),
 }).openapi('ScannerValuesStatus', { description: 'Outcome of `include[]=values`, so a client can tell "not requested", "refused" and "no price data" apart without guessing from missing fields. UI rule: part values are shown only in the fig value area; a client must not render `value_cents` anywhere else, and sorters see money only there.' });
 
-const TimeZone = z.string().regex(/^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/).openapi({ description: 'The store\'s IANA time zone used for the text (from GET /scanner/store).', example: 'America/Chicago' });
 export const CardDisplay = z.object({
   drawer_label: z.string().nullable().openapi({ description: 'Null when the card has no drawer.', example: 'Drawer TEST-A1' }),
   photo_label: z.string().nullable().openapi({ description: 'Null when the card has no photo. Without a box: "Photo 1".', example: 'Photo 1 · box 4' }),
   created_at_text: z.string().openapi({ example: 'Nov 30, 6:41 AM' }),
   created_at_local: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/).openapi({ description: '`created_at` with the store\'s UTC offset at that moment (RFC 3339, whole seconds).', example: '2026-11-30T06:41:00-06:00' }),
-  time_zone: TimeZone,
+  time_zone: TimeZone.openapi({ description: 'The store\'s IANA time zone used for the text (from GET /scanner/store).', example: 'America/Chicago' }),
 }).strict().openapi('ScannerCardDisplay', { description: 'Server-made display text in the store\'s time zone and locale (card-data v2 step 5). Show it as-is; never recompute it. Raw values (`created_at` in UTC, `drawer_code`, `photo_number`, `box`) stay on the card.' });
 export const BatchDisplay = z.object({
   name: z.string().max(60).openapi({ description: 'Same as `batch.name` (the server already made the L-02 auto-name).' }),
   created_at_text: z.string().openapi({ example: 'Mon Nov 30, 6:12 AM' }),
   finished_at_text: z.string().nullable().openapi({ description: 'Null until the batch is finished.' }),
   processed_at_text: z.string().nullable().openapi({ description: 'Null until the batch is processed.' }),
-  time_zone: TimeZone,
+  time_zone: TimeZone.openapi({ description: 'The store\'s IANA time zone used for the text (from GET /scanner/store).', example: 'America/Chicago' }),
 }).strict().openapi('ScannerBatchDisplay', { description: 'Server-made display text in the store\'s time zone and locale (card-data v2 step 5). Raw UTC times stay on the batch.' });
 
 export const Card = z.object({

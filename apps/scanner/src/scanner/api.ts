@@ -37,7 +37,7 @@ registerProblemTitles({
 
 export interface ScannerDeps { db: D1Database; catalog: Catalog; recognizer: Recognizer; now?: () => Date; identifyHourlyLimit?: number; identifyPerMinuteLimit?: number; identifyGlobalPerMinute?: number; identifyGlobalPerHour?: number; eventsPerBatch?: number; writeAttempts?: number; identifyPurgeChance?: number; spec: unknown; rateLimit?: RateLimitHook; stores?: StoreRegistry }
 import { type StoreRegistry, storeOf } from './tenant';
-import { zoneOf } from './display';
+import { type DisplayCtx, zoneOf } from './display';
 import { ID_LIMITS, MAX_EVENTS_PER_BATCH, WRITE_LIMITS } from './limits';
 const MAX_CROP = ID_LIMITS.maxCropBytes;
 
@@ -151,8 +151,8 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
   const seesValue = (c: Ctx) => ['team', 'admin'].includes(principalOf(c).role);
   const includeValues = (c: Ctx) => (valid(c, 'query')?.['include[]'] ?? []).includes('values');
   const seesFigValue = (c: Ctx) => seesFigValues(principalOf(c).role); // L-40 narrowed for the minifig object only (L-54)
-  // Display text uses the caller's store zone and locale, bound from the principal (card-data v2 step 5).
-  const zone = (c: Ctx) => zoneOf(storeOf(principalOf(c), getDeps(c).stores));
+  // Display text uses the caller's store zone and locale, bound from the principal (card-data v2 step 5), and the request clock.
+  const zone = (c: Ctx): DisplayCtx => ({ ...zoneOf(storeOf(principalOf(c), getDeps(c).stores)), now: env(c).now() });
   const cardOut = (c: Ctx, s: BatchState, card: Card) => cardView(s, card, env(c).catalog, { values: includeValues(c), seesValue: seesValue(c), seesFigValue: seesFigValue(c), figs: figsOf.get(c) ?? EMPTY_INDEX, zone: zone(c) });
 
   // ---------- me ----------

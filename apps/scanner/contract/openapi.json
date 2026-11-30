@@ -458,7 +458,7 @@
           },
           "need": {
             "type": "string",
-            "description": "Missing scope, or `owner`"
+            "description": "What is missing: a scope (e.g. `batches:read`), `owner`, `role` (no scanner role yet) or `store` (the account is not linked to a known store)."
           },
           "batch_id": {
             "$ref": "#/components/schemas/ScannerBatchId"

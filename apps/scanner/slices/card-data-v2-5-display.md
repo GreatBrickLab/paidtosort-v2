@@ -29,3 +29,14 @@ API only. No auth-seam, key, scope, database schema, table or binding change, an
 - another zone and locale (Berlin, Kolkata +05:30); the null cases for both labels;
 - route checks on card, list, batch, expand, batch list and finish.
 - The reducer is untouched, and the rules and reducer tests are still green.
+
+## Follow-up (stacked on #57 at cb12450): year, and API review #57 N1, N2, N4
+
+- **Year** (display addendum, review Q1): `created_at_text` and the batch `*_text` fields add the year when the time's local year
+  differs from the current local year in the store zone: "Nov 30, 2025, 6:41 AM", "Mon Nov 30, 2025, 6:12 AM". The current time
+  is the request clock (`deps.now`). Both years are local, not UTC (2026-01-01T03:00Z is Dec 31, 2025 in Chicago).
+- **N1:** `cardView` needs `zone` (now a `DisplayCtx`: zone, locale and clock), the same as `batchView` and `finishSummary`.
+  `DEFAULT_ZONE` is gone, so a new caller can't silently get Chicago time.
+- **N2:** one `TimeZone` schema serves `ScannerStore.time_zone` and both display objects.
+- **N4:** the `need` field text in the problem schema now lists a scope, `owner`, `role` and `store`.
+- Not here: N3 (validate zones once stores move to a table) and N5 (the CHANGELOG line, queued for the docs PR).

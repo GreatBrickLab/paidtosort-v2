@@ -2,9 +2,11 @@
 // store's time zone and locale. Raw UTC fields are unchanged.
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { type H, addCard, batchWithDrawer, conforms, setup } from './helpers/harness';
-import { DEFAULT_ZONE, batchDisplay, cardDisplay, drawerLabel, localTimestamp, photoLabel, timeText } from '../src/scanner/display';
+import { batchDisplay, cardDisplay, drawerLabel, localTimestamp, photoLabel, timeText } from '../src/scanner/display';
 
 const CHI = { time_zone: 'America/Chicago', locale: 'en-US' };
+const NOW = new Date('2026-11-30T20:00:00Z');
+const CHI_NOW = { ...CHI, now: NOW };
 
 describe('formatting in America/Chicago', () => {
   test('across the DST change (2026-11-01): same wall clock, different offsets', () => {
@@ -40,17 +42,36 @@ describe('formatting in America/Chicago', () => {
     expect(t).toMatch(/13:41/); expect(t).not.toMatch(/[\u202f\u00a0]/);
     expect(localTimestamp('2026-11-30T12:41:00Z', 'Asia/Kolkata')).toBe('2026-11-30T18:11:00+05:30');
   });
+  test('the year is added only when the local year differs from now\'s local year in the store zone (display addendum)', () => {
+    expect(timeText('2025-11-30T12:41:00Z', CHI, false, NOW)).toBe('Nov 30, 2025, 6:41 AM');
+    expect(timeText('2025-11-30T12:12:00Z', CHI, true, NOW)).toBe('Sun Nov 30, 2025, 6:12 AM');
+    expect(timeText('2026-11-30T12:41:00Z', CHI, false, NOW)).toBe('Nov 30, 6:41 AM');
+    // Local years, not UTC years: 2026-01-01T03:00Z is Dec 31, 2025 in Chicago.
+    expect(timeText('2026-01-01T03:00:00Z', CHI, false, NOW)).toBe('Dec 31, 2025, 9:00 PM');
+    // ...and a "now" of 2027-01-01T03:00Z is still 2026 in Chicago, so a 2026 time has no year.
+    expect(timeText('2026-02-01T12:00:00Z', CHI, false, new Date('2027-01-01T03:00:00Z'))).toBe('Feb 1, 6:00 AM');
+    expect(timeText('2026-02-01T12:00:00Z', CHI, false, new Date('2027-01-01T06:00:00Z'))).toBe('Feb 1, 2026, 6:00 AM');
+    // A time in the future year too (clock skew between devices).
+    expect(timeText('2027-01-02T12:00:00Z', CHI, false, NOW)).toBe('Jan 2, 2027, 6:00 AM');
+    // Without now (formatting helpers only), no year.
+    expect(timeText('2025-11-30T12:41:00Z', CHI)).toBe('Nov 30, 6:41 AM');
+    const old = { name: 'Old', created_at: '2025-11-30T12:12:00Z', finished_at: '2025-12-01T13:00:00Z', processed_at: '2026-01-02T15:00:00Z' };
+    expect(batchDisplay(old, CHI_NOW)).toEqual({ name: 'Old', created_at_text: 'Sun Nov 30, 2025, 6:12 AM', finished_at_text: 'Mon Dec 1, 2025, 7:00 AM',
+      processed_at_text: 'Fri Jan 2, 9:00 AM', time_zone: 'America/Chicago' });
+    expect(cardDisplay({ created_at: '2025-11-30T12:41:00Z', drawer_code: 'A1', photo_number: 1, box: 4 }, CHI_NOW).created_at_text).toBe('Nov 30, 2025, 6:41 AM');
+    const de = timeText('2025-11-30T12:41:00Z', { time_zone: 'Europe/Berlin', locale: 'de-DE' }, false, NOW);
+    expect(de).toMatch(/2025/); expect(de).not.toMatch(/[\u202f\u00a0]/);
+  });
   test('labels and their null cases', () => {
     expect(drawerLabel('TEST-A1')).toBe('Drawer TEST-A1');
     expect(drawerLabel(null)).toBeNull(); expect(drawerLabel('')).toBeNull();
     expect(photoLabel(1, 4)).toBe('Photo 1 · box 4');
     expect(photoLabel(2, null)).toBe('Photo 2');
     expect(photoLabel(null, 4)).toBeNull(); expect(photoLabel(null, null)).toBeNull();
-    expect(cardDisplay({ created_at: '2026-11-30T12:41:00Z', drawer_code: null, photo_number: null, box: null }, CHI))
+    expect(cardDisplay({ created_at: '2026-11-30T12:41:00Z', drawer_code: null, photo_number: null, box: null }, CHI_NOW))
       .toEqual({ drawer_label: null, photo_label: null, created_at_text: 'Nov 30, 6:41 AM', created_at_local: '2026-11-30T06:41:00-06:00', time_zone: 'America/Chicago' });
-    expect(batchDisplay({ name: 'Sam 11-30-26', created_at: '2026-11-30T12:12:00Z', finished_at: null, processed_at: null }, CHI))
+    expect(batchDisplay({ name: 'Sam 11-30-26', created_at: '2026-11-30T12:12:00Z', finished_at: null, processed_at: null }, CHI_NOW))
       .toEqual({ name: 'Sam 11-30-26', created_at_text: 'Mon Nov 30, 6:12 AM', finished_at_text: null, processed_at_text: null, time_zone: 'America/Chicago' });
-    expect(DEFAULT_ZONE).toEqual(CHI);
   });
 });
 
@@ -93,3 +114,22 @@ describe('display on API answers', () => {
     expect(fb.display.finished_at_text).toBe(timeText(fb.finished_at, CHI, true));
   });
 });
+
+describe('the year uses the request clock (deps.now)', () => {
+  let h: H; let clock = new Date('2025-11-30T12:41:00Z');
+  beforeAll(async () => { h = await setup({ now: () => clock }); });
+  afterAll(async () => { await h.close(); });
+  test('a card and batch made in 2025 show 2025 once the clock is in 2026', async () => {
+    const { batch } = await batchWithDrawer(h, 'sorterA');
+    const c = await addCard(h, batch.id, 'part=3001,score=0.9');
+    expect(c.status, c.text).toBe(201);
+    expect(c.json.display.created_at_text).not.toMatch(/2025/);
+    clock = new Date('2026-11-30T20:00:00Z');
+    const r = conforms(await h.call('sorterA', 'GET', `/scanner/cards/${c.json.id}`), 'GET', '/scanner/cards/{card_id}');
+    expect(r.json.display.created_at_text).toBe(timeText(r.json.created_at, CHI, false, clock));
+    expect(r.json.display.created_at_text).toMatch(/, 2025, /);
+    const b = await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}`);
+    expect(b.json.display.created_at_text).toMatch(/, 2025, /);
+  });
+});
+
