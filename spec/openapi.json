@@ -4944,7 +4944,7 @@
           },
           "need": {
             "type": "string",
-            "description": "Missing scope, or `owner`"
+            "description": "What is missing: a scope (e.g. `batches:read`), `owner`, `role` (no scanner role yet) or `store` (the account is not linked to a known store)."
           },
           "batch_id": {
             "$ref": "#/components/schemas/ScannerBatchId"
@@ -5208,6 +5208,9 @@
           "name_rules_version": {
             "$ref": "#/components/schemas/ScannerNameRulesVersion"
           },
+          "display": {
+            "$ref": "#/components/schemas/ScannerBatchDisplay"
+          },
           "drawers": {
             "type": "array",
             "items": {
@@ -5239,7 +5242,8 @@
           "updated_at",
           "finished_at",
           "processed_at",
-          "name_rules_version"
+          "name_rules_version",
+          "display"
         ],
         "additionalProperties": false
       },
@@ -5342,6 +5346,49 @@
         "pattern": "^names-\\d{4}-\\d{2}-\\d{2}\\.\\d+$",
         "description": "Which name rules made the display names in this response. A term-list change bumps it and is a CHANGELOG entry.",
         "example": "names-2026-11-30.1"
+      },
+      "ScannerBatchDisplay": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "Same as `batch.name` (the server already made the L-02 auto-name)."
+          },
+          "created_at_text": {
+            "type": "string",
+            "example": "Mon Nov 30, 6:12 AM"
+          },
+          "finished_at_text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null until the batch is finished."
+          },
+          "processed_at_text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null until the batch is processed."
+          },
+          "time_zone": {
+            "type": "string",
+            "pattern": "^[A-Za-z_]+(\\/[A-Za-z0-9_+-]+){0,2}$",
+            "description": "The store's IANA time zone used for the text (from GET /scanner/store).",
+            "example": "America/Chicago"
+          }
+        },
+        "required": [
+          "name",
+          "created_at_text",
+          "finished_at_text",
+          "processed_at_text",
+          "time_zone"
+        ],
+        "additionalProperties": false,
+        "description": "Server-made display text in the store's time zone and locale (card-data v2 step 5). Raw UTC times stay on the batch."
       },
       "ScannerDrawer": {
         "type": "object",
@@ -5766,6 +5813,9 @@
             ],
             "description": "Sent with value_cents (team and admin only)."
           },
+          "display": {
+            "$ref": "#/components/schemas/ScannerCardDisplay"
+          },
           "values": {
             "$ref": "#/components/schemas/ScannerValuesStatus"
           },
@@ -5812,6 +5862,7 @@
           "missing_found",
           "fig_match",
           "completes",
+          "display",
           "values",
           "name_rules_version",
           "created_at",
@@ -6029,6 +6080,52 @@
           "drawer_code"
         ],
         "additionalProperties": false
+      },
+      "ScannerCardDisplay": {
+        "type": "object",
+        "properties": {
+          "drawer_label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null when the card has no drawer.",
+            "example": "Drawer TEST-A1"
+          },
+          "photo_label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null when the card has no photo. Without a box: \"Photo 1\".",
+            "example": "Photo 1 · box 4"
+          },
+          "created_at_text": {
+            "type": "string",
+            "example": "Nov 30, 6:41 AM"
+          },
+          "created_at_local": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}[+-]\\d{2}:\\d{2}$",
+            "description": "`created_at` with the store's UTC offset at that moment (RFC 3339, whole seconds).",
+            "example": "2026-11-30T06:41:00-06:00"
+          },
+          "time_zone": {
+            "type": "string",
+            "pattern": "^[A-Za-z_]+(\\/[A-Za-z0-9_+-]+){0,2}$",
+            "description": "The store's IANA time zone used for the text (from GET /scanner/store).",
+            "example": "America/Chicago"
+          }
+        },
+        "required": [
+          "drawer_label",
+          "photo_label",
+          "created_at_text",
+          "created_at_local",
+          "time_zone"
+        ],
+        "additionalProperties": false,
+        "description": "Server-made display text in the store's time zone and locale (card-data v2 step 5). Show it as-is; never recompute it. Raw values (`created_at` in UTC, `drawer_code`, `photo_number`, `box`) stay on the card."
       },
       "ScannerValuesStatus": {
         "type": "object",
