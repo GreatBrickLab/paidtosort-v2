@@ -59,6 +59,18 @@ export class Store {
     return r.results;
   }
 
+  /**
+   * The batches of one owner that hold a piece set aside for a fig in any of these batches (`completes.batch_id`). Asked directly, with no
+   * count limit, so a slot stays filled however many newer batches there are (A&S #44 L1). The caller reduces each batch it names.
+   */
+  async batchesFillingFigsIn(owner: string, figBatchIds: string[]) {
+    if (!figBatchIds.length) return [];
+    const r = await this.db.prepare(`SELECT DISTINCT e.batch_id FROM scan_events e JOIN scan_batches b ON b.id = e.batch_id
+      WHERE b.owner_user_id = ? AND e.type = 'card.decided' AND json_extract(e.payload_json, '$.completes.batch_id') IN (${figBatchIds.map(() => '?').join(',')})`)
+      .bind(owner, ...figBatchIds).all<{ batch_id: string }>();
+    return r.results.map((x) => x.batch_id);
+  }
+
   async events(batchId: string, after = 0, limit = MAX_EVENTS_PER_BATCH + 1): Promise<StoredEvent[]> {
     const r = await this.db.prepare('SELECT seq, client_event_id, type, payload_json, user_id, key_id, device_id, at FROM scan_events WHERE batch_id = ? AND seq > ? ORDER BY seq LIMIT ?')
       .bind(batchId, after, limit).all<{ seq: number; client_event_id: string; type: string; payload_json: string; user_id: string; key_id: string | null; device_id: string | null; at: string }>();

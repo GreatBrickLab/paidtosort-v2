@@ -35,5 +35,10 @@ export function matchNote(c) {
 export const useForFigButton = (c, busy) => (c.fig_match && c.allowed_decisions.includes('set_aside')
   ? h('button', {type: 'button', class: 'btn btn-gold', 'data-action': 'use-for-fig', 'data-card': c.id, disabled: Boolean(busy)}, 'Use for that fig') : null);
 
+/** One line per missing piece that was found: where it was set aside. The fig itself stays held. */
+export const foundLine = m => `Missing piece found: ${m.name || m.part_no} (${m.color_name}), set aside in batch ${m.batch_name}, drawer ${m.drawer_code}`;
+/** On a held fig's own card (the owner, and team and admin reading that batch). */
+export const foundLines = c => (c.missing_found?.length ? c.missing_found.map(m => h('p', {class: 'muted', 'data-slot': 'missing-found'}, foundLine(m))) : null);
+
 /** A piece set aside for a held fig. */
 export const usedText = c => (c.completes ? `Set aside for held fig ${c.completes.fig_name}` : null);

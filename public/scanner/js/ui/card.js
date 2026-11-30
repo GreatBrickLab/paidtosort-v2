@@ -5,7 +5,7 @@
 import {h} from './dom.js';
 import {figValues, heldFigOrder} from './team-value.js';
 import {figPieces, PART_PAGE} from './fig-pieces.js';
-import {heldText, holdChooser, matchNote, useForFigButton, usedText} from './fig-match.js';
+import {foundLines, heldText, holdChooser, matchNote, useForFigButton, usedText} from './fig-match.js';
 
 const STATE = {identifying: 'Naming…', error: 'Not named yet', no_match: 'No match', check_by_hand: 'Check by hand', pending: 'Ready to check',
   approved: 'Approved', dropped: 'Dropped', set_aside: 'Set aside', unknown: 'Unknown', parted_out: 'Parted out'};
@@ -171,7 +171,7 @@ export function thinCard(c, {thumb, piece, ro, busy, figNote} = {}) {
       : c.state === 'approved'
         ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'reopen', 'data-card': c.id, 'aria-label': `Reopen ${c.chosen?.part_no ?? 'card'}`}, 'Reopen')
         : h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'undo', 'data-card': c.id, 'aria-label': `Undo ${thinState(c).toLowerCase()}`}, 'Undo'),
-    c.held ? heldFigOrder(c) : null,
+    c.held ? [foundLines(c), heldFigOrder(c)] : null,
     figNote ? h('p', {class: 'row-note tone-bad', role: 'status', 'data-slot': 'fig-status'}, figNote) : null);
 }
 

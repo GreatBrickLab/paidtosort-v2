@@ -2,7 +2,7 @@
 import type { Catalog } from './adapters/catalog';
 import { CURRENCY, toCents } from '../platform/conventions';
 import { figSuggestion } from './fig-value';
-import { EMPTY_INDEX, type FigIndex, figMatch, orderSuggestion } from './fig-completion';
+import { EMPTY_INDEX, type FigIndex, figMatch, foundPieces, missingFound, orderSuggestion } from './fig-completion';
 import {
   type BatchState, type Card, allowedDecisions, batchValue, cardColorId, cardState, chosen, counts, finds, itemType, wantedKind,
   lots, mergesInto,
@@ -104,6 +104,7 @@ export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: 
     merges_into: mergesInto(s, c, cat), fig_piece_count: figPieces ? figPieces.length : null,
     fig_pieces: figPieces ? figPieces.map((x) => ({ part_no: x.part_no, name: cat.part(x.part_no)?.name ?? '', color_id: x.color_id, color_name: cat.colorName(x.color_id), qty: x.qty })) : null,
     minifig, missing_pieces: c.held && c.missing?.length ? c.missing.map((m) => ({ part_no: m.part_no, name: cat.part(m.part_no)?.name ?? '', color_id: m.color_id, color_name: cat.colorName(m.color_id), qty: m.qty })) : null,
+    missing_found: missingFound(c, cat, new Map([...(opts.figs ?? EMPTY_INDEX).found, ...foundPieces(s)])),
     fig_match: match ? matchView(match) : null,
     completes: c.completes && c.decision === 'set_aside' ? matchView({ fig_card_id: c.completes.card_id, fig_batch_id: c.completes.batch_id, fig_name: c.completes.fig_name, batch_name: c.completes.batch_name, drawer_code: c.completes.drawer_code }) : null,
     created_at: c.created_at, updated_at: c.updated_at,
