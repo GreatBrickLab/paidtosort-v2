@@ -171,3 +171,4 @@ a{color:var(--teal-ink);font-weight:700}
 .piece-meta>.piece-value{margin-left:auto;flex:none}
 .piece-row>.icon-link{grid-column:3;grid-row:1 / span 2}
 .piece-value{font-variant-numeric:tabular-nums}
+@media (max-width:767px){.piece-row>.swatch{grid-column:1;grid-row:2;width:20px;height:20px}.piece-name{grid-column:1 / span 2}.piece-meta{grid-column:2 / span 2}.piece-row>.icon-link{grid-row:1}}
