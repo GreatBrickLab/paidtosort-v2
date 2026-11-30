@@ -158,6 +158,7 @@ a{color:var(--teal-ink);font-weight:700}
 .card-thin.is-muted{background:var(--wash)}
 .card-thin.is-muted .card-title-sm{color:var(--ink-2)}
 .card-thin.is-failed{border-color:var(--bad)}
+.card-thin>.row-note{grid-column:1/-1}
 .row-note .btn{justify-self:start}
 .card-title-sm .swatch{margin-right:var(--sp1)}
 [hidden]{display:none !important}

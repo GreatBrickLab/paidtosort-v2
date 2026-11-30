@@ -120,12 +120,12 @@ describe('minifig component trigger', () => {
     expect(componentFigChoice({ status: 'ok', candidates: [{ part_no: 'p', name: '', item_type: 'P', score: 0.5 }] }, { status: 'ok', candidates: [{ part_no: 'f', name: '', item_type: 'M', score: 0.55 }] })).toBe('fig');
   });
   test('LOCK fig-component-exact-ids: a component part number is the exact base number plus letter-led print and variant suffixes, so 36260, 39010 and 9730 never trigger', () => {
-    for (const id of ['3626', '3626a', '3626b', '3626bpb0123', '3626bp01', '3626cpb0123', '3626bpx12', '3625', '3625a', '3901', '3901a', '973', '973pb0001c01', '973c01', '973p01', '970', '970c00', '970d01', '970x26', '971', '971x1', '3815', '3815c01', '3816c01', '3817', '981', '981c01', '982p01', '983', '983c01', '3626B', '973PB0001C01'])
+    for (const id of ['3626', '3626a', '3626b', '3626bpb0123', '3626bp01', '3626cpb0123', '3626bpx12', '3625', '3625a', '3901', '3901a', '973', '973pb0001c01', '973c01', '973p01', '970', '970c00', '970d01', '970x26', '971', '971x1', '3815', '3815c01', '3816c01', '3817', '981', '981c01', '982p01', '983', '983c01', '3626B', '973PB0001C01', '3815pr0001', '3816pr0002', '3817pr0003', '973bpr1234c01', '970bpr0001', '28621', '28621pb01', '76382', '76382pb001', '88585', '88585pr0001', '41879', '41879pr0001', '37364', '37364pr0001', '16709', '16709pb01', '62810', '62810pb01', '6093', '6093a', '92081', '92081pb01'])
       expect(isMinifigComponent({ part_no: id }), id).toBe(true);
-    for (const id of ['36260', '36261', '3626000', '3626-1', '3625000', '36250', '39010', '39011', '3901000', '9730', '97300', '9700', '9701', '97', '9710', '9711', '38150', '3814', '3818', '9810', '9811', '9830', '3627', '3900', '3902', '973.1', '970_a'])
+    for (const id of ['36260', '36261', '3626000', '3626-1', '3625000', '36250', '39010', '39011', '3901000', '9730', '97300', '9700', '9701', '97', '9710', '9711', '38150', '3814', '3818', '9810', '9811', '9830', '3627', '3900', '3902', '973.1', '970_a', '13626', 'x973', '3819', '3820', '286210', '763820', '885850', '418790', '373640', '167090', '628100', '60930', '920810'])
       expect(isMinifigComponent({ part_no: id }), id).toBe(false);
   });
-  test('the component trigger starts at exactly 0.30 and not below (below is the weak-result path)', () => {
+  test('LOCK fig-component-trigger-edge: the component trigger starts at exactly 0.30 and not below (below is the weak-result path)', () => {
     const at = (score: number) => topIsMinifigComponent({ status: 'ok', candidates: [{ part_no: '973pb0001c01', name: 'Torso', item_type: 'P', score } as any] });
     expect(at(0.3)).toBe(true); expect(at(0.29)).toBe(false);
   });

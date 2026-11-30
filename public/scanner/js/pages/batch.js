@@ -2,7 +2,7 @@
 // The batch is reduce(server events + this device's outbox) from batch-log.js; cards are the server's card views with this
 // device's waiting card events laid on top (shared/cards.js). Card taps are events in the same outbox, so they work offline.
 import {h, clear, put} from '../ui/dom.js';
-import {getBatch, holdFig, partOutFig, reason, stickyAction, SLOW_CONNECTION} from '../api.js';
+import {getBatch, holdFig, partOutFig, undoPartOut, reason, stickyAction, SLOW_CONNECTION} from '../api.js';
 import {keepPlan, LANDED} from '../action-retry.js';
 import {createFigNamer, stayedPart, NO_FIG} from '../fig-name.js';
 import {openBatchLog} from '../batch-log.js';
@@ -143,6 +143,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     if (a === 'keep-fig') keepFig(c);
     if (a === 'part-out') figRoute(c, 'part-out', key => partOutFig(c.id, {key}), r => r.data?.pieces?.[0]?.id);
     if (a === 'hold-fig') figRoute(c, 'hold', key => holdFig(c.id, {key}));
+    if (a === 'undo-part-out') figRoute(c, 'undo-part-out', key => undoPartOut(c.id, {key}), () => c.id);
     if (a === 'drop') decide('dropped');
     if (a === 'unknown') decide('unknown');
     if (a === 'set-aside') decide('set_aside');
@@ -185,6 +186,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
   const freshCard = async cid => { await store.refresh(); return store.list().find(x => x.id === cid); };
   const landed = (name, cid) => async () => LANDED[name](await freshCard(cid));
   const figSay = r => (r.problem?.code === 'timeout' ? reason(r)
+    : r.problem?.code === 'pieces_decided' ? `Some of this fig's pieces are already decided (${r.problem.decided} of ${r.problem.total} pieces). Reopen them first, then undo.`
     : r.status === 0 ? 'Parting out and holding need the server. Try again when you are back online.'
     : r.status === 401 ? 'You are signed out. Sign in again, then try again.' : FIG_PROBLEM[r.problem?.code] ?? `That didn't work. ${reason(r)}`);
   async function figRoute(c, name, run, focusOf) {

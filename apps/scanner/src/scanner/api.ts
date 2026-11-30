@@ -27,7 +27,7 @@ import { R } from './routes';
 registerProblemTitles({
   open_batch_exists: 'You already have an open batch', no_cards: 'This batch has no cards', cards_undecided: 'Some cards are not decided yet',
   batch_finished: 'This batch is finished', batch_processed: 'This batch is processed', not_finished: 'This batch is not finished',
-  decision_not_allowed: 'That choice is not allowed for this card', not_a_minifig: 'This card is not a minifig', retry_not_needed: 'This card does not need a retry',
+  decision_not_allowed: 'That choice is not allowed for this card', not_a_minifig: 'This card is not a minifig', pieces_decided: 'Some of this fig\'s pieces are already decided', retry_not_needed: 'This card does not need a retry',
   card_decided: 'Reopen this card before changing it', no_drawer_open: 'Scan a drawer label first', crop_too_large: 'The crop is too large (max 300 KB)',
   rate_limited: 'Naming limit reached', recognizer_not_configured: 'Part naming is not switched on here', catalog_not_configured: 'The part catalog is not connected here', batch_event_limit: 'This batch is full; finish it and start a new one', too_many_crops: 'Send one crop per request', write_conflict: 'Too many changes to this batch at once', constraint_violation: 'A value broke a storage rule', id_service_busy: 'The part namer is busy', id_service_error: 'The part namer had an error', id_service_timeout: 'The part namer timed out',
 });
@@ -72,7 +72,7 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
   // ---------- core write path: idempotent append with optimistic concurrency ----------
   async function write(c: Ctx, batchId: string, o: {
     run: (s: BatchState, row: BatchRow, events: StoredEvent[]) => Draft[];
-    respond: (s: BatchState, row: BatchRow, first: Record<string, any>, replay: boolean) => Response;
+    respond: (s: BatchState, row: BatchRow, first: Record<string, any>, replay: boolean, events: StoredEvent[]) => Response;
     status: number | ((s: BatchState, drafts: Draft[]) => number);
     body?: unknown;
   }) {
@@ -89,7 +89,7 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
       const prior = events.find((x) => x.client_event_id === key);
       if (prior) {
         if (prior.payload.request_hash !== hash) throw problem(422, 'idempotency_mismatch');
-        return o.respond(s, row, prior.payload, true);
+        return o.respond(s, row, prior.payload, true, events);
       }
       const drafts = o.run(s, row, events);
       if (row.last_seq + drafts.length > e.maxEvents) throw problem(409, 'batch_event_limit', { limit: e.maxEvents, detail: `A batch holds at most ${e.maxEvents} events.` });
@@ -107,7 +107,7 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
         finished_at: s2.batch.finished_at, processed_at: s2.batch.processed_at, processed_by: s2.batch.status === 'processed' && row.status !== 'processed' ? p.user_id : null };
       try { await e.store.append(batchId, row.last_seq, fresh, patch); } catch (err) { if (err instanceof Conflict) continue; throw err; }
       const row2: BatchRow = { ...row, ...patch, processed_by: patch.processed_by ?? row.processed_by, last_seq: row.last_seq + fresh.length } as BatchRow;
-      return o.respond(s2, row2, fresh[0].payload, false);
+      return o.respond(s2, row2, fresh[0].payload, false, all);
     }
     throw writeConflict();
     });
@@ -616,7 +616,7 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
         openOnly(s);
         const card = findCard(s, card_id);
         if (isUndecided(card)) throw problem(409, 'decision_not_allowed', { card_id, detail: 'This card is not decided.' });
-        if (card.decision === 'parted_out') throw problem(409, 'decision_not_allowed', { card_id, detail: 'A parted-out fig stays parted out; drop its piece cards instead.' });
+        if (card.decision === 'parted_out') throw problem(409, 'decision_not_allowed', { card_id, detail: 'Use Undo part out to put this fig back together.' });
         return [{ type: 'card.reopened', payload: { card_id } }];
       },
       respond: (s, _r, _f, replay) => json(c, cardOut(c, s, findCard(s, card_id)), 200, replay) });
@@ -644,6 +644,30 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
       respond: (s, _r, _f, replay) => {
         const fig = findCard(s, card_id);
         return json(c, { object: 'part_out', fig: cardOut(c, s, fig), pieces: orderedCards(s).filter((x) => x.parent_card_id === card_id).map((x) => cardOut(c, s, x)) }, 201, replay);
+      } });
+  });
+
+  add(R.undoPartOut, async (c) => {
+    const { card_id } = valid(c, 'param'); const key = valid(c, 'header')['idempotency-key'] as string;
+    const { row } = await cardBatch(c, card_id, 'write');
+    return write(c, row.id, { status: 200,
+      run: (s) => {
+        openOnly(s);
+        const fig = findCard(s, card_id);
+        if (itemType(fig) !== 'M') throw problem(409, 'not_a_minifig', { card_id });
+        if (fig.decision !== 'parted_out') throw problem(409, 'decision_not_allowed', { card_id, detail: 'This fig is not parted out.' });
+        const pieces = s.cards.filter((x) => x.parent_card_id === card_id);
+        const decided = pieces.filter((x) => !isUndecided(x));
+        if (decided.length) throw problem(409, 'pieces_decided', { card_id, decided: decided.length, total: pieces.length, first_card_id: decided[0].id,
+          detail: `Some of this fig's pieces are already decided (${decided.length} of ${pieces.length} pieces). Reopen them first, then undo.` });
+        return [{ type: 'card.reopened', payload: { card_id, undo_part_out: true } },
+          ...pieces.map((x) => ({ type: 'card.updated', payload: { card_id: x.id, voided: true, void_reason: 'part_out_undone' } }))];
+      },
+      respond: (s, _r, _f, replay, events) => {
+        // The voids are written in the same append, right after the fig's event (which carries this key).
+        const at = events.findIndex((x) => x.client_event_id === key); const removed: string[] = [];
+        for (const x of events.slice(at + 1)) { if (x.type !== 'card.updated' || x.payload.void_reason !== 'part_out_undone') break; removed.push(x.payload.card_id); }
+        return json(c, { object: 'part_out_undone', fig: cardOut(c, s, findCard(s, card_id)), removed_card_ids: removed }, 200, replay);
       } });
   });
 

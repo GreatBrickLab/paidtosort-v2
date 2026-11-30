@@ -437,6 +437,121 @@ describe('Cards', () => {
   });
 });
 
+describe('Undo part out (L-53)', () => {
+  const undo = async (id: string, key?: string) => conforms(await h.call('sorterA', 'POST', `/scanner/cards/${id}/undo-part-out`, key ? { key } : {}), 'POST', '/scanner/cards/{card_id}/undo-part-out');
+  async function partedOut() {
+    const { batch } = await batchWithDrawer(h);
+    const fig = await addCard(h, batch.id, 'fig');
+    const out = await h.call('sorterA', 'POST', `/scanner/cards/${fig.json.id}/part-out`, { body: {} });
+    expect(out.status, out.text).toBe(201);
+    return { batch, fig: fig.json.id as string, pieces: out.json.pieces.map((x: any) => x.id) as string[] };
+  }
+  const list = async (batchId: string) => (await h.call('sorterA', 'GET', `/scanner/batches/${batchId}/cards`)).json.data as any[];
+  const seq = async (batchId: string) => (await h.call('sorterA', 'GET', `/scanner/batches/${batchId}`)).json.last_seq as number;
+
+  test('LOCK part-out-undo: Undo puts the fig back to undecided and removes the piece cards it made, when none is decided', async () => {
+    const { batch, fig, pieces } = await partedOut();
+    expect(pieces).toHaveLength(3);
+    const r = await undo(fig);
+    expect(r.status, r.text).toBe(200);
+    expect(r.json.object).toBe('part_out_undone');
+    expect(r.json.fig).toMatchObject({ id: fig, item_type: 'M', state: 'pending' });
+    expect(r.json.fig.allowed_decisions).toEqual(['approved', 'dropped', 'set_aside', 'unknown']);
+    expect([...r.json.removed_card_ids].sort()).toEqual([...pieces].sort());
+    expect((await list(batch.id)).map((x) => x.id)).toEqual([fig]);
+    for (const id of pieces) expect((await h.call('sorterA', 'GET', `/scanner/cards/${id}`)).status).toBe(404);
+    const log = (await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}/events?limit=200`)).json.data as any[];
+    expect(log.filter((e) => e.type === 'card.added')).toHaveLength(4);
+    expect(log.filter((e) => e.type === 'card.updated' && e.payload.voided === true && e.payload.void_reason === 'part_out_undone').map((e) => e.payload.card_id).sort()).toEqual([...pieces].sort());
+    expect(log.find((e) => e.type === 'card.reopened')?.payload).toMatchObject({ card_id: fig, undo_part_out: true });
+    const again = await h.call('sorterA', 'POST', `/scanner/cards/${fig}/part-out`, { body: {} });
+    expect(again.status).toBe(201);
+    const fresh = again.json.pieces.map((x: any) => x.id) as string[];
+    expect(fresh).toHaveLength(3); expect(fresh.some((id) => pieces.includes(id))).toBe(false);
+    expect((await list(batch.id)).map((x) => x.id)).toEqual([fig, ...fresh]);
+  });
+  test('LOCK part-out-undo-refused: while any piece card is decided, Undo is 409 pieces_decided and nothing changes', async () => {
+    const { batch, fig, pieces } = await partedOut();
+    await h.call('sorterA', 'POST', `/scanner/cards/${pieces[1]}/decision`, { body: { state: 'approved' } });
+    await h.call('sorterA', 'POST', `/scanner/cards/${pieces[2]}/decision`, { body: { state: 'dropped' } });
+    const before = await seq(batch.id);
+    const r = await undo(fig);
+    expect(r.status).toBe(409);
+    expect(r.json).toMatchObject({ code: 'pieces_decided', decided: 2, total: 3, first_card_id: pieces[1] });
+    expect(r.json.detail).toContain('2 of 3 pieces');
+    expect(r.json.detail).toContain('Reopen them first, then undo.');
+    expect(await seq(batch.id)).toBe(before);
+    expect((await list(batch.id)).map((x) => [x.id, x.state])).toEqual([[fig, 'parted_out'], [pieces[0], 'pending'], [pieces[1], 'approved'], [pieces[2], 'dropped']]);
+    await h.call('sorterA', 'POST', `/scanner/cards/${pieces[1]}/reopen`);
+    expect((await undo(fig)).json).toMatchObject({ code: 'pieces_decided', decided: 1, total: 3, first_card_id: pieces[2] });
+    await h.call('sorterA', 'POST', `/scanner/cards/${pieces[2]}/reopen`);
+    expect((await undo(fig)).status).toBe(200);
+    const plain = await addCard(h, batch.id);
+    expect((await undo(plain.json.id)).json.code).toBe('not_a_minifig');
+    expect((await undo(fig)).json).toMatchObject({ code: 'decision_not_allowed', detail: 'This fig is not parted out.' });
+    await h.call('sorterA', 'POST', `/scanner/cards/${fig}/part-out`, { body: {} });
+    expect((await h.call('sorterA', 'POST', `/scanner/cards/${fig}/reopen`)).json).toMatchObject({ code: 'decision_not_allowed', detail: 'Use Undo part out to put this fig back together.' });
+  });
+  test('LOCK part-out-undo-leaves-nothing: after Undo the removed pieces are in no card list, count, lot, find, summary or export', async () => {
+    const { batch, fig, pieces } = await partedOut();
+    expect((await undo(fig)).status).toBe(200);
+    for (const q of ['', '?state=undecided', '?state=decided']) expect((await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}/cards${q}`)).json.data.some((x: any) => pieces.includes(x.id)), q).toBe(false);
+    const expanded = (await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}?expand[]=cards&expand[]=drawers`)).json;
+    expect(expanded.cards.map((x: any) => x.id)).toEqual([fig]);
+    expect(expanded.counts).toMatchObject({ cards: 1, undecided: 1, decided: 0, parted_out: 0 });
+    expect(expanded.drawers[0].cards).toBe(1);
+    await h.call('sorterA', 'POST', `/scanner/cards/${fig}/hold`, { body: { reason: 'missing_piece' } });
+    const held = (await h.call('admin', 'GET', '/scanner/finds?type=held')).json.data as any[];
+    expect(held.map((x) => x.card_id)).toContain(fig);
+    expect(held.some((x) => pieces.includes(x.card_id))).toBe(false);
+    await h.call('sorterA', 'POST', `/scanner/cards/${fig}/reopen`);
+    await h.call('sorterA', 'POST', `/scanner/cards/${fig}/decision`, { body: { state: 'approved' } });
+    const fin = await h.call('sorterA', 'POST', `/scanner/batches/${batch.id}/finish`);
+    expect(fin.status, fin.text).toBe(200);
+    expect(fin.json).toMatchObject({ parts: 1, lots: 1 });
+    expect(fin.json.batch.counts).toMatchObject({ cards: 1, approved: 1, parted_out: 0 });
+    const ex = await h.call('admin', 'POST', `/scanner/batches/${batch.id}/exports`, { body: { format: 'json' } });
+    const file = (await h.call('admin', 'GET', `/scanner/exports/${ex.json.id}/file`)).json;
+    expect(file.lots.map((l: any) => l.part_no)).toEqual(['cty0001']);
+    expect(JSON.stringify(file)).not.toMatch(new RegExp(pieces.join('|')));
+  });
+  test('LOCK part-out-undo-route-only: a device can\'t reopen a parted-out fig or remove a card through sync', async () => {
+    const { batch, fig, pieces } = await partedOut();
+    const before = await seq(batch.id);
+    const send = (type: string, payload: Record<string, unknown>) => h.call('sorterA', 'POST', `/scanner/batches/${batch.id}/events`,
+      { body: { events: [{ client_event_id: `dev-${crypto.randomUUID()}`, type, payload }] } });
+    const reopen = await send('card.reopened', { card_id: fig });
+    expect(reopen.status).toBe(200); expect(reopen.json.acks).toEqual([]);
+    expect(reopen.json.rejected[0].reason).toBe('route_only');
+    for (const payload of [{ card_id: pieces[0], voided: true, void_reason: 'part_out_undone' }, { card_id: pieces[0], voided: true }]) {
+      const r = await send('card.updated', payload);
+      expect(r.json.acks).toEqual([]); expect(r.json.rejected[0].reason).toBe('route_only');
+    }
+    expect((await send('card.reopened', { card_id: fig, undo_part_out: true })).json.rejected[0].reason).toMatch(/route_only|unknown_payload_key/);
+    expect(await seq(batch.id)).toBe(before);
+    expect((await list(batch.id)).map((x) => [x.id, x.state])).toEqual([[fig, 'parted_out'], ...pieces.map((id) => [id, 'pending'])]);
+    expect((await undo(fig)).status).toBe(200);
+    const gone = await send('card.decided', { card_id: pieces[0], state: 'approved' });
+    expect(gone.json.rejected[0].reason).toBe('unknown_card');
+  });
+  test('LOCK part-out-undo-replay: the same key replays the same answer with no new events; a second Undo is 409', async () => {
+    const { batch, fig, pieces } = await partedOut();
+    const key = `undo-${crypto.randomUUID()}`;
+    const first = await undo(fig, key);
+    expect(first.status).toBe(200);
+    const after = await seq(batch.id);
+    const again = await undo(fig, key);
+    expect(again.status).toBe(200);
+    expect(again.headers.get('idempotent-replayed')).toBe('true');
+    expect(again.json).toEqual(first.json);
+    expect([...again.json.removed_card_ids].sort()).toEqual([...pieces].sort());
+    expect(await seq(batch.id)).toBe(after);
+    const second = await undo(fig);
+    expect(second.status).toBe(409); expect(second.json.code).toBe('decision_not_allowed');
+    expect(await seq(batch.id)).toBe(after);
+  });
+});
+
 describe('Export', () => {
   async function finishedMixed() {
     const { batch } = await batchWithDrawer(h);

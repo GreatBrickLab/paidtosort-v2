@@ -46,9 +46,9 @@ describe('T6/T7 nothing floats over controls', () => {
 
 describe('T8 one home per action (ACTIONS.md)', () => {
   const md = read(join(WEB, 'ACTIONS.md'));
-  const rows = [...md.matchAll(/^\| `([A-Za-z-]+)` \|[^|]*\|[^|]*\| (\d+[a-z]?) \|$/gm)].map(m => ({action: m[1], slice: m[2]}));
+  const rows = [...md.matchAll(/^\| `([A-Za-z-]+)` \|[^|]*\|[^|]*\| (\d+[a-z]?(?:\.\d+)?) \|$/gm)].map(m => ({action: m[1], slice: m[2]}));
   const upTo = Number(/Shipped so far: \*\*slice (\d+)\*\*/.exec(md)[1]);
-  const parts = [.../Shipped so far: [^\n]*/.exec(md)[0].matchAll(/\*\*(\d+[a-z])\*\*/g)].map(m => m[1]);
+  const parts = [.../Shipped so far: [^\n]*/.exec(md)[0].matchAll(/\*\*(\d+[a-z](?:\.\d+)?)\*\*/g)].map(m => m[1]);
   const isShipped = s => (/^\d+$/.test(s) ? Number(s) <= upTo : parts.includes(s) || Number.parseInt(s, 10) <= upTo);
   const banned = [...md.split('## Banned')[1].split('\n\n')[0].matchAll(/`([a-z-]+)`/g)].map(m => m[1]);
   const code = SITE_JS.map(f => stripComments(read(f))).join('\n');

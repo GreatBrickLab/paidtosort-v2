@@ -24,13 +24,14 @@ export function figClearsCutoff(id: Identify): boolean {
  * legs, head, hair ...), so the weak-answer fallback never runs. The rule for "this part is a minifig component", either of:
  *  1. The namer's own category starts with "Minifigure" and the part after the comma is a body part: head, hair, headgear, torso, legs,
  *     hips, arm, hand, neckwear, body wear. Utensils, weapons, capes and other accessories are not triggers: they are sorted loose.
- *  2. The part number matches a small vetted list of body-part molds: torso 973 (973pb0001c01, 973c01), legs 970 (970c00, 970d01, 970x),
- *     hips 971, hips and legs 3815 / 3816 / 3817, head 3626, arms 981 / 982, hands 983, hair 3625 / 3901.
+ *  2. The part number matches a small vetted list of body-part molds: torso 973 (973pb0001c01, 973c01, 973b...), 76382, 88585; legs 970
+ *     (970c00, 970d01, 970x, 970b...), 41879, 37364, 16709; hips 971; hips and legs 3815 / 3816 / 3817 (3815c01, 3815pr...); head 3626,
+ *     28621; arms 981 / 982; hands 983; hair 3625 / 3901 / 62810 / 6093 / 92081. 3818 to 3820 stay off it (our names number arms and hands 981 to 983).
  */
 const COMPONENT_CATEGORY = /^minifig(?:ure)?s?\s*,\s*(?:head|hair|headgear|torso|legs|hips|arm|arms|hand|hands|neckwear|body wear)\b/i;
 // Exact part numbers plus letter-led print and variant suffixes (973pb0001c01, 970c00, 3626bpb0123, 3815c01). A digit right after the base
 // number is a different part (36260, 39010, 9730), so it never matches.
-const COMPONENT_ID = /^(?:973(?:[pc][a-z0-9]*)?|970(?:[cdx][a-z0-9]*)?|971(?:x[a-z0-9]*)?|381[567](?:c[a-z0-9]*)?|3626(?:[a-z][a-z0-9]*)?|98[123](?:[cp][a-z0-9]*)?|3625(?:[a-z][a-z0-9]*)?|3901(?:[a-z][a-z0-9]*)?)$/i;
+const COMPONENT_ID = /^(?:973(?:[pcb][a-z0-9]*)?|970(?:[cdxb][a-z0-9]*)?|971(?:x[a-z0-9]*)?|381[567](?:(?:c|pr)[a-z0-9]*)?|98[123](?:[cp][a-z0-9]*)?|(?:3626|28621|76382|88585|41879|37364|16709|3625|3901|62810|6093|92081)(?:[a-z][a-z0-9]*)?)$/i;
 export function isMinifigComponent(c: Pick<Candidate, 'part_no' | 'category'>): boolean {
   return (typeof c.category === 'string' && COMPONENT_CATEGORY.test(c.category.trim())) || COMPONENT_ID.test(c.part_no);
 }

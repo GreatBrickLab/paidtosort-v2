@@ -139,17 +139,20 @@ function thinState(c) {
   return STATE[c.state];
 }
 
-/** A decided card: picture, qty, swatch, part, and its way back (a parted-out fig has none: drop its pieces instead). */
-export function thinCard(c, {thumb, piece, ro} = {}) {
+/** A decided card: picture, qty, swatch, part, and its way back (a parted-out fig's is Undo part out, which needs the server). */
+export function thinCard(c, {thumb, piece, ro, busy, figNote} = {}) {
   const muted = c.state !== 'approved';
   return h('div', {class: `card card-thin${muted ? ' is-muted' : ''}`, 'data-card': c.id, 'data-state': c.state},
     picture(thumb, 'card-pic-xs', piece),
     h('p', {class: 'card-line'},
       h('span', {class: 'card-title-sm'}, c.chosen ? [c.item_type === 'M' ? null : swatch(c.color_id), ' ', title(c)] : shown(c) ? title(c) : where(c)),
       h('span', {class: 'muted'}, [`× ${c.qty}`, thinState(c), c.badges.includes('new_lot') && c.state === 'approved' ? 'New lot' : null].filter(Boolean).join(' · '))),
-    ro || c.state === 'parted_out' ? null : c.state === 'approved'
-      ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'reopen', 'data-card': c.id, 'aria-label': `Reopen ${c.chosen?.part_no ?? 'card'}`}, 'Reopen')
-      : h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'undo', 'data-card': c.id, 'aria-label': `Undo ${thinState(c).toLowerCase()}`}, 'Undo'));
+    ro ? null : c.state === 'parted_out'
+      ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'undo-part-out', 'data-card': c.id, disabled: Boolean(busy)}, 'Undo part out')
+      : c.state === 'approved'
+        ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'reopen', 'data-card': c.id, 'aria-label': `Reopen ${c.chosen?.part_no ?? 'card'}`}, 'Reopen')
+        : h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'undo', 'data-card': c.id, 'aria-label': `Undo ${thinState(c).toLowerCase()}`}, 'Undo'),
+    figNote ? h('p', {class: 'row-note tone-bad', role: 'status', 'data-slot': 'fig-status'}, figNote) : null);
 }
 
 /** A kept box with no card yet (waiting, naming, or stopped before the server made a card). */
