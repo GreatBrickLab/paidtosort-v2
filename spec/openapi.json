@@ -4492,7 +4492,11 @@
           },
           "drawer_code": {
             "type": "string",
-            "maxLength": 40
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^(?=[\\s\\S]*\\S)(?:[^\\x00-\\x09\\x0B-\\x1F\\x7F-\\x9F]|\\r\\n)+$",
+            "example": "Shelf 3 / Row (A)",
+            "description": "Defaults to the photo's drawer, then the current drawer, when absent. 1-128 code points with at least one non-space character; spaces, punctuation and LF are allowed (CR only as part of CRLF); other control characters are refused. Stored exactly as sent and matched by its key (`ScannerDrawerCode`). Too long or invalid answers 400 `invalid_request` with `errors[].code` `drawer_code_too_long`, `drawer_code_invalid_character` or `drawer_code_blank`; it never falls back to the current drawer."
           },
           "kind": {
             "type": "string",
@@ -4635,8 +4639,9 @@
       },
       "ScannerDrawerCode": {
         "type": "string",
-        "pattern": "^[A-Z0-9][A-Z0-9 ._-]{0,23}$",
-        "description": "UPPER case. Typed or scanned codes match without regard to case.",
+        "maxLength": 128,
+        "pattern": "^[^\\s\\x00-\\x1F\\x7F-\\x9Fa-z]( ?[^\\s\\x00-\\x1F\\x7F-\\x9Fa-z])*$",
+        "description": "Matching key for a location (drawer, bin, shelf), Key A (API-RULES §9.9): a code valid under the old rule (`^[A-Z0-9][A-Z0-9 ._-]{0,23}$`) keeps exactly that key; any other code is trimmed, each whitespace run (LF and CRLF too) becomes one space, and only ASCII a-z is upper-cased (other letters keep their case). Typed or scanned codes match without regard to ASCII case. At most 128 code points, never truncated or hashed. It is not the spelling a store uses: that is `drawer_code_entered`. Behavior change: this pattern is wider than before, so strict clients must accept it.",
         "example": "TEST-A1"
       },
       "ScannerIdentify": {
@@ -4917,6 +4922,10 @@
                 },
                 "message": {
                   "type": "string"
+                },
+                "code": {
+                  "type": "string",
+                  "description": "A stable reason for this field when there is one, e.g. `drawer_code_too_long`, `drawer_code_invalid_character`, `drawer_code_blank`. Extensible: clients must accept unknown values."
                 }
               },
               "required": [
@@ -5214,6 +5223,14 @@
           "code": {
             "$ref": "#/components/schemas/ScannerDrawerCode"
           },
+          "drawer_code_entered": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^(?=[\\s\\S]*\\S)(?:[^\\x00-\\x09\\x0B-\\x1F\\x7F-\\x9F]|\\r\\n)+$",
+            "example": "Shelf 3 / Row (A)",
+            "description": "The location exactly as first sent in this batch: case, spaces, punctuation and LF/CRLF kept, never trimmed. Later entries with the same key keep this first spelling. Exports write it byte for byte (BSX `Remarks`, CSV `Drawer`, JSON). For drawers opened before the widening it equals `code`."
+          },
           "is_current": {
             "type": "boolean"
           },
@@ -5230,6 +5247,7 @@
         "required": [
           "object",
           "code",
+          "drawer_code_entered",
           "is_current",
           "order",
           "cards",
@@ -6170,9 +6188,10 @@
           "code": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 40,
-            "description": "Any case; spaces trimmed",
-            "example": "test-a1"
+            "maxLength": 128,
+            "pattern": "^(?=[\\s\\S]*\\S)(?:[^\\x00-\\x09\\x0B-\\x1F\\x7F-\\x9F]|\\r\\n)+$",
+            "example": "Shelf 3 / Row (A)",
+            "description": "Any case. 1-128 code points with at least one non-space character; spaces, punctuation and LF are allowed (CR only as part of CRLF); other control characters are refused. Stored exactly as sent and matched by its key (`ScannerDrawerCode`). Too long or invalid answers 400 `invalid_request` with `errors[].code` `drawer_code_too_long`, `drawer_code_invalid_character` or `drawer_code_blank`; it never falls back to the current drawer."
           }
         },
         "required": [
@@ -6219,8 +6238,11 @@
         "properties": {
           "drawer_code": {
             "type": "string",
-            "maxLength": 40,
-            "description": "Defaults to the current drawer"
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^(?=[\\s\\S]*\\S)(?:[^\\x00-\\x09\\x0B-\\x1F\\x7F-\\x9F]|\\r\\n)+$",
+            "example": "Shelf 3 / Row (A)",
+            "description": "Defaults to the current drawer when absent. 1-128 code points with at least one non-space character; spaces, punctuation and LF are allowed (CR only as part of CRLF); other control characters are refused. Stored exactly as sent and matched by its key (`ScannerDrawerCode`). Too long or invalid answers 400 `invalid_request` with `errors[].code` `drawer_code_too_long`, `drawer_code_invalid_character` or `drawer_code_blank`; it never falls back to the current drawer."
           },
           "boxes": {
             "type": "integer",
@@ -6645,6 +6667,14 @@
                 "drawer_code": {
                   "$ref": "#/components/schemas/ScannerDrawerCode"
                 },
+                "drawer_code_entered": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "pattern": "^(?=[\\s\\S]*\\S)(?:[^\\x00-\\x09\\x0B-\\x1F\\x7F-\\x9F]|\\r\\n)+$",
+                  "example": "Shelf 3 / Row (A)",
+                  "description": "The location exactly as first sent in this batch: case, spaces, punctuation and LF/CRLF kept, never trimmed. Later entries with the same key keep this first spelling. Exports write it byte for byte (BSX `Remarks`, CSV `Drawer`, JSON). For drawers opened before the widening it equals `code`."
+                },
                 "note": {
                   "type": "string"
                 },
@@ -6669,6 +6699,7 @@
                 "qty",
                 "condition",
                 "drawer_code",
+                "drawer_code_entered",
                 "note",
                 "color_source"
               ]

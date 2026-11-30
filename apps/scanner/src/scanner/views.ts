@@ -37,7 +37,7 @@ export function batchView(row: BatchRow, seesValue: boolean) {
 }
 
 export function drawerViews(s: BatchState) {
-  return s.drawers.map((d) => ({ object: 'drawer' as const, code: d.code, is_current: s.current_drawer === d.code, order: d.order,
+  return s.drawers.map((d) => ({ object: 'drawer' as const, code: d.code, drawer_code_entered: d.entered, is_current: s.current_drawer === d.code, order: d.order,
     cards: s.cards.filter((c) => c.drawer === d.code).length, photos: s.photos.filter((p) => p.drawer === d.code).length }));
 }
 

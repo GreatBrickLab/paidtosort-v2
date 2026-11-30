@@ -7,7 +7,7 @@ import {missingFrom} from '../ui/fig-match.js';
 import {keepPlan, LANDED} from '../action-retry.js';
 import {createFigNamer, stayedPart, NO_FIG} from '../fig-name.js';
 import {openBatchLog} from '../batch-log.js';
-import {normDrawer} from '../shared/reducer.js';
+import {drawerCodeProblem, drawerKey} from '../shared/reducer.js';
 import {gatePanel, whoAmI} from '../ui/gate.js';
 import {timeline, listOrder} from '../ui/timeline.js';
 import {overlay, isDecided} from '../shared/cards.js';
@@ -23,7 +23,11 @@ import {finishRow, finishedPanel} from '../ui/finish.js';
 
 const STATUS = {open: 'Open', finished: 'Finished', processed: 'Processed'};
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-const BAD_LABEL = 'A drawer label uses letters, numbers, spaces, dots, dashes or underscores, up to 24 characters.';
+const BAD_LABEL = {
+  drawer_code_too_long: 'That location code is too long (128 characters at most).',
+  drawer_code_invalid_character: 'That location code has a character that can\'t be used.',
+  drawer_code_blank: 'Type or scan a location code.',
+};
 
 export async function main(root = document.querySelector('[data-slot="page"]')) {
   applyTheme();
@@ -118,14 +122,16 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     else { input.removeAttribute('aria-invalid'); input.setAttribute('aria-describedby', 'drawer-help'); }
   }
   async function openDrawer(raw) {
-    const code = normDrawer(raw);
-    if (!code) { badLabel(BAD_LABEL); input.focus(); return; }
+    // The typed text stays in the field with the reason; nothing is sent (LOCK drawer-code-no-silent-drop).
+    const why = drawerCodeProblem(raw);
+    if (why) { badLabel(BAD_LABEL[why]); input.focus(); return; }
+    const code = drawerKey(raw);
     badLabel(null);
     const st = log.state();
     input.value = ''; input.focus();
     if (st.current_drawer === code) { status.textContent = `Drawer ${code} is already open.`; return; }
     status.textContent = st.drawers.some(d => d.code === code) ? `Back in drawer ${code}.` : `Drawer ${code} started.`;
-    await log.append('drawer.opened', {code});
+    await log.append('drawer.opened', {code: raw}); // stored exactly as typed; the server keys it
   }
   form.addEventListener('submit', e => { e.preventDefault(); openDrawer(input.value); });
   root.addEventListener('click', e => {
