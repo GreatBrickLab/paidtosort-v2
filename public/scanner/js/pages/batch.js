@@ -49,11 +49,14 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
   const seen = new Map();
   const swap = (key, sig, el, build) => { if (seen.get(key) === sig) return false; seen.set(key, sig); put(clear(el), build()); return true; };
   // Re-rendering the list must not lose the sorter's place: the same control (or its card's heading) gets focus back.
-  const focusKey = () => { const a = document.activeElement?.closest?.('[data-card],[data-job]'); return a && slots.list.contains(a) ? {card: a.dataset.card, job: a.dataset.job, action: document.activeElement.dataset.action} : null; };
+  const focusKey = () => { const a = document.activeElement?.closest?.('[data-card],[data-job]'); return a && slots.list.contains(a) ? {card: a.dataset.card, job: a.dataset.job, action: document.activeElement.dataset.action, color: document.activeElement.dataset.color} : null; };
   function refocus(k) {
     if (!k) return;
     const scope = k.card ? `[data-card="${CSS.escape(k.card)}"]` : `[data-job="${CSS.escape(k.job)}"]`;
-    const el = slots.list.querySelector(`${scope}[data-action="${k.action}"]:not([disabled])`) ?? slots.list.querySelector(`#card-h-${CSS.escape(k.card ?? '')}`);
+    // A color from the More colors grid is gone once picked: focus goes to the chip that now shows it as pressed.
+    const act = k.action === 'grid-color' ? 'color' : k.action;
+    const hue = k.color === undefined ? '' : `[data-color="${CSS.escape(k.color)}"]`;
+    const el = slots.list.querySelector(`${scope}[data-action="${act}"]${hue}:not([disabled])`) ?? slots.list.querySelector(`#card-h-${CSS.escape(k.card ?? '')}`);
     el?.focus({preventScroll: true});
   }
   function focusCard(id) { requestAnimationFrame(() => { const el = document.getElementById(`card-h-${id}`); el?.scrollIntoView({block: 'nearest'}); el?.focus({preventScroll: true}); }); }

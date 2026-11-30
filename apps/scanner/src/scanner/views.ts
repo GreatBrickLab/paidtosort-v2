@@ -2,7 +2,7 @@
 import type { Catalog } from './adapters/catalog';
 import { CURRENCY, toCents } from '../platform/conventions';
 import { figSuggestion } from './fig-value';
-import { colorChoices } from './color-guess';
+import { colorChoices, checkColorShown, colorSourceOf } from './color-guess';
 import { EMPTY_INDEX, type FigIndex, figMatch, foundPieces, missingFound, orderSuggestion } from './fig-completion';
 import {
   type BatchState, type Card, allowedDecisions, batchValue, cardColorId, cardState, chosen, counts, finds, itemType, wantedKind,
@@ -81,7 +81,7 @@ export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: 
     else if (kind === 'parts_we_need') badges.push(opts.seesValue ? 'parts_we_need' : 'wanted');
     else {
       if (!cat.inStock(p.part_no, color) && !mergesInto(s, c, cat)) badges.push('new_lot');
-      if (!c.color_edited && !choices?.sure) badges.push('check_color');
+      if (checkColorShown(c.color_edited, choices)) badges.push('check_color');
       if (cat.part(p.part_no)?.mold_variants?.length) badges.push('check_mold');
       const v = cat.value(p.part_no, color);
       // A rarity tier is the value in disguise, so it follows the same role gate as every price (fails closed).
@@ -108,7 +108,7 @@ export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: 
   const out: Record<string, unknown> = {
     id: c.id, object: 'card', batch_id: s.batch.id, photo_id: c.photo_id, photo_number: photo?.number ?? null, box: c.box, drawer_code: c.drawer,
     parent_card_id: c.parent_card_id, item_type: t, state: cardState(c), identify, pick: c.pick, chosen: p, qty: c.qty, color_id: color,
-    colors, valid_colors: validColors, note: c.note, badges, allowed_decisions: allowedDecisions(c, cat), held: c.held, hold_reason: c.hold_reason, help_text: c.help_text,
+    colors, valid_colors: validColors, color_source: colorSourceOf(c.color_edited, choices), note: c.note, badges, allowed_decisions: allowedDecisions(c, cat), held: c.held, hold_reason: c.hold_reason, help_text: c.help_text,
     merges_into: mergesInto(s, c, cat), fig_piece_count: figPieces ? figPieces.length : null,
     fig_pieces: figPieces ? figPieces.map((x) => ({ part_no: x.part_no, name: cat.part(x.part_no)?.name ?? '', color_id: x.color_id, color_name: cat.colorName(x.color_id), qty: x.qty })) : null,
     minifig, missing_pieces: c.held && c.missing?.length ? c.missing.map((m) => ({ part_no: m.part_no, name: cat.part(m.part_no)?.name ?? '', color_id: m.color_id, color_name: cat.colorName(m.color_id), qty: m.qty })) : null,

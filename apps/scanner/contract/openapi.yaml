@@ -18,6 +18,8 @@ info:
     Photos are never uploaded or stored; one small crop per part is named on the server by the free recognizer tier and held in memory for that call only.
 
     Until the Parts and Orders catalog feed exists, a deployment without the stand-in catalog (everything except preview) answers every `/scanner/*` call except this document with 503 `catalog_not_configured` (problem+json) and saves nothing.
+
+    **Behavior changes while in draft (no version bump yet; bump before any external release).** Slice 6d.1: a card's `color_id` starts at the device's color guess for the part, not the first catalog color; `colors` are the best three by that guess (`score` is now the guess fit, was always null); `check_color` is no longer on every untouched card; `valid_colors` is new on every card. Slice 6d.2: the guess carries a required `algo`, the server stamps it `source: client`, cards and CSV/JSON exports gain `color_source`, CSV gains a last column `Color source`, and the "sure" thresholds apply only to known algos.
 servers:
   - url: /api/v1
     description: Platform API base
@@ -51,6 +53,204 @@ components:
       scheme: bearer
       description: "Scripts send an API key (`Authorization: Bearer …`), issued and verified by the platform account service. Keys carry scopes; every query is scoped to the key owner."
   schemas:
+    ScannerCardMeta:
+      type: object
+      properties:
+        photo_id:
+          $ref: "#/components/schemas/ScannerPhotoId"
+        box:
+          type: integer
+          minimum: 1
+          maximum: 200
+        drawer_code:
+          type: string
+          maxLength: 40
+        kind:
+          type: string
+          enum:
+            - part
+            - fig
+        color_guess:
+          $ref: "#/components/schemas/ScannerColorGuess"
+      additionalProperties: false
+      description: "The JSON in the `meta` field of the card request (at most 2000 characters). Unknown keys are rejected. Anything invalid in it, `color_guess` included, fails the whole request with 400 `invalid_request` and makes no card: a bad hint is never dropped silently. `color_guess` is optional and only meaningful for `kind: part`; it is stored for fig cards too and not used."
+    ScannerPhotoId:
+      type: string
+      pattern: ^pho_[A-Za-z0-9]{10,32}$
+      example: pho_Hn3kW8qZ2xPm5RtL
+    ScannerColorGuess:
+      type: object
+      properties:
+        algo:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9._-]{0,39}$
+          description: "The method that made the fits, in lower case (`gbl-lab-v1`: the staff browser's Lab-distance reading over a 14-color stand-in palette; the palette, the `exp(-d/40)` fit and the printed-part ranking are all part of this name, so changing any of them means a new name). The server applies its \"sure\" thresholds only to algos it knows (now: `gbl-lab-v1`). With any other algo the ranking still orders the chips and picks the starting color, but the card always says \"Check color\"."
+          example: gbl-lab-v1
+        ranked:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScannerRankedColor"
+          minItems: 1
+          maxItems: 12
+          description: Palette colors, best first, 1 to 12, each color at most once. Colors that do not exist for the named part are ignored; if none remain, catalog order and "Check color" apply.
+        printed:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScannerRankedColor"
+          minItems: 0
+          maxItems: 12
+          description: The same ranking judged as a printed part (its lightest areas, never a vivid color). Used instead of `ranked` when the named part number contains pb, pr or pat followed by a digit and this is present (the part is not known when the crop is read, so a client may send both).
+      required:
+        - algo
+        - ranked
+      additionalProperties: false
+      description: "The browser's reading of the crop's color, worked out on the device from the untouched crop pixels. It is the client's own unverified claim: the server stamps it `source: client` when it stores it (a request may not send `source`; unknown keys anywhere in this object are rejected, and the whole card request fails with 400 `invalid_request`), limits it to the colors that exist for the named part, and uses it to pick the starting color and the three chips. \"Check color\" is skipped for an untouched card when the algo is known, the top fit is at least 0.40, and the runner-up fit is at most 0.8 of the top (or the part comes in one color). Nothing here is ever a reason for a color the Catalog does not allow."
+    ScannerRankedColor:
+      type: object
+      properties:
+        color_id:
+          $ref: "#/components/schemas/ScannerColorId"
+        fit:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: "How close this color looks to the part, from 0 (not at all) to 1 (identical). For algo `gbl-lab-v1`: exp(-d/40), d being the 8-bit Lab distance between the crop's color and the palette color, rounded to 0.01. A client with another method must scale its own scores so that 0.40 means \"right family of color\" and 0.8 of the top means \"too close to call\", or send an algo the server does not know."
+      required:
+        - color_id
+        - fit
+      additionalProperties: false
+    ScannerColorId:
+      type: integer
+      minimum: 0
+      description: A color number from the Catalog. The stand-in catalog numbers colors like this (5 Red, 11 Black, 1 White, 7 Blue, 156 Medium Azure); the Parts and Orders feed will settle the scheme. 0 is used for minifigs, which have no color.
+      example: 5
+    ScannerCardAddedPayload:
+      type: object
+      properties:
+        card_id:
+          $ref: "#/components/schemas/ScannerCardId"
+        photo_id:
+          anyOf:
+            - $ref: "#/components/schemas/ScannerPhotoId"
+            - type: "null"
+        box:
+          type:
+            - integer
+            - "null"
+        drawer_code:
+          $ref: "#/components/schemas/ScannerDrawerCode"
+        kind:
+          type: string
+          enum:
+            - part
+            - fig
+        identify:
+          $ref: "#/components/schemas/ScannerIdentify"
+        identify_call:
+          type: integer
+          minimum: 1
+        color_guess:
+          $ref: "#/components/schemas/ScannerStoredColorGuess"
+      required:
+        - card_id
+        - photo_id
+        - box
+        - drawer_code
+        - kind
+        - identify
+        - identify_call
+      additionalProperties: {}
+      description: The `payload` of a `card.added` event made by the card request. Cards made by part-out and as-fig carry more fields (parent card, qty, color); the event log is append-only and readers must ignore keys they do not know.
+    ScannerCardId:
+      type: string
+      pattern: ^crd_[A-Za-z0-9]{10,32}$
+      example: crd_91LxQ2mZr8TnVb4c
+    ScannerDrawerCode:
+      type: string
+      pattern: ^[A-Z0-9][A-Z0-9 ._-]{0,23}$
+      description: UPPER case. Typed or scanned codes match without regard to case.
+      example: TEST-A1
+    ScannerIdentify:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+            - none
+            - error
+            - identifying
+        candidates:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScannerCandidate"
+          maxItems: 5
+        source:
+          type: string
+          enum:
+            - recognizer
+            - part_out
+        error_code:
+          type: string
+          enum:
+            - id_service_busy
+            - id_service_error
+            - id_service_timeout
+        retry_after_s:
+          type: integer
+          minimum: 0
+      required:
+        - status
+    ScannerCandidate:
+      type: object
+      properties:
+        part_no:
+          type: string
+        name:
+          type: string
+        item_type:
+          type: string
+          enum:
+            - P
+            - M
+          description: P = part, M = minifig
+        score:
+          type: number
+          minimum: 0
+          maximum: 1
+      required:
+        - part_no
+        - name
+        - item_type
+        - score
+    ScannerStoredColorGuess:
+      type: object
+      properties:
+        algo:
+          type:
+            - string
+            - "null"
+          description: The algo the client sent; null on a guess stored before algo existed (treated as unknown).
+        source:
+          type: string
+          enum:
+            - client
+          description: "Always `client`: stamped by the server, never taken from the request."
+        ranked:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScannerRankedColor"
+          maxItems: 12
+        printed:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScannerRankedColor"
+          maxItems: 12
+      required:
+        - algo
+        - source
+        - ranked
+      description: "Present when the card request carried a valid color guess: the client's ranking as sent, with `source: client` added by the server."
     ScannerMe:
       type: object
       properties:
@@ -184,10 +384,6 @@ components:
       type: string
       pattern: ^bat_[A-Za-z0-9]{10,32}$
       example: bat_7Qm2xK9pLw3RtY8v
-    ScannerCardId:
-      type: string
-      pattern: ^crd_[A-Za-z0-9]{10,32}$
-      example: crd_91LxQ2mZr8TnVb4c
     ScannerBatchList:
       type: object
       properties:
@@ -362,11 +558,6 @@ components:
         - parts
         - drawers
         - photos
-    ScannerDrawerCode:
-      type: string
-      pattern: ^[A-Z0-9][A-Z0-9 ._-]{0,23}$
-      description: UPPER case. Typed or scanned codes match without regard to case.
-      example: TEST-A1
     Timestamp:
       type: string
       format: date-time
@@ -452,10 +643,9 @@ components:
           minimum: 1
           maximum: 9999
         color_id:
-          type:
-            - integer
-            - "null"
-          minimum: 0
+          anyOf:
+            - $ref: "#/components/schemas/ScannerColorId"
+            - type: "null"
         colors:
           type: array
           items:
@@ -467,6 +657,11 @@ components:
           items:
             $ref: "#/components/schemas/ScannerColor"
           description: Every color that exists for the part, for the More colors grid (alphabetical, score null).
+        color_source:
+          anyOf:
+            - $ref: "#/components/schemas/ScannerColorSource"
+            - type: "null"
+          description: "Who chose `color_id`: the sorter, the device's unverified guess, or the first catalog color. An approved card with `guess` or `catalog` was approved without the sorter picking its color. null for minifigs and cards with no part picked."
         note:
           type: string
           maxLength: 200
@@ -515,8 +710,7 @@ components:
               name:
                 type: string
               color_id:
-                type: integer
-                minimum: 0
+                $ref: "#/components/schemas/ScannerColorId"
               color_name:
                 type: string
               qty:
@@ -577,8 +771,7 @@ components:
                   part_no:
                     type: string
                   color_id:
-                    type: integer
-                    minimum: 0
+                    $ref: "#/components/schemas/ScannerColorId"
                   value_cents:
                     type:
                       - integer
@@ -630,8 +823,7 @@ components:
               name:
                 type: string
               color_id:
-                type: integer
-                minimum: 0
+                $ref: "#/components/schemas/ScannerColorId"
               color_name:
                 type: string
               qty:
@@ -702,6 +894,7 @@ components:
         - color_id
         - colors
         - valid_colors
+        - color_source
         - note
         - badges
         - allowed_decisions
@@ -719,10 +912,6 @@ components:
         - created_at
         - updated_at
       additionalProperties: false
-    ScannerPhotoId:
-      type: string
-      pattern: ^pho_[A-Za-z0-9]{10,32}$
-      example: pho_Hn3kW8qZ2xPm5RtL
     ScannerCardState:
       type: string
       enum:
@@ -736,65 +925,11 @@ components:
         - set_aside
         - unknown
         - parted_out
-    ScannerIdentify:
-      type: object
-      properties:
-        status:
-          type: string
-          enum:
-            - ok
-            - none
-            - error
-            - identifying
-        candidates:
-          type: array
-          items:
-            $ref: "#/components/schemas/ScannerCandidate"
-          maxItems: 5
-        source:
-          type: string
-          enum:
-            - recognizer
-            - part_out
-        error_code:
-          type: string
-          enum:
-            - id_service_busy
-            - id_service_error
-            - id_service_timeout
-        retry_after_s:
-          type: integer
-          minimum: 0
-      required:
-        - status
-    ScannerCandidate:
-      type: object
-      properties:
-        part_no:
-          type: string
-        name:
-          type: string
-        item_type:
-          type: string
-          enum:
-            - P
-            - M
-          description: P = part, M = minifig
-        score:
-          type: number
-          minimum: 0
-          maximum: 1
-      required:
-        - part_no
-        - name
-        - item_type
-        - score
     ScannerColor:
       type: object
       properties:
         color_id:
-          type: integer
-          minimum: 0
+          $ref: "#/components/schemas/ScannerColorId"
         name:
           type: string
         score:
@@ -803,11 +938,18 @@ components:
             - "null"
           minimum: 0
           maximum: 1
-          description: How close this color looks to the crop (1 = same look); null when the crop gave no reading for it.
+          description: The guess fit (see ScannerColorGuess) when a color guess ranked this color for the part; null when none did (catalog order, or in `valid_colors`).
       required:
         - color_id
         - name
         - score
+    ScannerColorSource:
+      type: string
+      enum:
+        - sorter
+        - guess
+        - catalog
+      description: "Who chose a color. `sorter`: a person picked it (any pick, even of the color already shown). `guess`: it is the first color of the device's unverified color guess for this part (see ScannerColorGuess). `catalog`: no guess ranked any color for the part, so it is the first catalog color. On a lot (CSV and JSON exports) it is the weakest source among the lot's cards: catalog, then guess, then sorter. null for minifigs and for cards with no part picked."
     ScannerBadge:
       type: string
       enum:
@@ -837,8 +979,7 @@ components:
         name:
           type: string
         color_id:
-          type: integer
-          minimum: 0
+          $ref: "#/components/schemas/ScannerColorId"
         color_name:
           type: string
         batch_name:
@@ -971,6 +1112,10 @@ components:
         payload:
           type: object
           additionalProperties: {}
+          description: "Depends on `type`. `card.added` from the card request: see ScannerCardAddedPayload (it includes the stored `color_guess`)."
+          x-payload-by-type:
+            card.added:
+              $ref: "#/components/schemas/ScannerCardAddedPayload"
         user_id:
           $ref: "#/components/schemas/ScannerUserId"
         key_id:
@@ -1182,8 +1327,11 @@ components:
         meta:
           type: string
           maxLength: 2000
-          description: 'JSON text: {"photo_id":"pho_…","box":4,"drawer_code":"test-a1","kind":"part"|"fig","color_guess":{"ranked":[{"color_id":5,"fit":0.9}]}} (color_guess optional)'
-          example: '{"photo_id":"pho_Hn3kW8qZ2xPm5RtL","box":4}'
+          contentMediaType: application/json
+          contentSchema:
+            $ref: "#/components/schemas/ScannerCardMeta"
+          description: A JSON object serialized as text (a plain form field, not a file part), shaped as ScannerCardMeta. Invalid JSON or a bad field is 400 `invalid_request`.
+          example: '{"photo_id":"pho_Hn3kW8qZ2xPm5RtL","box":4,"color_guess":{"algo":"gbl-lab-v1","ranked":[{"color_id":5,"fit":0.9},{"color_id":11,"fit":0.3}]}}'
       required:
         - crop
         - meta
@@ -1195,8 +1343,7 @@ components:
           minimum: 1
           maximum: 9999
         color_id:
-          type: integer
-          minimum: 0
+          $ref: "#/components/schemas/ScannerColorId"
         pick:
           type: integer
           minimum: 0
@@ -1254,8 +1401,7 @@ components:
                 type: string
                 pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$
               color_id:
-                type: integer
-                minimum: 0
+                $ref: "#/components/schemas/ScannerColorId"
               qty:
                 type: integer
                 minimum: 1
@@ -1304,8 +1450,7 @@ components:
                 type: string
                 pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$
               color_id:
-                type: integer
-                minimum: 0
+                $ref: "#/components/schemas/ScannerColorId"
               qty:
                 type: integer
                 minimum: 1
@@ -1434,7 +1579,7 @@ components:
                   - P
                   - M
               color_id:
-                type: integer
+                $ref: "#/components/schemas/ScannerColorId"
               color_name:
                 type: string
               name:
@@ -1447,6 +1592,11 @@ components:
                 $ref: "#/components/schemas/ScannerDrawerCode"
               note:
                 type: string
+              color_source:
+                anyOf:
+                  - $ref: "#/components/schemas/ScannerColorSource"
+                  - type: "null"
+                description: "Who chose the lot's color (the weakest among its cards: catalog, guess, sorter). null for minifigs. The CSV carries it as the last column, `Color source`; BSX has no field for it."
             required:
               - part_no
               - item_type
@@ -1457,6 +1607,7 @@ components:
               - condition
               - drawer_code
               - note
+              - color_source
       required:
         - object
         - batch
@@ -1509,9 +1660,9 @@ components:
         name:
           type: string
         color_id:
-          type:
-            - integer
-            - "null"
+          anyOf:
+            - $ref: "#/components/schemas/ScannerColorId"
+            - type: "null"
         drawer_code:
           $ref: "#/components/schemas/ScannerDrawerCode"
         reason:
@@ -1543,8 +1694,7 @@ components:
               name:
                 type: string
               color_id:
-                type: integer
-                minimum: 0
+                $ref: "#/components/schemas/ScannerColorId"
               color_name:
                 type: string
               qty:
@@ -2710,7 +2860,7 @@ paths:
       tags:
         - scanner-cards
       summary: Send one crop; the server names it and makes a card
-      description: 'The crop (max 300 KB) is named by the free recognizer tier on the server, held in memory for that one call and never stored. A parts search that finds nothing, or whose top score is under 0.30, tries the minifig search once on that same crop. The fig answer is kept only when it would be auto-picked (top score at least 0.70, and not within 0.05 of the next) and the top match is a minifig; otherwise the card is `no_match`. The same single minifig search also runs when the top part (score 0.30 or more) is a minifig component: the category the namer sends is Minifigure with a body part (head, hair, headgear, torso, legs, hips, arm, hand, neckwear, body wear), or the part number is on a short list of body-part molds, matched exactly or with a letter-led print or variant suffix (973, 76382, 88585 torso; 970, 41879, 37364, 16709 legs; 971 hips; 3815/3816/3817 hips and legs; 3626, 28621 head; 981/982 arms; 983 hands; 3625, 3901, 62810, 6093, 92081 hair). Loose minifig pieces stay part cards: the card becomes a minifig card only when the fig answer clears the same cutoff AND scores strictly higher than the top part, or the crop is a long box (long side 1.5 to 2.4 times the short side) like a whole figure. A fig that does not clear the cutoff makes a `check_by_hand` minifig only when the top part is also under 0.70 and the fig scores higher. Otherwise, and when the minifig search fails, the part card is unchanged. A parts error never starts a minifig search. If that minifig search fails, a weak parts answer is kept (`check_by_hand`); with no parts answer the card is saved as `error`. Top score below 0.70, or the top two within 0.05, gives `check_by_hand` with no pre-pick. Recognizer trouble is never turned into "no match": the card is saved as `error` (so Retry works) and the answer is a real error (429 / 502 / 504) carrying `card_id`. Our own cap (100 per hour per person) gives 429 `rate_limited` and makes no card.'
+      description: "The crop (max 300 KB) is named by the free recognizer tier on the server, held in memory for that one call and never stored. A parts search that finds nothing, or whose top score is under 0.30, tries the minifig search once on that same crop. The fig answer is kept only when it would be auto-picked (top score at least 0.70, and not within 0.05 of the next) and the top match is a minifig; otherwise the card is `no_match`. The same single minifig search also runs when the top part (score 0.30 or more) is a minifig component: the category the namer sends is Minifigure with a body part (head, hair, headgear, torso, legs, hips, arm, hand, neckwear, body wear), or the part number is on a short list of body-part molds, matched exactly or with a letter-led print or variant suffix (973, 76382, 88585 torso; 970, 41879, 37364, 16709 legs; 971 hips; 3815/3816/3817 hips and legs; 3626, 28621 head; 981/982 arms; 983 hands; 3625, 3901, 62810, 6093, 92081 hair). Loose minifig pieces stay part cards: the card becomes a minifig card only when the fig answer clears the same cutoff AND scores strictly higher than the top part, or the crop is a long box (long side 1.5 to 2.4 times the short side) like a whole figure. A fig that does not clear the cutoff makes a `check_by_hand` minifig only when the top part is also under 0.70 and the fig scores higher. Otherwise, and when the minifig search fails, the part card is unchanged. A parts error never starts a minifig search. If that minifig search fails, a weak parts answer is kept (`check_by_hand`); with no parts answer the card is saved as `error`. Top score below 0.70, or the top two within 0.05, gives `check_by_hand` with no pre-pick. Recognizer trouble is never turned into \"no match\": the card is saved as `error` (so Retry works) and the answer is a real error (429 / 502 / 504) carrying `card_id`. Our own cap (100 per hour per person) gives 429 `rate_limited` and makes no card. `meta` is a JSON text (ScannerCardMeta); an unknown key or an invalid field in it, including a malformed `color_guess`, is 400 `invalid_request` and makes no card. The optional `color_guess` is the device's unverified color reading: it picks the card's starting color and chips (`color_source` `guess`), limited to the part's valid colors, and is stored on the `card.added` event (ScannerCardAddedPayload)."
       parameters:
         - schema:
             $ref: "#/components/schemas/ScannerBatchId"
@@ -3816,7 +3966,7 @@ paths:
       tags:
         - scanner-exports
       summary: Make an export (BSX, CSV or JSON)
-      description: "Scope `exports:create` (admin only for staff). Approved cards only, one lot per drawer + type + part + color + condition. Dropped, set-aside (incl. Parts We Need), unknown, held and parted-out cards are left out. BSX: XML lot list, `Remarks` = drawer code, `Comments` = card note, no Price or Cost. Never overwrites: each export gets its own file name. 409 `not_finished` while open."
+      description: "Scope `exports:create` (admin only for staff). Approved cards only, one lot per drawer + type + part + color + condition. Dropped, set-aside (incl. Parts We Need), unknown, held and parted-out cards are left out. BSX: XML lot list, `Remarks` = drawer code, `Comments` = card note, no Price or Cost. CSV (last column `Color source`) and JSON (`color_source`) say who chose each lot's color: sorter, guess or catalog (the weakest among the lot's cards); BSX has no field for it. Never overwrites: each export gets its own file name. 409 `not_finished` while open."
       parameters:
         - schema:
             $ref: "#/components/schemas/ScannerBatchId"
