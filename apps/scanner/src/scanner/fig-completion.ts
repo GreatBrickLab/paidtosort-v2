@@ -29,7 +29,7 @@ export function heldPieces(s: BatchState, cat: Catalog): HeldPiece[] {
 
 /** Pieces in this batch already used for a held fig. */
 export function foundPieces(s: BatchState): [string, Filled][] {
-  return s.cards.filter((c) => c.decision === 'set_aside' && c.completes).map((c) => [foundKey(c.completes!.card_id, c.completes!.part_no, c.completes!.color_id),
+  return s.cards.filter((c) => !c.held && c.decision === 'set_aside' && c.completes).map((c) => [foundKey(c.completes!.card_id, c.completes!.part_no, c.completes!.color_id),
     { part_no: c.completes!.part_no, color_id: c.completes!.color_id, batch_name: s.batch.name, drawer_code: c.drawer }]);
 }
 
