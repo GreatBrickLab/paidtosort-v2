@@ -37,6 +37,7 @@ registerProblemTitles({
 
 export interface ScannerDeps { db: D1Database; catalog: Catalog; recognizer: Recognizer; now?: () => Date; identifyHourlyLimit?: number; identifyPerMinuteLimit?: number; identifyGlobalPerMinute?: number; identifyGlobalPerHour?: number; eventsPerBatch?: number; writeAttempts?: number; identifyPurgeChance?: number; spec: unknown; rateLimit?: RateLimitHook; stores?: StoreRegistry }
 import { NAME_RULES_VERSION, displayName, figNames, pieceNames } from './display-names';
+import { badgeCatalog, badgeEtag, etagMatches } from './badges';
 import { type StoreRegistry, storeFromCtx } from './tenant';
 import { type DisplayCtx, zoneOf } from './display';
 import { ID_LIMITS, MAX_EVENTS_PER_BATCH, WRITE_LIMITS } from './limits';
@@ -162,6 +163,17 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
   add(R.getMe, async (c) => {
     const p = gate(c);
     return json(c, { object: 'me', user: { id: p.user_id, name: p.name, role: p.role }, key: { id: p.key_id, mode: p.mode, scopes: p.scopes } });
+  });
+
+  // ---------- badges (card-data v2 step 3) ----------
+  add(R.listBadges, async (c) => {
+    gate(c);
+    const data = badgeCatalog(seesValue(c));
+    const etag = await badgeEtag(data);
+    if (etagMatches(c.req.header('if-none-match'), etag)) return c.body(null, 304, { ETag: etag });
+    const res = json(c, { object: 'list', name_rules_version: NAME_RULES_VERSION, data });
+    res.headers.set('ETag', etag);
+    return res;
   });
 
   // ---------- store (card-data v2 step 4) ----------

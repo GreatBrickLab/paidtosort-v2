@@ -47,7 +47,21 @@ export const DrawerList = listOf(S.Drawer, 'ScannerDrawerList');
 export const FindList = listOf(S.Find, 'ScannerFindList', { name_rules_version: S.NameRulesVersion });
 export const EventList = z.object({ object: z.literal('list'), data: z.array(S.Event), last_seq: z.number().int(), has_more: z.boolean(), next_cursor: z.string().nullable() }).openapi('ScannerEventList');
 
+const BADGE_CACHE_HEADERS = {
+  'Cache-Control': { schema: { type: 'string' as const, enum: ['private, no-store'] }, description: 'Never cached by shared caches, and no max-age (A&S).' },
+  Vary: { schema: { type: 'string' as const, enum: ['Cookie, Authorization'] }, description: 'The catalog differs by role.' },
+};
+
 export const R = {
+  listBadges: createRoute({ method: 'get', path: '/scanner/badges', operationId: 'scannerListBadges', tags: ['scanner-cards'], summary: 'Badge catalog: display text and icon tokens for every badge id',
+    description: 'Lets any client show badge text without hard-coding it. Role-filtered like the cards: a sorter never gets the rare_* tiers, parts_we_need or order_needs. The `ETag` changes with `name_rules_version` and with any copy change; send it back in `If-None-Match` to get 304 with no body. Caching (A&S): every answer, 304 included, has `Cache-Control: private, no-store` and `Vary: Cookie, Authorization`, never a `max-age`; a client keeps the copy itself and revalidates with `If-None-Match`. Takes no query parameters: any query parameter is 400 `invalid_request`, like the card routes.',
+    request: { query: z.object({}).strict(), headers: z.object({ 'if-none-match': z.string().max(512).optional().openapi({ description: 'An ETag from an earlier answer.' }) }) },
+    responses: {
+      200: { description: 'The badge catalog for this caller', headers: { ...BADGE_CACHE_HEADERS, ETag: { schema: { type: 'string' as const }, description: 'Changes with name_rules_version and with the copy.' } }, content: { 'application/json': { schema: S.BadgeInfoList } } },
+      304: { description: 'Not modified: the If-None-Match tag is current. No body.', headers: { ...BADGE_CACHE_HEADERS, ETag: { schema: { type: 'string' as const } } } },
+      ...problems(400, 401, 403),
+    } }),
+
   getStore: createRoute({ method: 'get', path: '/scanner/store', operationId: 'scannerGetStore', tags: ['scanner-me'], summary: 'Your store\'s settings: name, time zone, currency, locale',
     description: 'The store comes from the signed-in account (session or key) through the tenant-scoped helper, never from a parameter: a `store_id` in the query, a header or a body is ignored. Clients use `time_zone` and `locale` instead of hard-coding them. Planned platform path: `/api/v1/store` (see the PR).',
     responses: { 200: ok(S.Store, 'The caller\'s store'), ...problems(400, 401, 403) } }),
