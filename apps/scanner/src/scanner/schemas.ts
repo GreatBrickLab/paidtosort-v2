@@ -3,6 +3,7 @@
 // validate every response against the emitted file, and the docs page renders from it.
 // Component names are prefixed "Scanner" so this spec can merge into pts-v2's /api/v1/openapi.json without clashes.
 import { z } from '@hono/zod-openapi';
+import { REJECT_REASONS } from './reject-reasons';
 import { BADGE_IDS, BADGE_TONES } from './badges';
 
 // Card-data v2 step 1 (API-RULES §18): display-safe names. Raw catalog names stay for now, deprecated and not for display.
@@ -220,7 +221,7 @@ export const EventType = z.enum(['batch.created', 'batch.renamed', 'batch.noted'
   'card.decided', 'card.reopened', 'batch.finished', 'batch.reopened', 'batch.exported', 'batch.processed']).openapi('ScannerEventType');
 export const Event = z.object({
   id: z.string().regex(/^evt_/), seq: z.number().int().min(1), type: EventType,
-  payload: z.record(z.string(), z.unknown()).openapi({ description: 'Depends on `type`. `card.added` from the card request: see ScannerCardAddedPayload (it includes the stored `color_guess`).', 'x-payload-by-type': { 'card.added': { $ref: '#/components/schemas/ScannerCardAddedPayload' } } } as never),
+  payload: z.record(z.string(), z.unknown()).openapi({ description: 'Depends on `type`. `card.added` from the card request: see ScannerCardAddedPayload (it includes the stored `color_guess`). `card.edited`: see ScannerCardEditedPayload.', 'x-payload-by-type': { 'card.added': { $ref: '#/components/schemas/ScannerCardAddedPayload' }, 'card.edited': { $ref: '#/components/schemas/ScannerCardEditedPayload' } } } as never),
   user_id: UserId, key_id: z.string().nullable(), device_id: z.string().nullable(), at: Timestamp,
 }).openapi('ScannerEvent');
 
@@ -258,7 +259,7 @@ export const UndoPartOutResult = z.object({ object: z.literal('part_out_undone')
 
 export const AppendEventsResponse = z.object({
   acks: z.array(z.object({ client_event_id: z.string(), seq: z.number().int(), replayed: z.boolean() })),
-  rejected: z.array(z.object({ client_event_id: z.string(), reason: z.string() })), last_seq: z.number().int(),
+  rejected: z.array(z.object({ client_event_id: z.string(), reason: z.enum(REJECT_REASONS).openapi({ 'x-extensible': true, description: 'Why this event was not stored. Clients show an unknown reason as a plain refusal.' }) })), last_seq: z.number().int(),
 }).openapi('ScannerAppendEventsResponse');
 
 // ---- request bodies (strict: unknown fields are refused, platform base #12) ----
@@ -277,6 +278,12 @@ export const CardAddedPayload = z.looseObject({
   card_id: CardId, photo_id: orNull(PhotoId), box: z.number().int().nullable(), drawer_code: DrawerCode, kind: z.enum(['part', 'fig']), identify: Identify, identify_call: z.number().int().min(1),
   color_guess: StoredColorGuess.optional().openapi({ description: 'Present when the card request carried a valid color guess: the client\'s ranking as sent, with `source: client` added by the server.' }),
 }).openapi('ScannerCardAddedPayload', { description: 'The `payload` of a `card.added` event made by the card request. Cards made by part-out and as-fig carry more fields (parent card, qty, color); the event log is append-only and readers must ignore keys they do not know.' });
+/** The card fields a card.edited event can change (the reducer's edit rules; the edge publishes them as field names, N5). */
+export const EDITABLE_FIELDS = ['qty', 'color_id', 'pick', 'part_no', 'note'] as const;
+export const CardEditedPayload = z.looseObject({
+  card_id: CardId, field: z.enum(EDITABLE_FIELDS).openapi({ description: 'Which card field changed, by its field name.' }),
+  to: z.unknown().openapi({ description: 'The new value: a whole number for `qty`, a color id or null for `color_id`, a candidate index 0-4 for `pick`, a part number for `part_no` (with `name` and `item_type` beside it), text for `note`.' }),
+}).openapi('ScannerCardEditedPayload', { description: 'The `payload` of a `card.edited` event (sent by a device, or written by the edit route). One field per event, so every color correction is logged.' });
 const CropFile = z.custom<File>((v) => typeof File !== 'undefined' && v instanceof File, { message: 'crop must be an image file' })
   .openapi({ type: 'string', format: 'binary', description: 'One cropped part: a JPEG, max 300 KB and 1024 px on its long side. Held in memory for one call, never stored.' });
 export const CreateCardForm = z.object({

@@ -356,6 +356,34 @@
         ],
         "description": "Present when the card request carried a valid color guess: the client's ranking as sent, with `source: client` added by the server."
       },
+      "ScannerCardEditedPayload": {
+        "type": "object",
+        "properties": {
+          "card_id": {
+            "$ref": "#/components/schemas/ScannerCardId"
+          },
+          "field": {
+            "type": "string",
+            "enum": [
+              "qty",
+              "color_id",
+              "pick",
+              "part_no",
+              "note"
+            ],
+            "description": "Which card field changed, by its field name."
+          },
+          "to": {
+            "description": "The new value: a whole number for `qty`, a color id or null for `color_id`, a candidate index 0-4 for `pick`, a part number for `part_no` (with `name` and `item_type` beside it), text for `note`."
+          }
+        },
+        "required": [
+          "card_id",
+          "field"
+        ],
+        "additionalProperties": {},
+        "description": "The `payload` of a `card.edited` event (sent by a device, or written by the edit route). One field per event, so every color correction is logged."
+      },
       "ScannerMe": {
         "type": "object",
         "properties": {
@@ -1938,10 +1966,13 @@
           "payload": {
             "type": "object",
             "additionalProperties": {},
-            "description": "Depends on `type`. `card.added` from the card request: see ScannerCardAddedPayload (it includes the stored `color_guess`).",
+            "description": "Depends on `type`. `card.added` from the card request: see ScannerCardAddedPayload (it includes the stored `color_guess`). `card.edited`: see ScannerCardEditedPayload.",
             "x-payload-by-type": {
               "card.added": {
                 "$ref": "#/components/schemas/ScannerCardAddedPayload"
+              },
+              "card.edited": {
+                "$ref": "#/components/schemas/ScannerCardEditedPayload"
               }
             }
           },
@@ -2028,7 +2059,33 @@
                   "type": "string"
                 },
                 "reason": {
-                  "type": "string"
+                  "type": "string",
+                  "enum": [
+                    "payload_too_large",
+                    "batch_event_limit",
+                    "unknown_event_type",
+                    "route_only",
+                    "unknown_payload_key",
+                    "bad_note",
+                    "bad_drawer_code",
+                    "bad_name",
+                    "bad_photo_id",
+                    "duplicate_photo_id",
+                    "bad_boxes",
+                    "no_drawer_open",
+                    "unknown_card",
+                    "bad_field",
+                    "bad_color",
+                    "bad_pick",
+                    "bad_qty",
+                    "card_decided",
+                    "decision_not_allowed",
+                    "not_decided",
+                    "batch_processed",
+                    "batch_finished"
+                  ],
+                  "x-extensible": true,
+                  "description": "Why this event was not stored. Clients show an unknown reason as a plain refusal."
                 }
               },
               "required": [
@@ -7285,12 +7342,47 @@
         "description": "The scanner part of the platform spec (DRAFT 1).",
         "responses": {
           "200": {
-            "description": "OpenAPI 3.1 document",
+            "description": "OpenAPI 3.1 document: this contract, exactly as published",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "properties": {},
+                  "properties": {
+                    "openapi": {
+                      "type": "string",
+                      "pattern": "^3\\.1\\."
+                    },
+                    "info": {
+                      "type": "object",
+                      "properties": {
+                        "title": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "title",
+                        "version"
+                      ],
+                      "additionalProperties": {}
+                    },
+                    "paths": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    },
+                    "components": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "openapi",
+                    "info",
+                    "paths",
+                    "components"
+                  ],
                   "additionalProperties": {}
                 }
               }

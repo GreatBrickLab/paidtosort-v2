@@ -1,5 +1,6 @@
 // Scanner handlers. Every route: auth (platform stub) → scope check → object-level check → state rule → append events.
 import type { Context } from 'hono';
+import type { RejectReason } from './reject-reasons';
 import { type Principal, hasScope, isScannerRole, principalOf, requireScope } from '../platform/auth';
 import { nowIso } from '../platform/conventions';
 import { newId, sha256Hex } from '../platform/ids';
@@ -325,7 +326,7 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
       const events = await e.store.events(batch_id);
       const known = new Map(events.map((x) => [x.client_event_id, x.seq]));
       let s = reduce(batch_id, events);
-      const acks: { client_event_id: string; seq: number; replayed: boolean }[] = []; const rejected: { client_event_id: string; reason: string }[] = [];
+      const acks: { client_event_id: string; seq: number; replayed: boolean }[] = []; const rejected: { client_event_id: string; reason: RejectReason }[] = [];
       const fresh: NewEvent[] = []; const at = nowIso(e.now());
       const all = [...events];
       for (const ev of body.events) {

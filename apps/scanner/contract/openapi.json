@@ -223,7 +223,7 @@
           "identifyCall"
         ],
         "additionalProperties": {},
-        "description": "The `payload` of a `card.added` event made by the card request. Cards made by part-out and as-fig carry more fields (parent card, qty, color); the event log is append-only and readers must ignore keys they do not know."
+        "description": "The `payload` of a `scanner:cardAdded` event made by the card request. Cards made by part-out and as-fig carry more fields (parent card, qty, color); the event log is append-only and readers must ignore keys they do not know."
       },
       "ScannerCardId": {
         "type": "string",
@@ -356,6 +356,34 @@
           "ranked"
         ],
         "description": "Present when the card request carried a valid color guess: the client's ranking as sent, with `source: client` added by the server."
+      },
+      "ScannerCardEditedPayload": {
+        "type": "object",
+        "properties": {
+          "cardId": {
+            "$ref": "#/components/schemas/ScannerCardId"
+          },
+          "field": {
+            "type": "string",
+            "enum": [
+              "qty",
+              "colorId",
+              "pick",
+              "partNo",
+              "note"
+            ],
+            "description": "Which card field changed, by its field name."
+          },
+          "to": {
+            "description": "The new value: a whole number for `qty`, a color id or null for `colorId`, a candidate index 0-4 for `pick`, a part number for `partNo` (with `name` and `itemType` beside it), text for `note`."
+          }
+        },
+        "required": [
+          "cardId",
+          "field"
+        ],
+        "additionalProperties": {},
+        "description": "The `payload` of a `scanner:cardEdited` event (sent by a device, or written by the edit route). One field per event, so every color correction is logged."
       },
       "ScannerMe": {
         "type": "object",
@@ -546,7 +574,7 @@
           "HELD_FIG"
         ],
         "x-extensible": true,
-        "description": "Badge ids. Clients skip ids they don't know. The RARE_* tiers are a rarity word only, never an amount (UI copy rule: values show only in the fig value area); because a tier follows the value, they are sent to the team and admin roles only: never to sorters. A wanted part has one quiet flag (L-55): team and admin get PARTS_WE_NEED or ORDER_NEEDS; a sorter gets wanted for both. HELD_FIG: this part finishes one of the batch owner's held figs (L-56). One of these at most: an open order, then a held fig, then Parts We Need. Display text: GET /scanner/badges or the card's badgeDetails."
+        "description": "Badge ids. Clients skip ids they don't know. The RARE_* tiers are a rarity word only, never an amount (UI copy rule: values show only in the fig value area); because a tier follows the value, they are sent to the team and admin roles only: never to sorters. A wanted part has one quiet flag (L-55): team and admin get PARTS_WE_NEED or ORDER_NEEDS; a sorter gets wanted for both. HELD_FIG: this part finishes one of the batch owner's held figs (L-56). One of these at most: an open order, then a held fig, then Parts We Need. Display text: GET /scanner/badge/ or the card's badgeDetails."
       },
       "ScannerStore": {
         "type": "object",
@@ -893,7 +921,7 @@
           "name": {
             "type": "string",
             "maxLength": 60,
-            "description": "Same as `batch.name` (the server already made the L-02 auto-name)."
+            "description": "Same as `scanner:batchName` (the server already made the L-02 auto-name)."
           },
           "createdAtText": {
             "type": "string",
@@ -1101,7 +1129,7 @@
             "items": {
               "$ref": "#/components/schemas/ScannerBadgeInfo"
             },
-            "description": "The same badges as `badges`, with their display text, in display order (most important first), matched by position: `badgeDetails[i].id` is `badges[i]`. The same objects as GET /scanner/badges, so a client need not join the two."
+            "description": "The same badges as `badges`, with their display text, in display order (most important first), matched by position: `badgeDetails[i].id` is `badges[i]`. The same objects as GET /scanner/badge/, so a client need not join the two."
           },
           "allowedDecisions": {
             "type": "array",
@@ -1857,10 +1885,13 @@
           "payload": {
             "type": "object",
             "additionalProperties": {},
-            "description": "Depends on `type`. `card.added` from the card request: see ScannerCardAddedPayload (it includes the stored `colorGuess`).",
-            "x-payload-by-type": {
-              "card.added": {
+            "description": "Depends on `type`. `scanner:cardAdded` from the card request: see ScannerCardAddedPayload (it includes the stored `colorGuess`). `scanner:cardEdited`: see ScannerCardEditedPayload.",
+            "x-payload-by-event": {
+              "scanner:cardAdded": {
                 "$ref": "#/components/schemas/ScannerCardAddedPayload"
+              },
+              "scanner:cardEdited": {
+                "$ref": "#/components/schemas/ScannerCardEditedPayload"
               }
             }
           },
@@ -1948,7 +1979,32 @@
                 },
                 "reason": {
                   "type": "string",
-                  "description": "Why this event was not stored, as an UPPER_CASE code (for example `ROUTE_ONLY`, `CARD_DECIDED`)."
+                  "enum": [
+                    "PAYLOAD_TOO_LARGE",
+                    "BATCH_EVENT_LIMIT",
+                    "UNKNOWN_EVENT_TYPE",
+                    "ROUTE_ONLY",
+                    "UNKNOWN_PAYLOAD_KEY",
+                    "BAD_NOTE",
+                    "BAD_DRAWER_CODE",
+                    "BAD_NAME",
+                    "BAD_PHOTO_ID",
+                    "DUPLICATE_PHOTO_ID",
+                    "BAD_BOXES",
+                    "NO_DRAWER_OPEN",
+                    "UNKNOWN_CARD",
+                    "BAD_FIELD",
+                    "BAD_COLOR",
+                    "BAD_PICK",
+                    "BAD_QTY",
+                    "CARD_DECIDED",
+                    "DECISION_NOT_ALLOWED",
+                    "NOT_DECIDED",
+                    "BATCH_PROCESSED",
+                    "BATCH_FINISHED"
+                  ],
+                  "x-extensible": true,
+                  "description": "Why this event was not stored. Clients show an unknown reason as a plain refusal."
                 }
               },
               "required": [
@@ -1982,7 +2038,16 @@
                 "type": {
                   "type": "string",
                   "maxLength": 40,
-                  "description": "Allowed from a device: batch.renamed, batch.noted, drawer.opened, photo.taken, card.edited, card.decided, card.reopened. Anything else comes back in `rejected`."
+                  "description": "The event types a device may send. Any other type comes back in `rejected` (`ROUTE_ONLY` for a type only a route writes, `UNKNOWN_EVENT_TYPE` otherwise).",
+                  "enum": [
+                    "scanner:batchRenamed",
+                    "scanner:batchNoted",
+                    "scanner:drawerOpened",
+                    "scanner:photoTaken",
+                    "scanner:cardEdited",
+                    "scanner:cardDecided",
+                    "scanner:cardReopened"
+                  ]
                 },
                 "deviceId": {
                   "type": "string",
@@ -4714,7 +4779,7 @@
           "scanner-batches"
         ],
         "summary": "Reopen your own finished batch",
-        "description": "No admin send-back. 409 (not finished), (batch processed) or `{\"batch\":[…]}`.",
+        "description": "No admin send-back. 409 (not finished), `BATCH_PROCESSED` or `{\"batch\":[…]}`.",
         "parameters": [
           {
             "schema": {
@@ -5609,7 +5674,7 @@
           "scanner-sync"
         ],
         "summary": "Send the offline outbox (up to 200 events)",
-        "description": "Each event's `clientEventId` is its own idempotency key; a replay acks the first `seq`. Devices may send edits, decisions, drawer opens, photo counts, renames and notes. Cards are only made by the server and batch status only changes through its own route, so those come back in `rejected` as (route only).",
+        "description": "Each event's `clientEventId` is its own idempotency key; a replay acks the first `seq`. Devices may send edits, decisions, drawer opens, photo counts, renames and notes. Cards are only made by the server and batch status only changes through its own route, so those come back in `rejected` as `ROUTE_ONLY`.",
         "parameters": [
           {
             "schema": {
@@ -7090,7 +7155,7 @@
           "scanner-cards"
         ],
         "summary": "Send one crop; the server names it and makes a card",
-        "description": "The crop (max 300 KB) is named by the free recognizer tier on the server, held in memory for that one call and never stored. A parts search that finds nothing, or whose top score is under 0.30, tries the minifig search once on that same crop. The fig answer is kept only when it would be auto-picked (top score at least 0.70, and not within 0.05 of the next) and the top match is a minifig; otherwise the card is `noMatch`. The same single minifig search also runs when the top part (score 0.30 or more) is a minifig component: the category the namer sends is Minifigure with a body part (head, hair, headgear, torso, legs, hips, arm, hand, neckwear, body wear), or the part number is on a short list of body-part molds, matched exactly or with a letter-led print or variant suffix (973, 76382, 88585 torso; 970, 41879, 37364, 16709 legs; 971 hips; 3815/3816/3817 hips and legs; 3626, 28621 head; 981/982 arms; 983 hands; 3625, 3901, 62810, 6093, 92081 hair). Loose minifig pieces stay part cards: the card becomes a minifig card only when the fig answer clears the same cutoff AND scores strictly higher than the top part, or the crop is a long box (long side 1.5 to 2.4 times the short side) like a whole figure. A fig that does not clear the cutoff makes a `checkByHand` minifig only when the top part is also under 0.70 and the fig scores higher. Otherwise, and when the minifig search fails, the part card is unchanged. A parts error never starts a minifig search. If that minifig search fails, a weak parts answer is kept (`checkByHand`); with no parts answer the card is saved as `error`. Top score below 0.70, or the top two within 0.05, gives `checkByHand` with no pre-pick. Recognizer trouble is never turned into \"no match\": the card is saved as `error` (so Retry works) and the answer is a real error (429 / 502 / 504); the saved card is in the card list. Our own cap (100 per hour per person) gives 429 (rate limited) and makes no card. `meta` is a JSON text (ScannerCardMeta); an unknown key or an invalid field in it, including a malformed `colorGuess`, is 400 (invalid request) and makes no card. The optional `colorGuess` is the device's unverified color reading: it picks the card's starting color and chips (`colorSource` `GUESS`), limited to the part's valid colors, and is stored on the `card.added` event (ScannerCardAddedPayload).",
+        "description": "The crop (max 300 KB) is named by the free recognizer tier on the server, held in memory for that one call and never stored. A parts search that finds nothing, or whose top score is under 0.30, tries the minifig search once on that same crop. The fig answer is kept only when it would be auto-picked (top score at least 0.70, and not within 0.05 of the next) and the top match is a minifig; otherwise the card is `noMatch`. The same single minifig search also runs when the top part (score 0.30 or more) is a minifig component: the category the namer sends is Minifigure with a body part (head, hair, headgear, torso, legs, hips, arm, hand, neckwear, body wear), or the part number is on a short list of body-part molds, matched exactly or with a letter-led print or variant suffix (973, 76382, 88585 torso; 970, 41879, 37364, 16709 legs; 971 hips; 3815/3816/3817 hips and legs; 3626, 28621 head; 981/982 arms; 983 hands; 3625, 3901, 62810, 6093, 92081 hair). Loose minifig pieces stay part cards: the card becomes a minifig card only when the fig answer clears the same cutoff AND scores strictly higher than the top part, or the crop is a long box (long side 1.5 to 2.4 times the short side) like a whole figure. A fig that does not clear the cutoff makes a `checkByHand` minifig only when the top part is also under 0.70 and the fig scores higher. Otherwise, and when the minifig search fails, the part card is unchanged. A parts error never starts a minifig search. If that minifig search fails, a weak parts answer is kept (`checkByHand`); with no parts answer the card is saved as `error`. Top score below 0.70, or the top two within 0.05, gives `checkByHand` with no pre-pick. Recognizer trouble is never turned into \"no match\": the card is saved as `error` (so Retry works) and the answer is a real error (429 / 502 / 504); the saved card is in the card list. Our own cap (100 per hour per person) gives 429 (rate limited) and makes no card. `meta` is a JSON text (ScannerCardMeta); an unknown key or an invalid field in it, including a malformed `colorGuess`, is 400 (invalid request) and makes no card. The optional `colorGuess` is the device's unverified color reading: it picks the card's starting color and chips (`colorSource` `GUESS`), limited to the part's valid colors, and is stored on the `scanner:cardAdded` event (ScannerCardAddedPayload).",
         "parameters": [
           {
             "schema": {
@@ -7798,7 +7863,7 @@
           "scanner-cards"
         ],
         "summary": "Qty, color, pick, part number, note",
-        "description": "Every change is one `card.edited` event, so color corrections are logged. Colors are limited to colors that exist for the part. An alternate part number maps to the main number. Decided cards must be reopened first (409 (card decided)).",
+        "description": "Every change is one `scanner:cardEdited` event, so color corrections are logged. Colors are limited to colors that exist for the part. An alternate part number maps to the main number. Decided cards must be reopened first (409 `CARD_DECIDED`).",
         "parameters": [
           {
             "schema": {
@@ -8712,7 +8777,7 @@
           "scanner-minifigs"
         ],
         "summary": "Name this box as a minifig",
-        "description": "The sorter says this part or no-match box is a minifig. Send the same crop again; it is searched once as a minifig. Only a minifig answer (one that clears the cutoff, or a check-by-hand minifig) turns the card into a minifig card. When the search finds no minifig the card comes back unchanged, with its part candidates and state, and the one try is used. A recognizer error is a real error (429 / 502 / 504) and the card is unchanged. The crop is not stored. 409 (decision not allowed) for a decided card, a piece, a card that is already a minifig, or a card that has had its one try (including a parallel tap while the first is out). A tap, with any key, while another search for the same card is still out (under 30 s, on any server instance) is 409 `{\"fig\":[…]}` (tap again in a moment); it takes no slot and makes no call. If the card is decided while the search is out, the answer is 409 and the card is unchanged.",
+        "description": "The sorter says this part or no-match box is a minifig. Send the same crop again; it is searched once as a minifig. Only a minifig answer (one that clears the cutoff, or a check-by-hand minifig) turns the card into a minifig card. When the search finds no minifig the card comes back unchanged, with its part candidates and state, and the one try is used. A recognizer error is a real error (429 / 502 / 504) and the card is unchanged. The crop is not stored. 409 `DECISION_NOT_ALLOWED` for a decided card, a piece, a card that is already a minifig, or a card that has had its one try (including a parallel tap while the first is out). A tap, with any key, while another search for the same card is still out (under 30 s, on any server instance) is 409 `{\"fig\":[…]}` (tap again in a moment); it takes no slot and makes no call. If the card is decided while the search is out, the answer is 409 and the card is unchanged.",
         "parameters": [
           {
             "schema": {
@@ -9260,7 +9325,7 @@
           "scanner-cards"
         ],
         "summary": "Approve, Drop, Set aside, or Unknown",
-        "description": "Allowed choices are in the card's `allowedDecisions`. Drop needs no confirm and no reason. A Parts We Need find only allows `setAside`. Anything else is 409 (decision not allowed).",
+        "description": "Allowed choices are in the card's `allowedDecisions`. Drop needs no confirm and no reason. A Parts We Need find only allows `setAside`. Anything else is 409 `DECISION_NOT_ALLOWED`.",
         "parameters": [
           {
             "schema": {
@@ -9626,7 +9691,7 @@
           "scanner-cards"
         ],
         "summary": "Undo a decision",
-        "description": "The Undo row after Drop, or reopening a done row. A parted-out fig is 409 (decision not allowed): use Undo part out.",
+        "description": "The Undo row after Drop, or reopening a done row. A parted-out fig is 409 `DECISION_NOT_ALLOWED`: use Undo part out.",
         "parameters": [
           {
             "schema": {
@@ -10348,7 +10413,7 @@
           "scanner-minifigs"
         ],
         "summary": "Undo part out",
-        "description": "Puts a parted-out fig back to undecided and removes the piece cards its part-out made (they leave every list, count, lot, find, summary and export; the event log keeps them). Only while none of those pieces is decided: else 409 `{\"pieces\":[…]}`. 409 (not a minifig), or (decision not allowed) when the fig is not parted out. A device cannot do this through the event log.",
+        "description": "Puts a parted-out fig back to undecided and removes the piece cards its part-out made (they leave every list, count, lot, find, summary and export; the event log keeps them). Only while none of those pieces is decided: else 409 `{\"pieces\":[…]}`. 409 (not a minifig), or `DECISION_NOT_ALLOWED` when the fig is not parted out. A device cannot do this through the event log.",
         "parameters": [
           {
             "schema": {
@@ -11078,7 +11143,7 @@
           "scanner-minifigs"
         ],
         "summary": "Use a found piece for a held fig",
-        "description": "Re-checks that this part and color is a missing piece of that held fig (same owner only), then sets this piece aside with a link to the fig. Never writes into the fig's batch. The piece shows on the admin finds list as `FIG_COMPLETION`. 409 (no fig match) when it is not (or no longer) a match; (decision not allowed) when the card cannot be set aside or is wanted elsewhere. A device cannot do this through the event log.",
+        "description": "Re-checks that this part and color is a missing piece of that held fig (same owner only), then sets this piece aside with a link to the fig. Never writes into the fig's batch. The piece shows on the admin finds list as `FIG_COMPLETION`. 409 (no fig match) when it is not (or no longer) a match; `DECISION_NOT_ALLOWED` when the card cannot be set aside or is wanted elsewhere. A device cannot do this through the event log.",
         "parameters": [
           {
             "schema": {
@@ -12629,12 +12694,47 @@
         "description": "The scanner part of the platform spec (DRAFT 1).",
         "responses": {
           "200": {
-            "description": "OpenAPI 3.1 document",
+            "description": "OpenAPI 3.1 document: this contract, exactly as published",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "properties": {},
+                  "properties": {
+                    "openapi": {
+                      "type": "string",
+                      "pattern": "^3\\.1\\."
+                    },
+                    "info": {
+                      "type": "object",
+                      "properties": {
+                        "title": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "title",
+                        "version"
+                      ],
+                      "additionalProperties": {}
+                    },
+                    "paths": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    },
+                    "components": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "openapi",
+                    "info",
+                    "paths",
+                    "components"
+                  ],
                   "additionalProperties": {}
                 }
               }

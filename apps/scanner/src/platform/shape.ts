@@ -4,6 +4,7 @@
 // keep their internal names; every public name is mapped here, once, by the same rules for the spec and for live answers:
 // camelCase keys, no `object`, `*_cents` as 2-decimal strings without `Cents`, choices UPPER_CASE (protocol tokens and outside
 // codes kept, O-4), event types `scanner:<camelVerb>` (O-9), singular paths with a trailing slash (O-1, O-2), paged lists.
+import { CLIENT_EVENT_TYPES } from '../scanner/reducer';
 type J = Record<string, any>;
 
 export const camel = (s: string) => s.replace(/[_-]([a-z0-9])/g, (_, ch: string) => ch.toUpperCase());
@@ -22,6 +23,7 @@ export function publicEnum(where: string, v: string): string {
   if (/Version$|algo/i.test(where)) return v; // identifier values
   if (/\.tone$/.test(where)) return v; // presentation token, like the icon (ruling 2)
   if (/key\.mode$/.test(where)) return v; // key environment token, from the stored key record (ruling 1, A&S)
+  if (/CardEditedPayload\.field$/.test(where)) return camel(v); // a field name (N5): `color_id` -> `colorId`
   if (/EventType$/.test(where) || /^query type@events$/.test(where)) return eventNew(v);
   return upper(v);
 }
@@ -66,7 +68,15 @@ export function publicSchema(s: J, where: string): J {
   for (const k of ['allOf', 'anyOf', 'oneOf']) if (Array.isArray(s[k])) o[k] = s[k].map((x: J) => publicSchema(x, where));
   if (s.items) o.items = publicSchema(s.items, `${where}[]`);
   if (s.additionalProperties && typeof s.additionalProperties === 'object') o.additionalProperties = publicSchema(s.additionalProperties, `${where}{}`);
-  if (/AppendEventsResponse\.rejected\[\]\.reason$/.test(where)) o.description = 'Why this event was not stored, as an UPPER_CASE code (for example `ROUTE_ONLY`, `CARD_DECIDED`).';
+  // F4: event types are public names everywhere in the document: the device subset as the request enum, payload docs keyed by them.
+  if (/AppendEventsRequest\.events\[\]\.type$/.test(where)) {
+    o.enum = [...CLIENT_EVENT_TYPES].map(eventNew);
+    o.description = 'The event types a device may send. Any other type comes back in `rejected` (`ROUTE_ONLY` for a type only a route writes, `UNKNOWN_EVENT_TYPE` otherwise).';
+  }
+  if (s['x-payload-by-type'] && typeof s['x-payload-by-type'] === 'object') {
+    delete o['x-payload-by-type'];
+    o['x-payload-by-event'] = Object.fromEntries(Object.entries<J>(s['x-payload-by-type']).map(([k, v]) => [eventNew(k), publicSchema(v, `${where}{}`)]));
+  }
   if (s.format === 'date-time') o.description = [s.description, TIME_NOTE].filter(Boolean).join(' ');
   if (s.properties) {
     const props: J = {}; const rename = new Map<string, string>();
@@ -153,6 +163,8 @@ const ERROR_HEADERS = {
 const QUERY_NAMES = new Set(['after_seq', 'page_size', 'include', 'expand', 'denied_by', 'owner', 'status', 'state', 'type', 'format']);
 const pubName = (name: string) => (name.endsWith('_cents') ? camel(name.slice(0, -6)) : camel(name));
 interface Names { fields: Set<string>; enums: Map<string, string> }
+/** Stored (dotted) event names as they may appear in internal descriptions; the public text uses `scanner:camelCase` (F4). */
+const OLD_EVENT = /\b(?:batch|drawer|photo|card)\.[a-z]+(?:_[a-z]+)*\b/g;
 function textRenamer({ fields, enums }: Names) {
   const snakeFields = [...fields].filter((n) => n.includes('_'));
   const bare = snakeFields.length ? new RegExp(`\\b(${snakeFields.sort((x, y) => y.length - x.length).join('|')})\\b`, 'g') : null;
@@ -174,6 +186,7 @@ function textRenamer({ fields, enums }: Names) {
       .replace(/application\/problem\+json/g, 'application/json').replace(/\b401\b/g, '403');
     if (bare) out = out.replace(bare, (n) => pubName(n));
     if (bareEnum) out = out.replace(bareEnum, (v) => enums.get(v.replace(/\*$/, '')) ?? v.toUpperCase());
+    out = out.replace(OLD_EVENT, (m) => eventNew(m)).replace(/\/scanner\/badges\b/g, '/scanner/badge/').replace(/\/scanner\/me\b(?!\/)/g, '/scanner/me/');
     return out.replace(/`(\w+(?:\[\])?)=([a-z][a-z_]*)`/g, (m, k: string, v: string) => (enums.has(v) ? `\`${k}=${enums.get(v)}\`` : m));
   };
 }

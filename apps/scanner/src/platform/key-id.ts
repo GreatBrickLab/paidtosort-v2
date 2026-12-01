@@ -27,7 +27,7 @@ function randomB32(n: number): string {
 
 /**
  * A fresh key id. `hashHex` (the stored hash of the new key) is used only to reject a random draw that happens to share a
- * run of 4+ characters with it (about 1 draw in 2,500); the id is never computed from it.
+ * run of 4+ characters with it (about 1 draw in 750: 23 id windows x 61 hash windows / 32^4); the id is never computed from it.
  */
 export function newKeyId(hashHex?: string): string {
   for (;;) {

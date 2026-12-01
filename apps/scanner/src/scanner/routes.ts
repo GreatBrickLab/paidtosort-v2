@@ -179,5 +179,5 @@ export const R = {
     responses: { 200: ok(FindList, 'Finds'), ...problems(400, 401, 403) } }),
 
   getSpec: createRoute({ method: 'get', path: '/scanner/openapi.json', operationId: 'scannerGetSpec', tags: ['scanner-meta'], summary: 'This contract as JSON', description: 'The scanner part of the platform spec (DRAFT 1).',
-    responses: { 200: ok(z.object({}).passthrough(), 'OpenAPI 3.1 document'), ...problems(400, 401, 403) } }),
+    responses: { 200: ok(z.object({ openapi: z.string().regex(/^3\.1\./), info: z.object({ title: z.string(), version: z.string() }).passthrough(), paths: z.record(z.string(), z.unknown()), components: z.record(z.string(), z.unknown()) }).passthrough(), 'OpenAPI 3.1 document: this contract, exactly as published'), ...problems(400, 401, 403) } }),
 };
