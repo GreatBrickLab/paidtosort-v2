@@ -234,7 +234,7 @@ test('6e.1 QA baseline: a read-only check card never says "below"; sign out is i
   await expect(page.locator('[data-slot="who"]'), 'announced to screen readers (review N1)').toHaveAttribute('role', 'status');
   await page.unroute('**/api/v1/auth/sign-out');
   await page.route('**/api/v1/auth/sign-out', r => r.fulfill({status: 204}));
-  await Promise.all([page.waitForURL(u => u.pathname === '/'), out.click()]);
+  await Promise.all([page.waitForURL(u => u.pathname === '/scanner/sign-in'), out.click()]);
 
   const ctx = await browser.newContext({baseURL: test.info().project.use.baseURL, viewport: SIZES[390]});
   const admin = await ctx.newPage(); const aerrs = trackErrors(admin);
