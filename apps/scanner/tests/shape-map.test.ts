@@ -60,3 +60,7 @@ test('#66 da4548d review: too_many_crops is keyed by crop (F8), C9 says the prev
   expect(MAP).toContain('`/api/v1/auth/*` off preview, N13) | 404 | 404 `{"detail":"Not found."}`');
   expect(MAP).toContain('400 `{"detail":"JSON parse error."}`');
 });
+
+test('N11: the map says the request events[].type list is marked x-extensible', () => {
+  expect(MAP).toContain('list is extensible (N11), marked `x-extensible: true` in the contract');
+});

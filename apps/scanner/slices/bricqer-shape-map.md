@@ -630,7 +630,7 @@ States, kinds and choices become UPPER_CASE (§5.3). Protocol tokens and outside
 
 ## Event types (14, O-9)
 
-`<area>:<camelVerb>` with the app as the area. The same names go in the events list `type`, its filter and any later SSE stream. Stored event rows keep today's values; the mapping is at the API edge. The request `events[].type` list is extensible (N11): it names the 7 device types, and any other type still answers 200 with that event in `rejected` (`ROUTE_ONLY` or `UNKNOWN_EVENT_TYPE`), so clients must accept types they do not know.
+`<area>:<camelVerb>` with the app as the area. The same names go in the events list `type`, its filter and any later SSE stream. Stored event rows keep today's values; the mapping is at the API edge. The request `events[].type` list is extensible (N11), marked `x-extensible: true` in the contract: it names the 7 device types, and any other type still answers 200 with that event in `rejected` (`ROUTE_ONLY` or `UNKNOWN_EVENT_TYPE`), so clients must accept types they do not know.
 
 | old | new |
 |---|---|

@@ -71,7 +71,8 @@ export function publicSchema(s: J, where: string): J {
   // F4: event types are public names everywhere in the document: the device subset as the request enum, payload docs keyed by them.
   if (/AppendEventsRequest\.events\[\]\.type$/.test(where)) {
     o.enum = [...CLIENT_EVENT_TYPES].map(eventNew);
-    o.description = 'The event types a device may send. Any other type comes back in `rejected` (`ROUTE_ONLY` for a type only a route writes, `UNKNOWN_EVENT_TYPE` otherwise).';
+    o.description = 'The event types a device may send. Any other type comes back in `rejected` (`ROUTE_ONLY` for a type only a route writes, `UNKNOWN_EVENT_TYPE` otherwise). The list is extensible: a later version may add types, so a client must not treat it as closed.';
+    o['x-extensible'] = true; // N11: a vendor extension, so Spectral and Redocly accept it as is
   }
   if (s['x-payload-by-type'] && typeof s['x-payload-by-type'] === 'object') {
     delete o['x-payload-by-type'];

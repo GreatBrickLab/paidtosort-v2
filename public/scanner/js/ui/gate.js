@@ -45,7 +45,7 @@ function signOutButton() {
 /** Sign out inside a gate (QA 7dec9a6f F2): no retry there, since only an admin can fix it. */
 function signOutRow() {
   const note = h('p', {class: 'muted', role: 'status', 'data-slot': 'gate-note'});
-  const b = h('button', {type: 'button', class: 'btn btn-gold', 'data-action': 'gate-sign-out'}, 'Sign out');
+  const b = h('button', {type: 'button', class: 'btn btn-gold btn-gate', 'data-action': 'gate-sign-out'}, 'Sign out');
   b.addEventListener('click', () => signOutFrom(b, text => { note.textContent = text; }));
   return [h('div', {class: 'row-inline'}, b), note];
 }
