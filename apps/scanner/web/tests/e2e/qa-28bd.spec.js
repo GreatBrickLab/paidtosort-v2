@@ -94,8 +94,8 @@ test('an unsent change survives sign-out and is still there, and then sent, when
   await signIn(page, 'sorterA');
   const id = await startBatch(page, 'U', {stay: true});
   // The sync route is stood in for: every send is refused, so the label stays queued on this device.
-  await page.route('**/api/v1/scanner/batches/*/events', r => (r.request().method() === 'POST'
-    ? r.fulfill({status: 503, contentType: 'application/problem+json', body: JSON.stringify({type: 'about:blank', title: 'The scanner is busy', status: 503, code: 'unavailable', request_id: 'req_test'})})
+  await page.route('**/api/v1/scanner/batch/*/event/', r => (r.request().method() === 'POST'
+    ? r.fulfill({status: 503, contentType: 'application/json', headers: {'retry-after': '30'}, body: JSON.stringify({detail: 'The scanner is busy'})})
     : r.continue()));
   await scanLabel(page, 'd4');
   await expect(sync(page)).toContainText('1 change waiting');
@@ -111,7 +111,7 @@ test('an unsent change survives sign-out and is still there, and then sent, when
   expect(kept.length).toBe(1);
   expect(kept[0].batch).toBe(id);
 
-  await page.unroute('**/api/v1/scanner/batches/*/events');
+  await page.unroute('**/api/v1/scanner/batch/*/event/');
   await signIn(page, 'sorterA');
   await page.goto(`/scanner/batch?id=${id}`); await page.waitForSelector('body[data-ready="true"]');
   await expect(page.locator('.divider[data-drawer="D4"]')).toBeVisible();

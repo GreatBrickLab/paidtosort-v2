@@ -25,7 +25,9 @@ describe('no prices in the scanner UI', () => {
   it('the one team-value file shows only what the server sent: no value of its own, nothing without the field', () => {
     const src = stripComments(read(join(SITE, 'js', TEAM_VALUE)));
     expect(src).not.toMatch(/['"`]\$\d|\bUSD\b|toFixed|\bprices?\b/i);
-    expect(src).toMatch(/if \(!Number\.isInteger\(cents\) \|\| typeof from\.currency !== 'string'\) return null;/);
+    // Money is a 2-decimal string with `currency` in the API (platform job P): shown only when both came from the server.
+    expect(src).toMatch(/if \(!isMoney\(v\) \|\| typeof from\.currency !== 'string'\) return null;/);
+    expect(src).toMatch(/const isMoney = v => typeof v === 'string' && \/\^-\?\\d\+\\\.\\d\{2\}\$\/\.test\(v\);/);
     expect(src).toMatch(/const m = card\?\.minifig;\n  if \(!m \|\| /);
     const users = SITE_JS.filter(f => !f.endsWith(TEAM_VALUE) && /team-value\.js/.test(read(f))).map(rel);
     expect(users.sort()).toEqual(['public/scanner/js/ui/card.js', 'public/scanner/js/ui/fig-pieces.js', 'public/scanner/js/ui/finish.js']);
@@ -77,9 +79,9 @@ describe('T10 / T13 one store, one network module, one entry', () => {
     const users = SITE_JS.filter(f => !f.endsWith('js/save-file.js') && /save-file\.js/.test(read(f))).map(rel);
     expect(users).toEqual(['public/scanner/js/finish-flow.js']);
     const flow = stripComments(read(join(SITE, 'js/finish-flow.js')));
-    expect(flow).toMatch(/const file = await downloadFile\(made\.data\.download_url\);/);
+    expect(flow).toMatch(/const file = await downloadFile\(made\.data\.downloadUrl\);/);
     expect([...flow.matchAll(/\bsave\(/g)]).toHaveLength(1);
-    expect(flow).toMatch(/save\(file\.blob, made\.data\.file_name\)/);
+    expect(flow).toMatch(/save\(file\.blob, made\.data\.fileName\)/);
   });
   it('the browser never calls the recognizer or any outside API directly', () => {
     for (const f of SITE_JS) expect(stripComments(read(f)), rel(f)).not.toMatch(/fetch\(\s*['`"]https?:|new WebSocket|EventSource\(\s*['`"]https?:/);
@@ -143,5 +145,18 @@ describe('LOCKED.md points at real tests', () => {
       if (/\b(?:describe|test|it)\.(?:skip|only|todo|skipIf|runIf|fixme)\b|\bx(?:it|test|describe)\(/.test(text)) bad.push(`${file}: has skip, only, or todo`);
     }
     expect([...new Set(bad)]).toEqual([]);
+  });
+});
+
+describe('API choices stay out of DOM names (platform job P)', () => {
+  it('UPPER_CASE API choices never leak into DOM event names, data-action values or class names', () => {
+    const bad = [];
+    for (const file of walk(join(SITE, 'js')).filter(f => f.endsWith('.js'))) {
+      const text = read(file);
+      for (const m of text.matchAll(/addEventListener\('([^']+)'/g)) if (m[1] !== m[1].toLowerCase()) bad.push(`${rel(file)}: event '${m[1]}'`);
+      for (const m of text.matchAll(/'data-action': '([^']+)'/g)) if (/[A-Z]/.test(m[1])) bad.push(`${rel(file)}: data-action '${m[1]}'`);
+      for (const m of text.matchAll(/\bclass: '([^']+)'/g)) if (/\b[A-Z][A-Z_]+\b/.test(m[1])) bad.push(`${rel(file)}: class '${m[1]}'`);
+    }
+    expect(bad).toEqual([]);
   });
 });

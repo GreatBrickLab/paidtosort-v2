@@ -16,8 +16,11 @@ describe('figSay', () => {
     expect(await figSay({ok: false, status: 403, problem: {code: 'forbidden', title: 'Not allowed'}}, me(200))).not.toBe(OUT);
   });
   it('known problems, offline and timeouts keep their own lines', async () => {
-    expect(await figSay({ok: false, status: 409, problem: {code: 'fig_in_flight'}}, me(200))).toBe('Still looking for a minifig. Wait a moment, then tap again.');
+    // Told apart by status and field key only (C10); the counts come from the screen (ctx), not the body.
+    expect(await figSay({ok: false, status: 409, problem: {kind: 'http', field: 'fig', detail: 'x', fields: {}}}, me(200))).toBe('Still looking for a minifig. Wait a moment, then tap again.');
     expect(await figSay({status: 0}, me(200))).toBe('Parting out and holding need the server. Try again when you are back online.');
-    expect(await figSay({ok: false, status: 409, problem: {code: 'pieces_decided', decided: 2, total: 5}}, me(200))).toMatch(/2 of 5 pieces/);
+    expect(await figSay({ok: false, status: 409, problem: {kind: 'http', field: 'pieces', detail: 'x', fields: {}}}, me(200), {pieces: {decided: 2, total: 5}})).toMatch(/2 of 5 pieces/);
+    expect(await figSay({ok: false, status: 409, problem: {kind: 'http', field: 'pieces', detail: 'x', fields: {}}}, me(200))).toBe("Some of this fig's pieces are already decided. Reopen them first, then undo.");
+    expect(await figSay({ok: false, status: 409, problem: {kind: 'http', field: null, detail: 'This change is not allowed right now.', fields: {}}}, me(200))).toBe("That didn't work. This change is not allowed right now (409).");
   });
 });

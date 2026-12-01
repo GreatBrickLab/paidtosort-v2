@@ -1,6 +1,8 @@
 // The public contract (contract/openapi.json, 0.2.0-draft1, platform job P): the rulings in slices/bricqer-shape-map.md,
 // checked on the document itself. Live answers are checked through the API edge in the edge tests.
+import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
+import { REJECT_REASONS } from '../src/scanner/reject-reasons';
 import { BRANCHED_409 } from '../src/platform/shape';
 import { PUBLIC_SPEC as D, SPEC as INTERNAL } from './helpers/harness';
 
@@ -75,7 +77,7 @@ test('C8/C7: every error is application/json ScannerApiError with x-request-id; 
 test('C6 / O-7 / O-8 / rulings 1-2: choices UPPER, protocol tokens kept (key.mode, tone, scopes, currency, formats)', () => {
   const lower: string[] = [];
   JSON.stringify({ S, P: D.paths }, (_k, v) => { if (v && typeof v === 'object' && Array.isArray(v.enum)) for (const e of v.enum) if (typeof e === 'string' && /[a-z]/.test(e)) lower.push(e); return v; });
-  const allowed = new Set(['test', 'live', 'private, no-store', 'nosniff', 'USD', 'true', 'Cookie, Authorization'].concat(lower.filter((e) => /:/.test(e) || /^[a-z]$/.test(e) || /^(bsx|csv|json)$/.test(e) || /^(info|attention|success|rare|wanted)$/.test(e) || /^gbl-|^v\d/.test(e))));
+  const allowed = new Set(['qty', 'colorId', 'pick', 'partNo', 'note', 'test', 'live', 'private, no-store', 'nosniff', 'USD', 'true', 'Cookie, Authorization'].concat(lower.filter((e) => /:/.test(e) || /^[a-z]$/.test(e) || /^(bsx|csv|json)$/.test(e) || /^(info|attention|success|rare|wanted)$/.test(e) || /^gbl-|^v\d/.test(e))));
   expect(lower.filter((e) => !allowed.has(e))).toEqual([]);
   expect(S.ScannerMe.properties.key.properties.mode.enum).toEqual(['test', 'live']);
   expect(S.ScannerMe.properties.user.properties.role.enum).toEqual(['SORTER', 'TEAM', 'ADMIN', 'PENDING']);
@@ -139,6 +141,24 @@ test('QA N1 / N2: badges and badgeDetails are in the same order; the badge ETag 
   expect(card).toMatch(/`badgeDetails\[i\]\.id` is `badges\[i\]`/);
   const etag = JSON.stringify(opBy('scannerListBadges').op.responses['200'].headers.ETag);
   expect(etag).toMatch(/opaque validator/); expect(etag).toMatch(/weak/);
+});
+
+test('F4 (#66 review): the published document has no stored event names, no x-payload-by-type and no old plural paths', () => {
+  const text = readFileSync(new URL('../contract/openapi.json', import.meta.url), 'utf8');
+  expect(text.match(/\b(?:batch|drawer|photo|card)\.[a-z]+(?:_[a-z]+)*\b/g)).toBeNull(); // card.added, card.edited, ...
+  expect(text).not.toContain('x-payload-by-type');
+  expect(text.match(/\/scanner\/(?:badges|batches|cards|finds|exports|drawers|photos|events)\b/g)).toBeNull();
+  expect(text.match(/\/scanner\/me\b(?!\/)/g)).toBeNull();
+  const types = (S.ScannerAppendEventsRequest as any).properties.events.items.properties.type;
+  expect(types.enum).toEqual(['scanner:batchRenamed', 'scanner:batchNoted', 'scanner:drawerOpened', 'scanner:photoTaken', 'scanner:cardEdited', 'scanner:cardDecided', 'scanner:cardReopened']);
+  expect(Object.keys((S.ScannerEvent as any).properties.payload['x-payload-by-event'])).toEqual(['scanner:cardAdded', 'scanner:cardEdited']);
+});
+
+test('N4 / N5 (#66 review): outbox reasons are one extensible UPPER enum; card.edited names fields by their public names', () => {
+  const reason = (S.ScannerAppendEventsResponse as any).properties.rejected.items.properties.reason;
+  expect(reason['x-extensible']).toBe(true);
+  expect(reason.enum).toEqual(REJECT_REASONS.map((r) => r.toUpperCase()));
+  expect((S.ScannerCardEditedPayload as any).properties.field.enum).toEqual(['qty', 'colorId', 'pick', 'partNo', 'note']);
 });
 
 test('descriptions carry no error codes, no 401, no snake field names and no vendor names', () => {

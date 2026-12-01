@@ -3,12 +3,14 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { BRANCHED_409 } from '../src/platform/shape';
-import { drfError, eventOld, safeEcho, storeTime } from '../src/platform/edge';
+import { createEdge, drfError, eventOld, optionsActions, safeEcho, storeTime } from '../src/platform/edge';
+import { createApp } from '../src/app';
+import { PUBLIC_SPEC, SPEC } from './helpers/harness';
 import { type H, PEOPLE, conformsPublic as ok, crop, setup } from './helpers/harness';
 import { SESSION_COOKIE } from '../src/platform/security';
 
 let h: H;
-beforeAll(async () => { h = await setup({ limit: 2, people: { liveKey: { ...PEOPLE.sorterA, user_id: 'usr_live_test', name: 'Lee Live', mode: 'live' } } as never }); });
+beforeAll(async () => { h = await setup({ limit: 2, people: { liveKey: { ...PEOPLE.sorterA, user_id: 'usr_live_test', name: 'Lee Live', mode: 'live' }, f1Sorter: { ...PEOPLE.sorterA, user_id: 'usr_f1_test', name: 'Fay One' }, b3Empty: { ...PEOPLE.sorterA, user_id: 'usr_b3_test', name: 'Bea Three' }, n5Sorter: { ...PEOPLE.sorterA, user_id: 'usr_n5_test', name: 'Nia Five' } } as never }); });
 afterAll(async () => { await h.close(); });
 const NOT_AUTH = '{"detail":"Authentication credentials were not provided."}';
 const NO_PERM = { detail: 'You do not have permission to perform this action.' };
@@ -210,5 +212,252 @@ describe('output shape', () => {
     expect(eventOld('scanner:cardPartedOut')).toBe('card.parted_out');
     expect(eventOld('scanner:batchCreated')).toBe('batch.created');
     expect(eventOld('card.edited')).toBeNull();
+  });
+});
+
+describe('API Manager review of #66 at 66c2b19a', () => {
+  const batch = async (who: string = 'sorterB') => {
+    const made = await h.callPublic(who, 'POST', '/scanner/batch/', { body: { condition: 'U' } }); // one open batch per sorter
+    const b: string = made.status === 201 ? made.json.id : (await h.callPublic(who, 'GET', '/scanner/batch/?owner=ME&status=OPEN')).json.results[0].id;
+    await h.callPublic(who, 'POST', `/scanner/batch/${b}/drawer/`, { body: { code: 'f1' } });
+    const c = await h.callPublic(who, 'POST', `/scanner/batch/${b}/card/`, { form: form('part=3001,score=0.9') });
+    expect(c.status).toBe(201);
+    return { b, c: c.json.id as string };
+  };
+  const send = (b: string, events: unknown[], who = 'sorterB') => h.callPublic(who, 'POST', `/scanner/batch/${b}/event/`, { body: { events } });
+  test('F1: an internal snake_case body key is a 400 under the key as sent; nothing is aliased', async () => {
+    const { b, c } = await batch();
+    for (const [k, v] of [['part_no', '3794'], ['color_id', 5], ['drawer_code', 'x1']] as const) {
+      const r = await h.callPublic('sorterB', 'PATCH', `/scanner/card/${c}/`, { body: { [k]: v } });
+      expect(r.status, k).toBe(400); expect(r.json, k).toEqual({ [k]: ['Unknown field.'] }); errorHeaders(r);
+    }
+    const ev = await send(b, [{ client_event_id: 'ce_snake_00001', type: 'scanner:drawerOpened', payload: { code: 'f2' } }]);
+    expect(ev.status).toBe(400); expect(Object.keys(ev.json)).toEqual(['events.0.client_event_id']);
+    const fd = form('part=3001,score=0.9'); fd.append('drawer_code', 'f1');
+    const mp = await h.callPublic('sorterB', 'POST', `/scanner/batch/${b}/card/`, { form: fd });
+    expect(mp.status).toBe(400); expect(mp.json).toEqual({ drawer_code: ['Unknown field.'] });
+  });
+  test('F1: event payloads take camelCase keys and public choice spellings only (no raw set_aside)', async () => {
+    const { b, c } = await batch('f1Sorter');
+    const raw = await send(b, [{ clientEventId: 'ce_low_00001', type: 'scanner:cardDecided', payload: { cardId: c, state: 'set_aside' } }], 'f1Sorter');
+    expect(raw.status).toBe(400); expect(raw.json).toEqual({ 'events.0.payload.state': ['"set_aside" is not a valid choice.'] });
+    const snakeKey = await send(b, [{ clientEventId: 'ce_sk_00001', type: 'scanner:cardDecided', payload: { card_id: c, state: 'SET_ASIDE' } }], 'f1Sorter');
+    expect(snakeKey.status).toBe(400); expect(snakeKey.json).toEqual({ 'events.0.payload.card_id': ['Unknown field.'] });
+    const good = await send(b, [{ clientEventId: 'ce_up_00001', type: 'scanner:cardDecided', payload: { cardId: c, state: 'SET_ASIDE' } }], 'f1Sorter');
+    expect(good.status).toBe(200); expect(good.json.rejected).toEqual([]); expect(good.json.acks[0]).toMatchObject({ clientEventId: 'ce_up_00001' });
+    const card = await h.callPublic('f1Sorter', 'GET', `/scanner/card/${c}/`);
+    expect(card.json.state).toBe('SET_ASIDE');
+  });
+  test('N5: card.edited `field` is colorId publicly and color_id inside, both ways; the internal spelling is refused', async () => {
+    const { b, c } = await batch('n5Sorter');
+    const card = await h.callPublic('n5Sorter', 'GET', `/scanner/card/${c}/`);
+    const to = card.json.validColors?.[0]?.colorId ?? 11;
+    const bad = await send(b, [{ clientEventId: 'ce_cid_00001', type: 'scanner:cardEdited', payload: { cardId: c, field: 'color_id', to } }], 'n5Sorter');
+    expect(bad.status).toBe(400); expect(bad.json).toEqual({ 'events.0.payload.field': ['"color_id" is not a valid choice.'] });
+    const r = await send(b, [{ clientEventId: 'ce_col_00001', type: 'scanner:cardEdited', payload: { cardId: c, field: 'colorId', to } }], 'n5Sorter');
+    expect(r.status).toBe(200); expect(r.json.rejected).toEqual([]);
+    const stored = await h.call('n5Sorter', 'GET', `/scanner/batches/${b}/events`); // the internal layer stores the internal name
+    expect(stored.json.data.find((e: any) => e.type === 'card.edited')?.payload).toMatchObject({ card_id: c, field: 'color_id', to });
+    const pub = await h.callPublic('n5Sorter', 'GET', `/scanner/batch/${b}/event/`);
+    expect(pub.json.results.find((e: any) => e.type === 'scanner:cardEdited')?.payload).toMatchObject({ cardId: c, field: 'colorId', to });
+    expect((await h.callPublic('n5Sorter', 'GET', `/scanner/card/${c}/`)).json.colorId).toBe(to);
+  });
+  test('F3 (A&S ruled, B2): another method on /me/ is never the exemption: the fixed 405 with Allow after authentication', async () => {
+    for (const m of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      const r = await h.callPublic('sorterA', m, '/scanner/me/', { body: {} });
+      expect(r.status, m).toBe(405); expect(r.json).toEqual({ detail: 'Method not allowed.' }); expect(r.headers.get('allow')).toBe('GET, HEAD, OPTIONS');
+      expect((await h.call('sorterA', m, '/scanner/me', { body: {} })).status, m).toBe(405); // the internal layer refuses it too
+    }
+  });
+  test('F6: OPTIONS carries DRF-style actions for the write methods, with public field names', async () => {
+    const o = await h.callPublic('sorterA', 'OPTIONS', '/scanner/batch/');
+    expect(Object.keys(o.json.actions)).toEqual(['POST']);
+    expect(o.json.actions.POST.condition).toMatchObject({ type: 'choice', read_only: false });
+    expect(o.json.actions.POST.condition.choices.map((x: any) => x.value)).toEqual(expect.arrayContaining(['U', 'N']));
+    const { c } = await batch('admin');
+    const p = await h.callPublic('admin', 'OPTIONS', `/scanner/card/${c}/`);
+    expect(Object.keys(p.json.actions)).toEqual(['PATCH']);
+    expect(keysDeep(p.json.actions).filter((k) => k.includes('_') && !['read_only', 'help_text', 'max_length', 'display_name'].includes(k))).toEqual([]);
+    expect(p.json.actions.PATCH).toHaveProperty('partNo');
+    expect((await h.callPublic('sorterA', 'OPTIONS', '/scanner/me/')).json.actions).toBeUndefined();
+    expect(optionsActions(PUBLIC_SPEC, [{ method: 'GET', pub: '/scanner/badge/' }])).toBeUndefined();
+  });
+  test('N9: the same-origin download 403 is fixed text, whatever the internal detail says', () => {
+    expect(drfError(403, { code: 'download_not_same_origin', detail: 'internal words <x>' }, 'scannerGetExportFile', null, new Map()).body)
+      .toEqual({ detail: 'Open the batch in the scanner and download it from there.' });
+  });
+});
+
+// A&S early review of #66 at 66c2b19a (security/reviews/PR66-EARLY-REVIEW-20261201.md): B1-B4 and the Lows.
+describe('A&S #66 review: B1, the edge is the only way in', () => {
+  const raw = (path: string, o: RequestInit = {}) => h.pub.fetch(new Request(`https://scanner.test${path}`, { ...o, headers: { authorization: `Api-Key ${(h.tokenOf as any).sorterA}`, ...(o.headers as Record<string, string> ?? {}) } }), h.env);
+  test('encoded, odd-case, doubled-slash and %2F spellings of the prefix are the JSON 404 at the edge, never the internal app', async () => {
+    for (const p of ['/%61pi/v1/scanner/batches', '/%61pi/v1/scanner/batch/', '/API/v1/scanner/batch/', '/Api/V1/scanner/batch/', '/api/V1/scanner/batch/', '//api/v1/scanner/batch/',
+      '/api//v1/scanner/batch/', '/api/v1//scanner/batch/', '/api/v1/scanner//batch/', '/api/v1/scanner%2Fbatch/', '/api%2Fv1/scanner/batch/', '/api/v1/scanner/batch%2F', '/api/v1/%73canner/batch/', '/%2Fapi/v1/scanner/batch/']) {
+      h.logs.length = 0;
+      const r = await raw(p); const text = await r.text();
+      expect(r.status, p).toBe(404); expect(text, p).toBe('{"detail":"Not found."}'); errorHeaders(r);
+      expect(h.logs, p).toEqual([expect.objectContaining({ route: 'edge', status: 404, path: '(non-canonical path)' })]); // nothing reached the app
+    }
+    expect((await raw('/api/v1/scanner/batch/')).status).toBe(200); // the exact spelling still works
+  });
+  test('the internal app refuses scanner requests that did not come through the edge (an in-process marker no header can set)', async () => {
+    const direct = createApp({ verifier: h.verifier, log: () => {} } as Parameters<typeof createApp>[0]); // as shipped: no test bypass
+    const tok = (h.tokenOf as any).sorterA;
+    for (const [p, extra] of [['/api/v1/scanner/batches', {}], ['/api/v1/scanner/me', {}], ['/api/v1/scanner/batches', { 'x-edge': '1', 'x-pts-edge': '1', 'x-forwarded-host': 'scanner.test', via: 'edge' }]] as const) {
+      const r = await direct.request(p, { headers: { authorization: `Bearer ${tok}`, ...extra } }, h.env);
+      expect(r.status, p).toBe(404); expect(await r.json()).toMatchObject({ code: 'not_found', detail: 'Not found.' }); // the internal problem shape
+    }
+    expect((await h.callPublic('sorterA', 'GET', '/scanner/me/')).status).toBe(200); // the same principal through the edge
+    const src = readFileSync(new URL('../src/platform/edge.ts', import.meta.url), 'utf8');
+    expect(src).toMatch(/export const EDGE = Symbol\(/); // a Symbol on the env object: not a header, not a string key
+    const app = readFileSync(new URL('../src/app.ts', import.meta.url), 'utf8');
+    expect(app.match(/testDirect/g)).toHaveLength(3); // declared, checked, and forced false in createPublicApp: nothing shipped turns it on
+    expect(app).toMatch(/createApp\(\{ \.\.\.over, testDirect: false/);
+    for (const entry of ['index.ts', 'pages.ts']) expect(readFileSync(new URL(`../src/${entry}`, import.meta.url), 'utf8'), entry).toMatch(/createPublicApp\(/);
+  });
+});
+
+describe('A&S #66 review: B2/B4, the locked order (unrouted 404, ambiguous 400, signed out 403, wrong method 405, role/store 403)', () => {
+  const both = { authorization: 'Api-Key bad', cookie: `${SESSION_COOKIE}=bad` };
+  const deniedLines = () => h.logs.filter((l) => 'denied_by' in l);
+  test('step 1: an unrouted path is the 404 before the credential check (even with two credentials)', async () => {
+    const r = await h.callPublic(null, 'GET', '/scanner/nope/', { headers: both });
+    expect(r.status).toBe(404); expect(r.json).toEqual({ detail: 'Not found.' });
+  });
+  test('step 2: two credentials are the 400 before signed out and before the method check', async () => {
+    for (const m of ['GET', 'DELETE', 'OPTIONS']) expect((await h.callPublic(null, m, '/scanner/batch/', { headers: both })).status, m).toBe(400);
+  });
+  test('step 3 (L-65 guard i, iii): signed out, a wrong method is the byte-identical C2 403 with no Allow', async () => {
+    const base = await h.callPublic(null, 'GET', '/scanner/batch/');
+    for (const [m, p] of [['POST', '/scanner/me/'], ['PUT', '/scanner/me/'], ['PATCH', '/scanner/me/'], ['DELETE', '/scanner/me/'], ['DELETE', '/scanner/batch/'], ['PUT', '/scanner/']]) {
+      const r = await h.callPublic(null, m, p, { body: {} });
+      expect(r.status, `${m} ${p}`).toBe(403); expect(r.text, `${m} ${p}`).toBe(NOT_AUTH); expect(r.text).toBe(base.text);
+      expect(r.headers.get('allow'), `${m} ${p}`).toBeNull(); errorHeaders(r);
+    }
+  });
+  test('step 4 (L-65 guard ii): signed in, a wrong method is the fixed 405 with Allow, before role and store; nothing written, no denied_by', async () => {
+    const before = (await h.db.prepare('SELECT COUNT(*) AS n FROM scan_batches').first<{ n: number }>())!.n;
+    for (const who of ['sorterA', 'pending', 'nostore']) {
+      h.logs.length = 0;
+      const r = await h.callPublic(who, 'POST', '/scanner/me/', { body: { condition: 'U' } });
+      expect(r.status, who).toBe(405); expect(r.json).toEqual({ detail: 'Method not allowed.' }); expect(r.headers.get('allow')).toBe('GET, HEAD, OPTIONS'); errorHeaders(r);
+      expect(deniedLines(), who).toEqual([]);
+      const d = await h.callPublic(who, 'DELETE', '/scanner/batch/');
+      expect(d.status, who).toBe(405); expect(d.headers.get('allow')).toBe('GET, HEAD, POST, OPTIONS');
+    }
+    expect((await h.db.prepare('SELECT COUNT(*) AS n FROM scan_batches').first<{ n: number }>())!.n).toBe(before);
+  });
+  test('step 5: pending and no-store callers get the not-allowed 403 on every route, OPTIONS, the root and HEAD /me/ included; only GET /me/ is exempt', async () => {
+    for (const [who, why] of [['pending', 'role'], ['nostore', 'store']] as const) {
+      for (const [m, p] of [['GET', '/scanner/batch/'], ['OPTIONS', '/scanner/batch/'], ['OPTIONS', '/scanner/me/'], ['GET', '/scanner/'], ['HEAD', '/scanner/'], ['OPTIONS', '/scanner/'], ['HEAD', '/scanner/me/']]) {
+        h.logs.length = 0;
+        const r = await h.callPublic(who, m, p);
+        expect(r.status, `${who} ${m} ${p}`).toBe(403); errorHeaders(r);
+        if (m !== 'HEAD') expect(r.json, `${who} ${m} ${p}`).toEqual(NO_PERM); else expect(r.text).toBe('');
+        expect(deniedLines().map((l) => l.denied_by), `${who} ${m} ${p}`).toEqual([m === 'GET' && p === '/scanner/batch/' ? expect.any(String) : why]);
+        expect(JSON.stringify(deniedLines()[0])).not.toMatch(/usr_|kid_|sto_|pts_/);
+      }
+      const me = await h.callPublic(who, 'GET', '/scanner/me/');
+      expect(me.status, who).toBe(200);
+    }
+  });
+  test('HEAD is not GET: HEAD /me/ is gated (403 for pending), GET /me/ answers', async () => {
+    expect((await h.callPublic('pending', 'HEAD', '/scanner/me/')).status).toBe(403);
+    expect((await h.callPublic('pending', 'GET', '/scanner/me/')).status).toBe(200);
+    expect((await h.callPublic('sorterA', 'HEAD', '/scanner/me/')).status).toBe(200);
+  });
+  test('a CORS preflight is the C2 403, with no CORS headers; a signed-in cross-origin OPTIONS gets none either', async () => {
+    const pre = await h.callPublic(null, 'OPTIONS', '/scanner/batch/', { headers: { origin: 'https://other.example', 'access-control-request-method': 'POST', 'access-control-request-headers': 'authorization, content-type' } });
+    expect(pre.status).toBe(403); expect(pre.text).toBe(NOT_AUTH); errorHeaders(pre);
+    const cors = (r: { headers: Headers }) => [...r.headers.keys()].filter((k) => k.startsWith('access-control-'));
+    expect(cors(pre)).toEqual([]);
+    const signed = await h.callPublic('sorterA', 'OPTIONS', '/scanner/batch/', { headers: { origin: 'https://other.example', 'access-control-request-method': 'POST' } });
+    expect(signed.status).toBe(200); expect(cors(signed)).toEqual([]);
+    expect(cors(await h.callPublic('sorterA', 'GET', '/scanner/me/', { headers: { origin: 'https://other.example' } }))).toEqual([]);
+  });
+  test('(c) the OPTIONS and root bodies carry no store fields', async () => {
+    for (const p of ['/scanner/', '/scanner/me/', '/scanner/batch/', '/scanner/store/']) {
+      const r = await h.callPublic('sorterA', p === '/scanner/' ? 'GET' : 'OPTIONS', p);
+      expect(r.status, p).toBe(200);
+      expect(keysDeep(r.json).filter((k) => /^(storeId|storeKnown|timeZone|currency|locale)$/.test(k)), p).toEqual([]);
+      expect(r.text, p).not.toMatch(/sto_|America\//);
+    }
+  });
+  test('one inner call per public request, the edge-answered ones included (a single in-process /me)', async () => {
+    const seen: string[] = [];
+    const counted = createEdge((req, env, ctx) => { seen.push(`${req.method} ${new URL(req.url).pathname}`); return h.app.fetch(req, env as never, ctx as never); }, { spec: SPEC, publicSpec: PUBLIC_SPEC, log: () => {} });
+    const tok = (h.tokenOf as any);
+    for (const [who, m, p] of [['sorterA', 'GET', '/scanner/batch/'], ['sorterA', 'OPTIONS', '/scanner/batch/'], ['sorterA', 'GET', '/scanner/'], ['sorterA', 'HEAD', '/scanner/me/'],
+      ['sorterA', 'GET', '/scanner/me/'], ['sorterA', 'DELETE', '/scanner/batch/'], ['pending', 'OPTIONS', '/scanner/batch/'], ['pending', 'GET', '/scanner/batch/'], [null, 'PUT', '/scanner/me/'], [null, 'GET', '/scanner/batch/']]) {
+      seen.length = 0;
+      const r = await counted(new Request(`https://scanner.test/api/v1${p}`, { method: m!, headers: who ? { authorization: `Api-Key ${tok[who]}` } : {} }), h.env);
+      expect(seen, `${who} ${m} ${p} -> ${r.status}`).toHaveLength(1);
+    }
+  });
+});
+
+describe('A&S #66 review: B3, the page number is checked after auth, role and store', () => {
+  test('signed out ?page=0 is the C2 403; pending ?page=0 is the not-allowed 403', async () => {
+    const out = await h.callPublic(null, 'GET', '/scanner/batch/?page=0');
+    expect(out.status).toBe(403); expect(out.text).toBe(NOT_AUTH);
+    const pend = await h.callPublic('pending', 'GET', '/scanner/batch/?page=0');
+    expect(pend.status).toBe(403); expect(pend.json).toEqual(NO_PERM);
+    const nost = await h.callPublic('nostore', 'GET', '/scanner/batch/?page=abc');
+    expect(nost.status).toBe(403); expect(nost.json).toEqual(NO_PERM);
+  });
+  test('signed in: a bad page number, or a page past the end, is the 404 "Invalid page."; page 1 of an empty list is a 200', async () => {
+    for (const pg of ['0', '-1', 'abc', '1.5', '2', '100001']) {
+      const r = await h.callPublic('b3Empty', 'GET', `/scanner/batch/?owner=ME&page=${pg}`);
+      expect(r.status, pg).toBe(404); expect(r.json, pg).toEqual({ detail: 'Invalid page.' }); errorHeaders(r);
+    }
+    const one = await h.callPublic('b3Empty', 'GET', '/scanner/batch/?owner=ME&page=1');
+    expect(one.status).toBe(200); expect(one.json.results).toEqual([]); expect(one.json.page).toMatchObject({ count: 0, number: 1 });
+    expect((await h.callPublic('b3Empty', 'GET', '/scanner/batch/?owner=ME')).status).toBe(200);
+  });
+  test('the page count is the list\'s own count under the same filter (owner, status)', async () => {
+    const n = async (sql: string, ...a: unknown[]) => (await h.db.prepare(sql).bind(...a).first<{ n: number }>())!.n;
+    await h.callPublic('sorterA', 'POST', '/scanner/batch/', { body: { condition: 'U' } });
+    const all = await h.callPublic('team', 'GET', '/scanner/batch/?owner=ALL');
+    expect(all.json.page.count).toBe(await n('SELECT COUNT(*) AS n FROM scan_batches'));
+    const mine = await h.callPublic('sorterA', 'GET', '/scanner/batch/?owner=ME');
+    expect(mine.json.page.count).toBe(await n('SELECT COUNT(*) AS n FROM scan_batches WHERE owner_user_id = ?', 'usr_sam_test'));
+    expect(mine.json.page.count).toBe(mine.json.results.length);
+    const open = await h.callPublic('team', 'GET', '/scanner/batch/?owner=ALL&status=OPEN');
+    expect(open.json.page.count).toBe(await n("SELECT COUNT(*) AS n FROM scan_batches WHERE status = 'open'"));
+    expect(open.json.results.every((b: any) => b.status === 'OPEN')).toBe(true);
+    expect(all.json.page.count).toBeGreaterThan(mine.json.page.count);
+  });
+});
+
+describe('A&S #66 review: the Lows', () => {
+  test('L4: api-key header + cookie has no side effects either (no app line, no write)', async () => {
+    h.logs.length = 0;
+    const before = (await h.db.prepare('SELECT COUNT(*) AS n FROM scan_batches').first<{ n: number }>())!.n;
+    const r = await h.callPublic(null, 'POST', '/scanner/batch/', { body: { condition: 'U' }, headers: { 'api-key': (h.tokenOf as any).sorterA, cookie: cookie('sorterA') } });
+    expect(r.status).toBe(400);
+    expect(h.logs).toHaveLength(1); expect(h.logs[0]).toMatchObject({ route: 'edge', status: 400 });
+    expect(JSON.stringify(h.logs)).not.toMatch(/usr_|kid_|pts_test/);
+    expect((await h.db.prepare('SELECT COUNT(*) AS n FROM scan_batches').first<{ n: number }>())!.n).toBe(before);
+  });
+  test('L5 + L6: an inner error with none of the standard headers still leaves with all of them, and a fresh request id on the reply that the log line uses', async () => {
+    const lines: Record<string, unknown>[] = [];
+    const bare = createEdge(async (req) => (new URL(req.url).pathname.endsWith('/batches')
+      ? new Response(JSON.stringify({ code: 'forbidden', need: 'batches:read', detail: 'x' }), { status: 403 })
+      : new Response('oops', { status: 500 })), { spec: SPEC, publicSpec: PUBLIC_SPEC, log: (l) => lines.push(l) });
+    const r = await bare(new Request('https://scanner.test/api/v1/scanner/batch/', { headers: { authorization: 'Api-Key fake' } }), {});
+    expect(r.status).toBe(403); expect(await r.json()).toEqual(NO_PERM); errorHeaders(r);
+    const rid = r.headers.get('x-request-id');
+    expect(lines).toEqual([expect.objectContaining({ request_id: rid, denied_by: 'batches:read' })]);
+    const e = await bare(new Request('https://scanner.test/api/v1/scanner/card/crd_x/', { headers: { authorization: 'Api-Key fake' } }), {});
+    expect(e.status).toBe(500); expect(await e.json()).toEqual({ detail: 'A server error occurred.' }); errorHeaders(e);
+  });
+  test('L7: the edge\'s own log line names the public method and path', async () => {
+    h.logs.length = 0;
+    await h.callPublic('sorterA', 'OPTIONS', '/scanner/batch/');
+    await h.callPublic('sorterA', 'GET', '/scanner/');
+    await h.callPublic('sorterA', 'DELETE', '/scanner/batch/');
+    const edge = h.logs.filter((l) => l.route === 'edge');
+    expect(edge.map((l) => `${l.method} ${l.path} ${l.status}`)).toEqual(['OPTIONS /api/v1/scanner/batch/ 200', 'GET /api/v1/scanner/ 200', 'DELETE /api/v1/scanner/batch/ 405']);
   });
 });

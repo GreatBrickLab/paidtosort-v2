@@ -106,8 +106,11 @@ describe('display on API answers', () => {
     expect(Date.parse(c.display.created_at_local)).toBe(Math.floor(Date.parse(c.created_at) / 1000) * 1000);
     // QA e69e8c50 #3: the label is the card line's own text ("Photo 1 · Box 4", capital B), and the screen shows the API labels.
     if (c.box != null) expect(c.display.photo_label).toBe(`Photo ${c.photo_number} · Box ${c.box}`);
-    expect(where(c)).toBe([c.display.photo_label, c.display.drawer_label].filter(Boolean).join(' · '));
-    expect(where({ photo_number: 2, box: 3, drawer_code: 'TEST-A1' })).toBe(`${photoLabel(2, 3)} · ${drawerLabel('TEST-A1')}`); // no display: same text
+    // The screen reads the public card (camelCase, platform job P): the same labels through the edge.
+    const pub = (await h.callPublic('sorterA', 'GET', `/scanner/card/${cardId}/`)).json;
+    expect(pub.display).toMatchObject({ photoLabel: c.display.photo_label, drawerLabel: c.display.drawer_label });
+    expect(where(pub)).toBe([c.display.photo_label, c.display.drawer_label].filter(Boolean).join(' · '));
+    expect(where({ photoNumber: 2, box: 3, drawerCode: 'TEST-A1' })).toBe(`${photoLabel(2, 3)} · ${drawerLabel('TEST-A1')}`); // no display: same text
     const list = conforms(await h.call('team', 'GET', `/scanner/batches/${batchId}/cards`), 'GET', '/scanner/batches/{batch_id}/cards');
     expect(list.json.data[0].display).toEqual(c.display);
   });

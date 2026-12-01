@@ -50,7 +50,7 @@ test('T17 a new drawer is a divider: 3d shows 3D, the next label adds a divider,
 test('a label that cannot be a drawer code is refused in place, and nothing is sent', async ({page}) => {
   await signIn(page, 'sorterA');
   await startBatch(page, 'U', {stay: true});
-  let posts = 0; page.on('request', r => { if (r.method() === 'POST' && r.url().includes('/events')) posts++; });
+  let posts = 0; page.on('request', r => { if (r.method() === 'POST' && r.url().includes('/event/')) posts++; });
   await scanLabel(page, 'x'.repeat(129));
   await expect(page.locator('#drawer-err')).toHaveText('That location code is too long (128 characters at most).');
   await expect(page.locator('#drawer-code')).toHaveValue('x'.repeat(129));
@@ -101,15 +101,15 @@ test('T11 airplane mode: the label waits on this device, the line says N changes
 test('T11 server down: the change survives a reload on this device, then Try now sends it once', async ({page, browser}) => {
   await signIn(page, 'sorterA');
   await startBatch(page, 'U', {stay: true});
-  await page.route('**/api/v1/scanner/batches/*/events', r => (r.request().method() === 'POST'
-    ? r.fulfill({status: 503, contentType: 'application/problem+json', body: JSON.stringify({type: 'about:blank', title: 'The scanner is busy', status: 503, code: 'unavailable', request_id: 'req_test'})})
+  await page.route('**/api/v1/scanner/batch/*/event/', r => (r.request().method() === 'POST'
+    ? r.fulfill({status: 503, contentType: 'application/json', headers: {'retry-after': '30'}, body: JSON.stringify({detail: 'The scanner is busy'})})
     : r.continue()));
   await scanLabel(page, 'd4');
   await expect(sync(page)).toHaveText('Not sent: The scanner is busy (503). · 1 change waiting');
   await page.reload(); await page.waitForSelector('body[data-ready="true"]');
   await expect(page.locator('.divider[data-drawer="D4"]')).toBeVisible();
   await expect(sync(page)).toContainText('1 change waiting');
-  await page.unroute('**/api/v1/scanner/batches/*/events');
+  await page.unroute('**/api/v1/scanner/batch/*/event/');
   await page.click('[data-action="retry-sync"]');
   await expect(sync(page)).toHaveText(/^All changes synced/);
   await expect(page.locator('[data-action="retry-sync"]')).toHaveCount(0);
@@ -174,7 +174,7 @@ test('LOCK drawer-code-no-silent-drop at 390: a bad location code shows an inlin
   await signIn(page, 'sorterA');
   const id = await startBatch(page, 'U', {stay: true});
   const url = page.url();
-  const posts = []; page.on('request', r => { if (r.method() === 'POST' && r.url().includes('/events')) posts.push(r.url()); });
+  const posts = []; page.on('request', r => { if (r.method() === 'POST' && r.url().includes('/event/')) posts.push(r.url()); });
   await page.fill('#drawer-code', 'Shelf\t3 has a tab in it here');
   await page.press('#drawer-code', 'Enter');
   const err = page.getByRole('alert').filter({hasText: "That location code has a character that can't be used."});
@@ -193,8 +193,8 @@ test('LOCK drawer-code-no-silent-drop at 390: a bad location code shows an inlin
   await expect.poll(async () => (await dividers(page)).length).toBe(2);
   expect(await sidewaysOverflow(page)).toBe(0);
   await expect(sync(page)).toHaveText(/^All changes synced/);
-  const drawers = await page.evaluate(async b => (await (await fetch(`/api/v1/scanner/batches/${b}/drawers`)).json()).data, id);
-  expect(drawers.map(d => d.drawer_code_entered)).toEqual([long, 'Q'.repeat(128)]);
+  const drawers = await page.evaluate(async b => (await (await fetch(`/api/v1/scanner/batch/${b}/drawer/`)).json()).results, id);
+  expect(drawers.map(d => d.drawerCodeEntered)).toEqual([long, 'Q'.repeat(128)]);
 });
 
 test('QA 66bd41c F1, N1, N2: the field and the headings show the code as typed; a new error clears the last started line', async ({page}) => {

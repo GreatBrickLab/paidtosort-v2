@@ -1,6 +1,6 @@
 // Playwright for the scanner screens. Two servers on fixed ports (web/README.md):
 //   local    4791: public/ + the real scanner app, local in-memory D1, test-only fake verifier (tests/helpers/local-server.ts)
-//   shipped  4792: `wrangler pages dev public` as shipped (DenyAllVerifier: every scanner call is 401)
+//   shipped  4792: `wrangler pages dev public` as shipped (DenyAllVerifier: every scanner call is the signed-out 403)
 import {defineConfig} from '@playwright/test';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';

@@ -32,19 +32,19 @@ test('shipped: _headers gives static pages the standard headers and COOP; camera
     expect(h['permissions-policy'], path).toBe(`camera=(${scanner ? 'self' : ''}), microphone=(), geolocation=()`);
     expect(h['x-robots-tag'], path).toBe(scanner ? 'noindex' : undefined);
   }
-  const api = (await request.get('/api/v1/scanner/me')).headers();
+  const api = (await request.get('/api/v1/scanner/me/')).headers();
   expect(api['permissions-policy']).toBe('camera=(), microphone=(), geolocation=()');
   expect(api['content-security-policy']).toBe("default-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'");
 });
 
-test('shipped: the API refuses with problem+json 401 unauthenticated and a Bearer challenge', async ({request}) => {
-  const r = await request.get('/api/v1/scanner/me');
-  expect(r.status()).toBe(401);
-  expect(r.headers()['content-type']).toMatch(/^application\/problem\+json/);
-  expect(r.headers()['www-authenticate']).toBe('Bearer realm="paidtosort"');
-  const body = await r.json();
-  expect(body.code).toBe('unauthenticated');
-  expect(body.request_id).toBe(r.headers()['x-request-id']);
+test('shipped: the API refuses signed-out calls with the one DRF 403, JSON, and no WWW-Authenticate challenge', async ({request}) => {
+  const r = await request.get('/api/v1/scanner/me/');
+  expect(r.status()).toBe(403);
+  expect(r.headers()['content-type']).toBe('application/json');
+  expect(r.headers()['www-authenticate']).toBeUndefined();
+  expect(r.headers()['x-request-id']).toMatch(/^req_/);
+  expect(await r.text()).toBe('{"detail":"Authentication credentials were not provided."}');
+  expect((await request.get('/api/v1/scanner/me')).status()).toBe(404); // the old path is gone
 });
 
 test('shipped: the platform home and docs pages load under the new CSP with no errors', async ({page}) => {

@@ -107,7 +107,7 @@ describe('sorter flow, public names', () => {
     const up = ok(await h.callPublic('sorterA', 'GET', `/scanner/batch/${ids.batch}/card/?state=UNDECIDED`), 'GET', '/scanner/batch/{batch_id}/card/');
     expect(up.json.results).toEqual([]);
     const low = ok(await h.callPublic('sorterA', 'GET', `/scanner/batch/${ids.batch}/card/?state=undecided`), 'GET', '/scanner/batch/{batch_id}/card/');
-    expect(low.status).toBe(400); expect(low.json).toEqual({ state: ['"undecided" is not a valid choice.'] });
+    expect(low.status).toBe(400); expect(low.json).toEqual({ state: ['Select a valid choice. undecided is not one of the available choices.'] });
   });
   test('get batch with expand[]=DRAWERS', async () => {
     const r = ok(await h.callPublic('sorterA', 'GET', `/scanner/batch/${ids.batch}/?expand[]=DRAWERS&expand[]=CARDS`), 'GET', '/scanner/batch/{batch_id}/');
@@ -148,6 +148,8 @@ describe('admin flow, public names', () => {
     const r = ok(await h.callPublic('admin', 'POST', `/scanner/batch/${ids.batch}/export/`, { body: { format: 'csv' } }), 'POST', '/scanner/batch/{batch_id}/export/');
     expect(r.status).toBe(201);
     ok(await h.callPublic('admin', 'GET', `/scanner/export/${r.json.id}/`), 'GET', '/scanner/export/{export_id}/');
+    expect(r.json.downloadUrl).toBe(`/api/v1/scanner/export/${r.json.id}/file/`); // the public path, never the internal one
+    expect((await h.callPublic('admin', 'GET', `/scanner/export/${r.json.id}/`)).json.downloadUrl).toBe(r.json.downloadUrl);
     const f = ok(await h.callPublic('admin', 'GET', `/scanner/export/${r.json.id}/file/`), 'GET', '/scanner/export/{export_id}/file/');
     expect(f.headers.get('content-disposition')).toContain(r.json.fileName);
   });
@@ -158,7 +160,14 @@ describe('admin flow, public names', () => {
     expect(b.headers.get('etag')).toBeTruthy();
     const s = ok(await h.callPublic('sorterA', 'GET', '/scanner/store/'), 'GET', '/scanner/store/');
     expect(s.json.timeZone).toBe('America/Chicago');
-    ok(await h.callPublic('sorterA', 'GET', '/scanner/openapi.json'), 'GET', '/scanner/openapi.json');
+    // F2: the served document is contract/openapi.json exactly (not the internal layer, not reshaped), and the
+    // response schema it is checked against is a real one (openapi 3.1.x, info, paths, components), not `{}`.
+    const op = PUBLIC_SPEC.paths['/scanner/openapi.json'].get;
+    expect(Object.keys(op.responses['200'].content['application/json'].schema.properties ?? {})).toEqual(expect.arrayContaining(['openapi', 'info', 'paths', 'components']));
+    const sp = ok(await h.callPublic('sorterA', 'GET', '/scanner/openapi.json'), 'GET', '/scanner/openapi.json');
+    expect(sp.json).toEqual(PUBLIC_SPEC);
+    expect(sp.json.info.version).toBe('0.2.0-draft1');
+    expect(Object.keys(sp.json.paths)).toContain('/scanner/batch/{batch_id}/card/'); // path templates keep snake_case params
   });
 });
 

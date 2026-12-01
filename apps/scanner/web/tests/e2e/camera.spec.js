@@ -55,14 +55,14 @@ test('camera: take a photo, see numbered boxes and a count, Looks good records t
   await expect(page.locator('.photo-row .card canvas')).toHaveCount(3);
   await expect(page.locator('.viewer-live')).toBeVisible();
   await expect(sync(page)).toHaveText(/^All changes synced/);
-  const cardRoute = `/api/v1/scanner/batches/${id}/cards`;
+  const cardRoute = `/api/v1/scanner/batch/${id}/card/`;
   const posts = sent.filter(r => r.method !== 'GET');
-  expect(posts.map(r => new URL(r.url).pathname)).toEqual([`/api/v1/scanner/batches/${id}/events`, cardRoute, cardRoute, cardRoute]);
+  expect(posts.map(r => new URL(r.url).pathname)).toEqual([`/api/v1/scanner/batch/${id}/event/`, cardRoute, cardRoute, cardRoute]);
   for (const r of posts.slice(1)) { expect(r.type).toMatch(/^multipart\/form-data/); expect(r.bytes).toBeLessThan(300 * 1024 + 2048); }
   const [ev] = JSON.parse(posts[0].body).events;
-  expect(ev).toMatchObject({type: 'photo.taken', payload: {boxes: 3, drawer_code: 'A1'}});
-  expect(Object.keys(ev.payload).sort()).toEqual(['boxes', 'drawer_code', 'photo_id']);
-  expect(ev.payload.photo_id).toMatch(/^pho_[A-Za-z0-9]{16}$/);
+  expect(ev).toMatchObject({type: 'scanner:photoTaken', payload: {boxes: 3, drawerCode: 'A1'}}); // the public event form
+  expect(Object.keys(ev.payload).sort()).toEqual(['boxes', 'drawerCode', 'photoId']);
+  expect(ev.payload.photoId).toMatch(/^pho_[A-Za-z0-9]{16}$/);
   for (const r of sent.filter(x => new URL(x.url).pathname !== cardRoute || x.method === 'GET')) { expect(r.type, r.url).not.toMatch(/image|multipart|octet/); expect(r.bytes, r.url).toBeLessThan(2048); expect(r.body, r.url).not.toMatch(/data:|base64|\/9j\//); }
   await page.reload(); await page.waitForSelector('body[data-ready="true"]');
   await expect(page.locator('.photo-row')).toHaveText(/Photo 1 · 3 boxes/);

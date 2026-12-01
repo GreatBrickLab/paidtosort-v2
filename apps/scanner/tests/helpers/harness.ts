@@ -41,7 +41,7 @@ export async function setup(opts: { limit?: number; perMinute?: number; globalPe
   const overrides = () => (opts.defaults ? { log: (l: Record<string, unknown>) => logs.push(l) } : ({ verifier, deps: { ...(opts.defaultCatalog ? {} : { catalog: new FixtureCatalog() }), ...(opts.defaultRecognizer ? {} : { recognizer }), identifyHourlyLimit: opts.limit ?? 100, identifyPerMinuteLimit: opts.perMinute ?? 20,
     identifyGlobalPerMinute: opts.globalPerMinute, identifyGlobalPerHour: opts.globalPerHour, eventsPerBatch: opts.eventsPerBatch, writeAttempts: opts.writeAttempts, identifyPurgeChance: opts.purgeChance ?? 0,
     now: opts.now, rateLimit: opts.rateLimit, ...(opts.stores ? { stores: opts.stores } : {}) }, log: (l: Record<string, unknown>) => logs.push(l) }) as Parameters<typeof createApp>[0]);
-  const make = () => createApp(overrides());
+  const make = () => createApp({ ...overrides(), testDirect: true }); // the internal layer, called directly (tests only)
   const pub = createPublicApp(overrides());
   // app2 = a second isolate on the same D1 (its own in-memory per-batch queue), for cross-isolate race tests.
   const app = make(); const app2 = make();

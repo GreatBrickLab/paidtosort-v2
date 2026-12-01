@@ -133,14 +133,14 @@ for (const w of [390, 1280]) {
 }
 
 // A function, not a glob: a glob's slash-star reads as a comment opener to the LOCKED title check (locked-runs.test.ts).
-const CARDS_GET = u => u.pathname.startsWith('/api/v1/scanner/batches/') && u.pathname.endsWith('/cards');
-/** Changes every card the batch screen reads (GET .../cards), so a test can show the screen a server answer it can't make yet. */
+const CARDS_GET = u => u.pathname.startsWith('/api/v1/scanner/batch/') && u.pathname.endsWith('/card/');
+/** Changes every card the batch screen reads (GET .../card/, public shape: results[], UPPER badges, imageUrl), so a test can show the screen a server answer it can't make yet. */
 async function editCards(page, edit) {
   await page.unroute(CARDS_GET);
   await page.route(CARDS_GET, async r => {
     if (r.request().method() !== 'GET') return r.fallback();
     const res = await r.fetch(); const body = await res.json();
-    for (const c of body.data ?? []) edit(c);
+    for (const c of body.results ?? []) edit(c);
     await r.fulfill({response: res, json: body});
   });
   await page.reload(); await page.waitForSelector('body[data-ready="true"]');
@@ -162,7 +162,7 @@ test('6e.1 review F1 (A&S L2): a closed row has no quick Approve when the card s
   let row = await closedRow(page);
   await expect(row.locator('[data-action="approve"]'), 'a sure part with no check keeps its quick Approve').toHaveCount(1);
   for (const badges of [['wanted', 'check_color'], ['check_color'], ['check_mold'], ['wanted', 'check_mold'], ['new_lot', 'check_color', 'check_mold']]) {
-    await editCards(page, c => { c.badges = badges; });
+    await editCards(page, c => { c.badges = badges.map(b => b.toUpperCase()); });
     row = await closedRow(page);
     await expect(row.locator('.c-l2 .badge'), `${badges}`).toHaveCount(1);
     await expect(row.locator('[data-action="approve"]'), `${badges}: open the card to see the check`).toHaveCount(0);
@@ -171,7 +171,7 @@ test('6e.1 review F1 (A&S L2): a closed row has no quick Approve when the card s
     for (const b of badges) await expect(open.locator(`.badges .badge-${b}`), `${badges}: the open card shows ${b}`).toHaveCount(1);
     await expect(open.locator('[data-action="approve"]')).toHaveCount(1);
   }
-  await editCards(page, c => { c.badges = ['wanted']; });
+  await editCards(page, c => { c.badges = ['WANTED']; });
   row = await closedRow(page);
   await expect(row.locator('[data-action="approve"]'), 'Wanted alone keeps the quick Approve').toHaveCount(1);
   await axe(page, '390 checks need an open card');
@@ -187,7 +187,7 @@ test('6e.1 review F2 (A&S L1): the catalog picture draws only a same-origin /img
   const asked = [];
   await page.route(u => u.pathname.startsWith('/img/'), r => { asked.push(new URL(r.request().url()).pathname); return /missing/.test(r.request().url()) ? r.fulfill({status: 404}) : r.fulfill({status: 200, contentType: 'image/png', body: PNG}); });
   const setUrl = async url => {
-    await editCards(page, c => { if (c.chosen) c.chosen.image_url = url; for (const x of c.identify?.candidates ?? []) x.image_url = url; });
+    await editCards(page, c => { if (c.chosen) c.chosen.imageUrl = url; for (const x of c.identify?.candidates ?? []) x.imageUrl = url; });
     await (await closedRow(page)).locator('[data-action="expand"]').click(); // after a reload no card is open
     await expect(page.locator('.card-next')).toHaveCount(1);
   };

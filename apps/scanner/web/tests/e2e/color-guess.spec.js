@@ -74,7 +74,7 @@ async function flow(page, request, who) {
     await expect(sync(page)).toHaveText(/^All changes synced/);
     await page.reload(); await page.waitForSelector('body[data-ready="true"]');
     await expect(page.locator('.card-thin[data-state="approved"]')).toHaveCount(1);
-    expect((await (await page.request.get(`/api/v1/scanner/batches/${id}/cards`)).json()).data[0].color_id).toBe(1);
+    expect((await (await page.request.get(`/api/v1/scanner/batch/${id}/card/`)).json()).results[0].colorId).toBe(1);
   }
 }
 test('a sorter at 390: the card starts on the guessed color, the chips are the best three, More colors opens every color in the card, and Approve keeps the pick', async ({page, request}) => flow(page, request, 'sorterA'));

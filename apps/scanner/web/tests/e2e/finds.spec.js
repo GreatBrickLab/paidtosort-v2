@@ -55,7 +55,7 @@ test('a sorter sees no Held figs link and no list; team and admin see the held f
   await page.goto('/scanner/'); await page.waitForSelector('body[data-ready="true"]');
   await expect(page.locator('[data-action="held-figs"]')).toHaveCount(0);
   const asked = [];
-  page.on('request', r => { if (r.url().includes('/api/v1/scanner/finds')) asked.push(r.url()); });
+  page.on('request', r => { if (r.url().includes('/api/v1/scanner/find/')) asked.push(r.url()); });
   await page.goto('/scanner/finds'); await page.waitForSelector('body[data-ready="true"]');
   await expect(page.getByRole('heading', {name: 'Held figs is for the team'})).toBeVisible();
   await expect(page.getByText('This list is for the team and admins.')).toBeVisible();
@@ -134,7 +134,7 @@ test('Wanted found: team and admin see the set-aside part with its reason; a sor
   await expect(sync(page)).toHaveText(/^All changes synced/);
 
   const asked = [];
-  page.on('request', r => { if (r.url().includes('/api/v1/scanner/finds')) asked.push(r.url()); });
+  page.on('request', r => { if (r.url().includes('/api/v1/scanner/find/')) asked.push(r.url()); });
   await page.goto('/scanner/finds'); await page.waitForSelector('body[data-ready="true"]');
   await expect(page.getByRole('heading', {name: 'Held figs is for the team'})).toBeVisible();
   await expect(page.locator('[data-action="finds-tab"]')).toHaveCount(0);

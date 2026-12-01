@@ -24,7 +24,7 @@ describe('color guess', () => {
   it('names the part color first, with a high fit, for the clear colors', () => {
     for (const id of [1, 2, 3, 5, 6, 7, 11, 85, 153, 156]) {
       const t = top(PALETTE_HEX[id]);
-      expect(t.color_id, `color ${id}`).toBe(id);
+      expect(t.colorId, `color ${id}`).toBe(id);
       expect(t.fit, `color ${id}`).toBeGreaterThanOrEqual(0.9);
     }
   });
@@ -38,7 +38,7 @@ describe('color guess', () => {
     expect(g.algo).toBe('gbl-lab-v1');
     expect(g.ranked).toHaveLength(Math.min(MAX_RANKED, Object.keys(PALETTE_HEX).length));
     expect(g.printed).toHaveLength(g.ranked.length);
-    expect(new Set(g.ranked.map(r => r.color_id)).size).toBe(g.ranked.length);
+    expect(new Set(g.ranked.map(r => r.colorId)).size).toBe(g.ranked.length);
     for (const r of [...g.ranked, ...g.printed]) { expect(r.fit).toBeGreaterThanOrEqual(0); expect(r.fit).toBeLessThanOrEqual(1); }
   });
 

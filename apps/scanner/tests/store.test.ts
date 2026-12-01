@@ -56,7 +56,7 @@ describe('two stores (phase 1 shape: store_id on the principal)', () => {
   const B: StoreSettings = { id: 'sto_storebbbbbbbb', name: 'Store B', time_zone: 'Europe/Berlin', currency: 'EUR', locale: 'de-DE' };
   const tokA = 'pts_test_storeAsessionAAAAAAAA'; const tokB = 'pts_test_storeBsessionBBBBBBBB';
   const pA = { ...PEOPLE.team, store_id: A.id } as Principal; const pB = { ...PEOPLE.team, user_id: 'usr_b_test', store_id: B.id } as Principal;
-  const app = createApp({ verifier: new FakeLocalVerifier({ [tokA]: pA, [tokB]: pB }),
+  const app = createApp({ testDirect: true, verifier: new FakeLocalVerifier({ [tokA]: pA, [tokB]: pB }),
     deps: { catalog: new FixtureCatalog(), stores: new Map([[A.id, A], [B.id, B]]) } });
   const get = async (tok: string, path = `/api/v1${PATH}`, headers: Record<string, string> = {}) => {
     const r = await app.request(path, { headers: { cookie: `${SESSION_COOKIE}=${tok}`, ...headers } }, {});

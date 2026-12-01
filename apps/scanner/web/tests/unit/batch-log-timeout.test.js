@@ -20,8 +20,8 @@ describe('timeout is one wait', () => {
     let gate = null; let posts = 0; let pulls = 0;
     const api = {
       getMe: async () => ({ok: true, status: 200, data: {user: SAM}}),
-      listEvents: async () => { pulls++; return {ok: true, status: 200, data: {data: [], has_more: false, next_cursor: null}}; },
-      appendEvents: async () => { posts++; await new Promise(r => { gate = r; }); return {ok: false, status: 0, problem: {code: 'timeout'}}; },
+      listEvents: async () => { pulls++; return {ok: true, status: 200, data: {page: {count: 0, number: 1, size: 100, links: {next: null, previous: null}}, lastSeq: 0, results: []}}; },
+      appendEvents: async () => { posts++; await new Promise(r => { gate = r; }); return {ok: false, status: 0, problem: {kind: 'timeout', field: null, detail: 'slow', fields: {}}}; },
     };
     const log = await open(api);
     const first = log.append('drawer.opened', {code: 'a1'});
@@ -45,8 +45,8 @@ describe('timeout is one wait', () => {
     const id = 'web-keep-key-12345678';
     const api = {
       getMe: async () => ({ok: true, status: 200, data: {user: SAM}}),
-      listEvents: async () => ({ok: true, status: 200, data: {data: [], has_more: false, next_cursor: null}}),
-      appendEvents: async () => ({ok: false, status: 0, problem: {code: 'timeout'}}),
+      listEvents: async () => ({ok: true, status: 200, data: {page: {count: 0, number: 1, size: 100, links: {next: null, previous: null}}, lastSeq: 0, results: []}}),
+      appendEvents: async () => ({ok: false, status: 0, problem: {kind: 'timeout', field: null, detail: 'slow', fields: {}}}),
     };
     const log = await open(api);
     await log.append('card.decided', {card_id: 'crd_1', state: 'approved'}, id);

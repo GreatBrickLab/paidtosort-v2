@@ -3,10 +3,10 @@
 import {test, expect} from '@playwright/test';
 import {reset, signIn, startBatch, scanLabel, trackErrors} from './helpers.js';
 
-const EVENTS = '**/api/v1/scanner/batches/*/events';
+const EVENTS = '**/api/v1/scanner/batch/*/event/';
 const sync = page => page.locator('.live-edge [data-slot="sync"]');
 const hold503 = r => (r.request().method() === 'POST'
-  ? r.fulfill({status: 503, contentType: 'application/problem+json', body: JSON.stringify({type: 'about:blank', title: 'The scanner is busy', status: 503, code: 'unavailable', request_id: 'req_test'})})
+  ? r.fulfill({status: 503, contentType: 'application/json', headers: {'retry-after': '30'}, body: JSON.stringify({detail: 'The scanner is busy'})})
   : r.continue());
 /** Reads this device's IndexedDB the way an auditor would (test code only; the site reads it only in batch-log.js). */
 const stores = page => page.evaluate(() => new Promise((resolve, reject) => {
@@ -32,7 +32,7 @@ test("shared device: the next sorter's session never sends the last sorter's cha
   expect(await stores(page)).toEqual({outbox: [['usr_sam_test', 's1']], quarantine: []}); // the code as typed (drawer-code widening)
   await page.unroute(EVENTS);
 
-  const sent = []; page.on('request', r => { if (r.method() === 'POST' && r.url().includes('/events')) sent.push(r.postData()); });
+  const sent = []; page.on('request', r => { if (r.method() === 'POST' && r.url().includes('/event/')) sent.push(r.postData()); });
   await signIn(page, 'sorterB');
   await startBatch(page, 'U', {stay: true});
   await scanLabel(page, 'p1');
@@ -66,7 +66,7 @@ test('shared device: rows saved before user tagging (outbox version 1) are moved
       };
     };
   }));
-  const sent = []; page.on('request', r => { if (r.method() === 'POST' && r.url().includes('/events')) sent.push(r.postData()); });
+  const sent = []; page.on('request', r => { if (r.method() === 'POST' && r.url().includes('/event/')) sent.push(r.postData()); });
   await startBatch(page, 'U', {stay: true});
   await scanLabel(page, 'n1');
   await expect(page.locator('.divider[data-drawer="N1"]')).toBeVisible();
@@ -83,7 +83,7 @@ test('shared device: a tab left open stops sending when someone else signs in, a
   await expect(sync(page)).toHaveText(/^Not sent: .+ · 1 change waiting$/);
   const other = await context.newPage(); await signIn(other, 'sorterB'); await other.close();
   await page.unroute(EVENTS);
-  const sent = []; page.on('request', r => { if (r.method() === 'POST' && r.url().includes('/events')) sent.push(r.postData()); });
+  const sent = []; page.on('request', r => { if (r.method() === 'POST' && r.url().includes('/event/')) sent.push(r.postData()); });
   await page.click('[data-action="retry-sync"]');
   await expect(sync(page)).toHaveText(/^Signed in as .+ now · 1 change waiting, kept on this device for the sorter who made them$/);
   await expect(page.locator('.live-edge [data-action="sign-in"]')).toBeVisible();
