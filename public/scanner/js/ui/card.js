@@ -50,7 +50,9 @@ export const whereParts = c => [c.parent_card_id ? 'Piece of a parted-out fig' :
     : [c.photo_number ? `Photo ${c.photo_number}` : null, c.box ? `Box ${c.box}` : null, c.drawer_code ? `Drawer ${c.drawer_code}` : null])].filter(Boolean);
 export const where = c => whereParts(c).join(' · ');
 /** A meta line whose items never break inside ("Drawer TEST-" / "01", QA eb24eee9 N4): lines break only between items. */
-const metaItems = items => items.flatMap((t, i) => [i ? ' · ' : null, h('span', {class: 'nobreak'}, t)]).filter(Boolean);
+// Each separator stays with the item before it (no-break space, then the dot, inside that item's span), so a line never
+// starts with a dot; the plain space after it is the only place the line may break (QA 28bd7fb N4).
+const metaItems = items => items.flatMap((t, i) => [i ? ' ' : null, h('span', {class: 'nobreak'}, i < items.length - 1 ? `${t}\u00a0·` : t)]).filter(Boolean);
 
 function stateRow(c, job, ro = false) {
   const a = (text, ...kids) => h('div', {class: 'row-note tone-warn', 'data-slot': 'card-state'}, h('p', {}, text), kids);
