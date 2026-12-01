@@ -486,8 +486,9 @@ describe('Fig value and the piece list (L-54)', () => {
     }
     const s = reduce(batch.id, await new Store(h.db).events(batch.id));
     const card = s.cards.find((x) => x.id === id)!;
-    expect(cardView(s, card, new FixtureCatalog(), { seesValue: true, seesFigValue: false }).minifig).toBeNull();
-    expect(cardView(s, card, new FixtureCatalog(), {}).minifig).toBeNull();
+    const zone = { time_zone: 'America/Chicago', locale: 'en-US', now: new Date() };
+    expect(cardView(s, card, new FixtureCatalog(), { seesValue: true, seesFigValue: false, zone }).minifig).toBeNull();
+    expect(cardView(s, card, new FixtureCatalog(), { zone }).minifig).toBeNull();
   });
   test('LOCK part-out-hidden-without-pieces: a fig with no known pieces offers no Part out and the card says why', async () => {
     const { batch } = await batchWithDrawer(h);
