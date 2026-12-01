@@ -1,6 +1,7 @@
 // Batch names and drawer codes. Ideas from part-scanner-v2-wip/site/scanner-v2/js/shared/names.js (reviewed Nov 24 2026).
 // Chris Nov 23 R1: auto names like "Sam 11-24-26", then " B", " C" the same day (America/Chicago date).
-// Drawer codes are saved UPPER case and match without regard to case (P&O data rule; DECISIONS conflict #7).
+// Drawer codes are stored exactly as typed (first spelling per batch) and match case-folded by their key (drawerKey, API-RULES §9.9;
+// P&O data rule, DECISIONS conflict #7). Screens show the first typed spelling; the key is for matching only.
 
 export function dayStamp(at: Date | string, timeZone = 'America/Chicago'): string {
   const d = at instanceof Date ? at : new Date(at);
