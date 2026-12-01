@@ -55,12 +55,18 @@ export function timeText(iso: string, z: DisplayZone, weekday = false, now?: Dat
   return f.format(new Date(ms)).replace(/[\u202f\u00a0]/g, ' ');
 }
 
-export const drawerLabel = (code: string | null | undefined) => (code ? `Drawer ${code}` : null);
+/** "Drawer <first typed spelling>", trimmed with spaces collapsed, as the screens show it (QA e69e8c50 #2, same rule as the
+ *  browser's drawerLabel). Falls back to the matching key when there is no stored spelling. null when the card has no drawer. */
+export const drawerLabel = (code: string | null | undefined, entered?: string | null) => {
+  if (!code) return null;
+  const shown = String(entered ?? '').trim().replace(/\s+/g, ' ') || code;
+  return `Drawer ${shown}`;
+};
 export const photoLabel = (number: number | null | undefined, box: number | null | undefined) =>
-  (number == null ? null : box == null ? `Photo ${number}` : `Photo ${number} · box ${box}`);
+  (number == null ? null : box == null ? `Photo ${number}` : `Photo ${number} · Box ${box}`);
 
-export function cardDisplay(c: { created_at: string; drawer_code: string | null; photo_number: number | null; box: number | null }, z: DisplayCtx) {
-  return { drawer_label: drawerLabel(c.drawer_code), photo_label: photoLabel(c.photo_number, c.box), created_at_text: timeText(c.created_at, z, false, z.now),
+export function cardDisplay(c: { created_at: string; drawer_code: string | null; drawer_entered?: string | null; photo_number: number | null; box: number | null }, z: DisplayCtx) {
+  return { drawer_label: drawerLabel(c.drawer_code, c.drawer_entered), photo_label: photoLabel(c.photo_number, c.box), created_at_text: timeText(c.created_at, z, false, z.now),
     created_at_local: localTimestamp(c.created_at, z.time_zone), time_zone: z.time_zone };
 }
 

@@ -7,7 +7,7 @@ import {missingFrom} from '../ui/fig-match.js';
 import {keepPlan, LANDED} from '../action-retry.js';
 import {createFigNamer, stayedPart, NO_FIG} from '../fig-name.js';
 import {openBatchLog} from '../batch-log.js';
-import {drawerCodeProblem, drawerKey} from '../shared/reducer.js';
+import {drawerCodeProblem, drawerKey, drawerLabel} from '../shared/reducer.js';
 import {gatePanel, whoAmI} from '../ui/gate.js';
 import {timeline, listOrder} from '../ui/timeline.js';
 import {overlay, isDecided} from '../shared/cards.js';
@@ -118,6 +118,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
 
   function badLabel(msg) {
     err.textContent = msg; err.hidden = !msg;
+    if (msg) status.textContent = ''; // a new error replaces the last "Drawer … started." line (QA 66bd41c N2)
     if (msg) { input.setAttribute('aria-invalid', 'true'); input.setAttribute('aria-describedby', 'drawer-help drawer-err'); }
     else { input.removeAttribute('aria-invalid'); input.setAttribute('aria-describedby', 'drawer-help'); }
   }
@@ -129,8 +130,10 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     badLabel(null);
     const st = log.state();
     input.value = ''; input.focus();
-    if (st.current_drawer === code) { status.textContent = `Drawer ${code} is already open.`; return; }
-    status.textContent = st.drawers.some(d => d.code === code) ? `Back in drawer ${code}.` : `Drawer ${code} started.`;
+    // Shown as first typed (QA 66bd41c N1); the folded key only matches.
+    const typed = String(raw).trim().replace(/\s+/g, ' ');
+    if (st.current_drawer === code) { status.textContent = `Drawer ${drawerLabel(st, code)} is already open.`; return; }
+    status.textContent = st.drawers.some(d => d.code === code) ? `Back in drawer ${drawerLabel(st, code)}.` : `Drawer ${typed} started.`;
     await log.append('drawer.opened', {code: raw}); // stored exactly as typed; the server keys it
   }
   form.addEventListener('submit', e => { e.preventDefault(); openDrawer(input.value); });

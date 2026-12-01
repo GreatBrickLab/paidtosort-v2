@@ -68,3 +68,12 @@ No auth, key, scope, tenant or binding change. Schema: none (drawer codes live o
   `query.drawer` and `errors[].code`, not an empty list. Its query cap went from 40 to 512 UTF-16 units so a long valid code can filter.
 - **L2:** the CSV formula guard also catches a formula sign after leading whitespace or quotes, and the fullwidth `＝＋－＠`
   (`/^[\s"']*[=+\-@\t\r＝＋－＠]/`), on every cell.
+
+## Follow-up (QA of preview 66bd41c)
+
+- F1: the drawer field no longer forces capitals (`text-transform` removed).
+- N1: headings, the status line, the Next panel and sync notes show the first typed spelling (`entered`, kept by the browser reducer
+  by the server's rule); the folded key is for matching only.
+- N2: a new inline error clears the last "Drawer … started." line.
+- N3: spec text updated: codes are stored as typed, matched case-folded by the key, and screens show the first typed spelling.
+- Open: LOCKED L-06 still reads "shown in UPPER"; its tests check the matching key and still pass. Its wording needs Web Boss's call.
