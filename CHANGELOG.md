@@ -38,3 +38,6 @@ each day.
   store-less ones, with `user.role` (`pending` when there's no scanner role) and a new `store_known` field (A&S API-O5-O6
   C1). The scanner screens' pending and no-store gates read their state from it, show the real reason with no retry, and
   have Sign out (QA 7dec9a6f F1, F2). Badge chips for wanted, held_fig and rare_* get their own styles (N3). No D1 change.
+  A caller with no store or an unknown store gets `key.scopes: []` on `/me` (A&S #61 review). The offline log and the
+  finish row use the shared signed-out check (a 403 with `/me` refused too is signed out, not "gone"). Fixed: a drawer's
+  first typed spelling was briefly lost after a sync, before the next pull (e2e T17, L-63/L-64).

@@ -9,6 +9,19 @@ describe('finish flow', () => {
   const log = () => ({retryNow: async () => {}, status: () => ({pending: 0})});
   const problem = (code, status = 409) => new Response(JSON.stringify({code, title: code}), {status, headers: {'content-type': 'application/problem+json'}});
 
+  it('signed out is the shared isSignedOut check: a 403 with /me refused too says signed out; a 403 with /me 200 does not (C1)', async () => {
+    for (const [meStatus, signedOut] of [[403, true], [200, false]]) {
+      globalThis.fetch = async (url, init) => {
+        if (String(url).endsWith('/scanner/me')) return meStatus === 200 ? new Response(JSON.stringify({user: {id: 'usr_x', role: 'sorter'}, store_known: true}), {status: 200, headers: {'content-type': 'application/json'}}) : problem('forbidden', 403);
+        if ((init?.method ?? 'GET') === 'GET') return new Response(JSON.stringify({id: 'bat_1', status: 'finished'}), {status: 200, headers: {'content-type': 'application/json'}});
+        return problem('forbidden', 403);
+      };
+      const flow = createFinishFlow({id: 'bat_1', log: log(), onChange() {}, focusCard() {}});
+      await flow.reopen();
+      expect(flow.state.message === 'You are signed out. Sign in again, then try again.', `me ${meStatus}`).toBe(signedOut);
+    }
+  });
+
   it('a hung finish call ends with the slow-connection line and the buttons come back', async () => {
     AbortSignal.timeout = () => { const c = new AbortController(); setTimeout(() => c.abort(), 20); return c.signal; };
     globalThis.fetch = (url, init) => new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(init.signal.reason ?? new Error('aborted'))));

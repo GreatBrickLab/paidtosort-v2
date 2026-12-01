@@ -160,13 +160,14 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
 
   // ---------- me ----------
   const gate = (c: Ctx) => { const p = principalOf(c); if (!hasScope(p, 'batches:read')) throw problem(403, 'forbidden', { need: 'batches:read' }); return p; };
-  // Every signed-in caller (C1): a role outside the scanner allow-list reads as `pending` with no scopes; `store_known` says
+  // Every signed-in caller (C1): a role outside the scanner allow-list reads as `pending` with no scopes; a caller with no store or
+  // an unknown store also gets no scopes (A&S #61 NO-GO item 2: screens gate on `store_known`, never on scopes); `store_known` says
   // whether the caller's store is set up. No scope needed: it is the caller's own principal, read-only.
   add(R.getMe, async (c) => {
     const p = principalOf(c);
     const scanner = isScannerRole(p.role);
     return json(c, { object: 'me', user: { id: p.user_id, name: p.name, role: scanner ? p.role : 'pending' },
-      key: { id: p.key_id, mode: p.mode, scopes: scanner ? p.scopes : [] }, store_known: storeKnown(c) });
+      key: { id: p.key_id, mode: p.mode, scopes: scanner && storeKnown(c) ? p.scopes : [] }, store_known: storeKnown(c) });
   });
 
   // ---------- badges (card-data v2 step 3) ----------
