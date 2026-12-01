@@ -45,3 +45,7 @@ each day.
   between items, never inside a drawer code or the count (N4); the Next panel has no empty rows or space (N5); Sign out and
   every "Sign in again" land on the scanner sign-in page instead of the platform root. The offline log's pull step and the
   fig routes use the shared signed-out check (A&S #61 review L1, L2). Screens only, no API or D1 change.
+- (proposed, sign-in preview gate PR, not merged): the scanner sign-in page checks the host against the server's preview
+  rule (`<label>.pts-v2.pages.dev`, the same pattern as A&S's `PREVIEW_HOST_RE`) before it renders. Anywhere else, the bare
+  production host included, it shows only "Staff sign-in isn't available here yet": no key field, no form and no request to
+  the sign-in endpoint. The server stays the real gate (404 off preview, unchanged). Screens only, no API or D1 change.

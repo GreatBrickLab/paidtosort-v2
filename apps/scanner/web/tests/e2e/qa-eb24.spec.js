@@ -81,7 +81,8 @@ for (const size of [390, 1280]) {
     await page.click('.topbar [data-action="sign-out"]');
     await page.waitForURL(u => new URL(u).pathname === '/scanner/sign-in');
     await page.waitForSelector('body[data-ready="true"]');
-    await expect(page.getByRole('heading', {level: 1, name: 'Preview test sign-in'})).toBeVisible();
+    // localhost is not a preview host, so the page says staff sign-in is not available (sign-in.spec.js covers both states).
+    await expect(page.getByRole('heading', {level: 1, name: "Staff sign-in isn't available here yet"})).toBeVisible();
     await axeAll(page, `${size} sign-in after sign out`);
   });
 }

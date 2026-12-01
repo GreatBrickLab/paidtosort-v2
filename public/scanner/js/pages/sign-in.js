@@ -1,9 +1,13 @@
 // SI: A&S's preview-only test sign-in (HANDOFF 0005). Works only on preview hosts set up by A&S; everywhere else the
-// server answers 404 and this page says so. Not linked from any other page. The key lives only in the password field
+// server answers 404, and this page checks the host first (preview-host.js, the server's rule): off preview it shows only
+// that staff sign-in is not available, with no key field, no form and no request to the sign-in endpoint. Not linked from any other page. The key lives only in the password field
 // until it is sent, then the field is cleared; it is never stored or put in the URL.
 import {h, clear, put} from '../ui/dom.js';
 import {getMe, previewSignIn, signOut, reason} from '../api.js';
 import {applyTheme} from '../prefs.js';
+import {isPreviewHost} from '../preview-host.js';
+
+export const NOT_HERE = "Staff sign-in isn't available here yet";
 
 export function signInError(r) {
   if (r.status === 401) return 'That test key is not valid.';
@@ -12,8 +16,13 @@ export function signInError(r) {
   return `Couldn't sign in: ${reason(r)}`;
 }
 
-export async function main(root = document.querySelector('[data-slot="page"]'), {go = url => location.assign(url)} = {}) {
+export async function main(root = document.querySelector('[data-slot="page"]'), {go = url => location.assign(url), host = location.hostname} = {}) {
   applyTheme();
+  if (!isPreviewHost(host)) {
+    put(clear(root), [h('h1', {tabindex: '-1'}, NOT_HERE)]);
+    document.body.dataset.ready = 'true';
+    return;
+  }
   const ui = {me: null, busy: false, error: null, note: null, focus: null};
 
   function render() {
