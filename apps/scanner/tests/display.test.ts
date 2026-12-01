@@ -127,6 +127,31 @@ describe('display on API answers', () => {
   });
 });
 
+describe('A&S L1 (#59): each card\'s drawer_label comes from its own drawer', () => {
+  let h: H;
+  beforeAll(async () => { h = await setup(); });
+  afterAll(async () => { await h.close(); });
+  test('two drawers spelled differently in one batch, one card in each', async () => {
+    const { batch } = await batchWithDrawer(h, 'sorterA'); // drawer typed `test-a1`
+    const a = await addCard(h, batch.id, 'part=3001,score=0.9');
+    expect(a.status, a.text).toBe(201);
+    const d2 = await h.call('sorterA', 'POST', `/scanner/batches/${batch.id}/drawers`, { body: { code: '  Shelf\n  B2 ' } });
+    expect(d2.status, d2.text).toBe(201);
+    const ph = await h.call('sorterA', 'POST', `/scanner/batches/${batch.id}/photos`, { body: { boxes: 2 } });
+    expect(ph.status, ph.text).toBe(201);
+    const b = await addCard(h, batch.id, 'part=3001,score=0.9');
+    expect(b.status, b.text).toBe(201);
+    const list = conforms(await h.call('sorterA', 'GET', `/scanner/batches/${batch.id}/cards`), 'GET', '/scanner/batches/{batch_id}/cards');
+    const byId = new Map(list.json.data.map((c: any) => [c.id, c]));
+    const ca: any = byId.get(a.json.id); const cb: any = byId.get(b.json.id);
+    expect([ca.drawer_code, cb.drawer_code]).toEqual(['TEST-A1', 'SHELF B2']);
+    expect(ca.display.drawer_label).toBe('Drawer test-a1');
+    expect(cb.display.drawer_label).toBe('Drawer Shelf B2'); // its own first spelling, trimmed, spaces collapsed
+    // A card read on its own gives the same label (no cross-talk from the current drawer).
+    expect((await h.call('sorterA', 'GET', `/scanner/cards/${a.json.id}`)).json.display.drawer_label).toBe('Drawer test-a1');
+  });
+});
+
 describe('the year uses the request clock (deps.now)', () => {
   let h: H; let clock = new Date('2025-11-30T12:41:00Z');
   beforeAll(async () => { h = await setup({ now: () => clock }); });

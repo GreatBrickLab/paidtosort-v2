@@ -82,8 +82,15 @@ describe.each(Object.entries(ROUTES))('%s', (op, r) => {
       expect(b.status).toBe(401); expect(b.json.code).toBe('api_key_invalid'); NO_DATA(b.json);
     }
   });
-  test('kit #2 wrong role: a pending user (no role) → 403, no data', async () => {
+  test('kit #2 wrong role: a pending user (no role) → 403, no data (GET /me: 200 with only their own principal, A&S C1)', async () => {
     const res = conforms(await send('pending', r), r.method, r.tpl);
+    if (op === 'scannerGetMe') {
+      expect(res.status).toBe(200);
+      expect(Object.keys(res.json).sort()).toEqual(['key', 'object', 'store_known', 'user']);
+      expect(res.json.user).toMatchObject({ role: 'pending' }); expect(res.json.key.scopes).toEqual([]);
+      for (const k of ['data', 'id', 'name', 'batch', 'cards']) expect(res.json).not.toHaveProperty(k);
+      return;
+    }
     expect(res.status).toBe(403); expect(res.json.code).toBe('forbidden'); NO_DATA(res.json);
   });
   if (/batch_id|card_id|export_id/.test(r.tpl)) {
@@ -167,7 +174,7 @@ describe('kit #3 across sorters (lists)', () => {
 });
 
 // LOCK unknown-store-fails-closed (A&S PR57 M1/M3): the store is resolved once, before any handler. A principal whose store the
-// registry does not know gets 403 problem+json `need: store` on every route in the table, by key and by cookie, and nothing
+// registry does not know gets 403 problem+json `need: store` on every route in the table but GET /me (200, store_known false; A&S C1), by key and by cookie, and nothing
 // is written (re-reads of both batches' events, the card, the cards and the drawers are unchanged).
 describe('LOCK unknown-store-fails-closed', () => {
   const snapshot = async () => ({
@@ -183,6 +190,11 @@ describe('LOCK unknown-store-fails-closed', () => {
     for (const [op, r] of Object.entries(ROUTES)) {
       for (const who of ['stray', 'strayNum']) for (const via of ['key', 'cookie'] as const) {
         const res = await h.call(who, r.method, r.path(), { body: r.body?.(), form: r.form?.(), via, headers: via === 'cookie' ? { 'sec-fetch-site': 'same-origin' } : undefined });
+        if (op === 'scannerGetMe') { // A&S C1: /me answers with store_known false and the caller's own principal only
+          expect(res.status, `${op} ${who} ${via}`).toBe(200); expect(res.json.store_known).toBe(false);
+          for (const k of ['data', 'id', 'name', 'batch', 'cards']) expect(res.json).not.toHaveProperty(k);
+          continue;
+        }
         expect(res.status, `${op} ${who} ${via}`).toBe(403);
         expect(res.headers.get('content-type')).toBe('application/problem+json');
         expect(res.json.code).toBe('forbidden'); expect(res.json.need, op).toBe('store'); NO_DATA(res.json);

@@ -83,9 +83,10 @@ export const Store = z.object({
 
 export const Me = z.object({
   object: z.literal('me'),
-  user: z.object({ id: UserId, name: z.string(), role: z.enum(['sorter', 'team', 'admin']) }),
+  user: z.object({ id: UserId, name: z.string(), role: z.enum(['sorter', 'team', 'admin', 'pending']).openapi({ description: '`pending`: signed in, but no scanner role yet (any role outside sorter, team and admin); scopes are then empty and every other scanner route answers 403.' }) }),
   key: z.object({ id: z.string().nullable(), mode: z.enum(['test', 'live']), scopes: z.array(Scope) }),
-}).openapi('ScannerMe', { description: 'Echo of what the auth layer (owned by Accounts and Security) said about this caller.' });
+  store_known: z.boolean().openapi({ description: 'False when this account is not linked to a store the scanner knows; every other scanner route then answers 403.' }),
+}).openapi('ScannerMe', { description: 'Echo of what the auth layer (owned by Accounts and Security) said about this caller. Answers every signed-in caller, including pending and store-less ones, so a 401 here always means signed out.' });
 
 export const Counts = z.object({
   cards: z.number().int(), undecided: z.number().int(), decided: z.number().int(), approved: z.number().int(), dropped: z.number().int(),

@@ -8,7 +8,7 @@ import {keepPlan, LANDED} from '../action-retry.js';
 import {createFigNamer, stayedPart, NO_FIG} from '../fig-name.js';
 import {openBatchLog} from '../batch-log.js';
 import {drawerCodeProblem, drawerKey, drawerLabel} from '../shared/reducer.js';
-import {gatePanel, whoAmI} from '../ui/gate.js';
+import {gatePanel, isSignedOut, whoAmI} from '../ui/gate.js';
 import {timeline, listOrder} from '../ui/timeline.js';
 import {overlay, isDecided} from '../shared/cards.js';
 import {createCardStore} from '../card-store.js';
@@ -38,7 +38,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
   const w = await whoAmI();
   if (w.gate !== 'ok') return stop(gatePanel(w.gate, w.why));
   const b = await getBatch(id);
-  if (!b.ok) return stop(b.status === 404 || b.status === 400 ? gatePanel('missing') : b.status === 401 ? gatePanel('out') : gatePanel('error', reason(b)));
+  if (!b.ok) return stop(b.status === 404 || b.status === 400 ? gatePanel('missing') : await isSignedOut(b) ? gatePanel('out') : gatePanel('error', reason(b)));
   const owner = b.data.owner;
   const mine = owner.id === w.me.user.id;
 

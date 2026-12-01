@@ -289,17 +289,19 @@ describe('pending role and optional store_id (Web Boss, Nov 30)', () => {
     const k = await me(mk(), ENV2, { key: keys[0] });
     expect(k.status).toBe(200); expect(k.json.user.role).toBe('sorter');
   });
-  it('pending: signs in (key or cookie) with no scopes, and every scanner route answers 403 need role', async () => {
+  it('pending: signs in (key or cookie) with no scopes; /me says pending (A&S C1), every other scanner route answers 403 need role', async () => {
     const e = parseKeys(ENV2.PREVIEW_TEST_KEYS as string)!.find((x) => x.user_id === 'usr_prev_pending')!;
     expect(e.role).toBe('pending'); expect(ROLE_SCOPES.pending).toEqual([]);
     const s = await signIn(mk(), ENV2, extra[0]);
     expect(s.status).toBe(200);
     expect(s.json.user).toEqual({ id: 'usr_prev_pending', name: 'Preview Pending', role: 'pending' });
     const byCookie = await me(mk(), ENV2, { cookie: cookieFrom(s) });
-    isProblem(byCookie, 403, 'forbidden'); expect(byCookie.json.need).toBe('role');
+    expect(byCookie.status).toBe(200); expect(byCookie.json.user.role).toBe('pending'); expect(byCookie.json.key.scopes).toEqual([]);
     const byKey = await me(mk(), ENV2, { key: extra[0] });
-    isProblem(byKey, 403, 'forbidden'); expect(byKey.json.need).toBe('role');
-    isProblem(await req(mk(), ENV2, 'GET', '/scanner/store', { headers: { authorization: `Bearer ${extra[0]}` } }), 403, 'forbidden');
+    expect(byKey.status).toBe(200); expect(byKey.json.user.role).toBe('pending'); expect(byKey.json.store_known).toBe(true);
+    const st = await req(mk(), ENV2, 'GET', '/scanner/store', { headers: { authorization: `Bearer ${extra[0]}` } });
+    isProblem(st, 403, 'forbidden'); expect(st.json.need).toBe('role');
+    isProblem(await req(mk(), ENV2, 'GET', '/scanner/batches', { headers: { authorization: `Bearer ${extra[0]}` } }), 403, 'forbidden');
   });
   it('store_id: carried to the principal; a known store is served, an unknown one fails closed (403 need store)', async () => {
     const parsed = parseKeys(ENV2.PREVIEW_TEST_KEYS as string)!;
@@ -308,6 +310,9 @@ describe('pending role and optional store_id (Web Boss, Nov 30)', () => {
     expect(g.status).toBe(200); expect(g.json.id).toBe('sto_greatbricklab');
     const b = await req(mk(), ENV2, 'GET', '/scanner/store', { headers: { authorization: `Bearer ${extra[1]}` } });
     isProblem(b, 403, 'forbidden'); expect(b.json.need).toBe('store');
+    // /me still answers that account, with store_known false (A&S C1), and the role it really has
+    const bm = await me(mk(), ENV2, { key: extra[1] });
+    expect(bm.status).toBe(200); expect(bm.json.store_known).toBe(false); expect(bm.json.user.role).not.toBe('pending');
     // by cookie too: the store comes from the secret entry, never from the cookie or the request
     const s = await signIn(mk(), ENV2, extra[1]);
     const bc = await req(mk(), ENV2, 'GET', '/scanner/store?store_id=sto_greatbricklab', { headers: { cookie: `${SESSION_COOKIE}=${cookieFrom(s)}`, 'sec-fetch-site': 'same-origin' } });

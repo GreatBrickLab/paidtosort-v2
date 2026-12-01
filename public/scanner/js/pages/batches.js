@@ -5,7 +5,7 @@ import {h, clear, put} from '../ui/dom.js';
 import {listBatches, renameBatch, reason} from '../api.js';
 import {batchRow} from '../ui/batch-row.js';
 import {settingsPanel} from '../ui/settings.js';
-import {gatePanel, whoAmI} from '../ui/gate.js';
+import {gatePanel, isSignedOut, whoAmI} from '../ui/gate.js';
 import {applyTheme, savePref} from '../prefs.js';
 
 export async function main(root = document.querySelector('[data-slot="page"]')) {
@@ -25,7 +25,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
       more ? {ok: true, data: {data: ui.open ? [ui.open] : []}} : listBatches({owner: 'me', status: 'open', limit: 1}),
       listBatches({owner, cursor: more ? ui.cursor : undefined})]);
     const bad = [open, list].find(r => !r.ok);
-    if (bad?.status === 401) { ui.gate = 'out'; return; }
+    if (bad && await isSignedOut(bad)) { ui.gate = 'out'; return; }
     if (bad) { ui.loadError = reason(bad); return; }
     ui.loadError = null;
     ui.open = open.data.data[0] ?? null;

@@ -14,6 +14,7 @@ Screens: S1 batch list (`/scanner/`), NB New batch (`/scanner/new`), S2 batch sc
 | `sign-in` | Any screen's signed-out row; S2 sync line when signed out | Goes to the platform sign-in | 1 |
 | `preview-sign-in` | SI, test key form | Sends the test key once; the server sets the session cookie | 3 |
 | `sign-out` | SI, when signed in; the top bar of S1, NB, S2 and Finds when signed in (6e.1) | Ends the session (unsent changes stay on this device for their owner) | 3 |
+| `gate-sign-out` | The pending and no-store rows on S1, NB, S2 and Finds (QA 7dec9a6f F2) | Ends the session, the same as `sign-out`; no retry there, only an admin can fix those states | 1 |
 | `reload-list` | Any screen's "couldn't reach" row; S1 load error row | Try loading again | 1 |
 | `start-new` | S1, "No open batch" panel | Goes to the New batch screen | 2 |
 | `condition` | NB, "Start a batch" panel | Used / New for the batch | 1 |

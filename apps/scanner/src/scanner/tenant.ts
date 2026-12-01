@@ -3,7 +3,7 @@
 // until then a principal without one belongs to the single store. A store_id the registry does not know fails closed.
 import type { Context } from 'hono';
 import { type Principal, principalOf } from '../platform/auth';
-import { problem } from '../platform/problem';
+import { ApiError, problem } from '../platform/problem';
 
 export interface StoreSettings { id: string; name: string; time_zone: string; currency: string; locale: string }
 export type StoreRegistry = ReadonlyMap<string, StoreSettings>;
@@ -44,10 +44,17 @@ const CTX_KEY = 'scanner_store';
  * Scanner middleware (A&S PR57 M1): resolve the caller's store ONCE, after auth and the role step and before any handler
  * reads or writes. An unknown store_id is 403 `need: store` here, so nothing is written. Handlers read it with storeFromCtx.
  */
-export const bindStore = (stores: () => StoreRegistry) => async (c: Context, next: () => Promise<void>) => {
-  c.set(CTX_KEY as never, storeOf(principalOf(c), checkStores(stores())) as never);
+export const bindStore = (stores: () => StoreRegistry, lenient: (c: Context) => boolean = () => false) => async (c: Context, next: () => Promise<void>) => {
+  const reg = checkStores(stores());
+  if (lenient(c)) {
+    // GET /scanner/me only (A&S API-O5-O6 C1): a caller with no known store still learns who they are; nothing is bound, so any
+    // store read in that handler would still fail closed. It reports the state with storeKnown(c).
+    try { c.set(CTX_KEY as never, storeOf(principalOf(c), reg) as never); } catch (e) { if (!(e instanceof ApiError)) throw e; }
+  } else c.set(CTX_KEY as never, storeOf(principalOf(c), reg) as never);
   await next();
 };
+/** True when bindStore found the caller's store (always true past bindStore except on the lenient GET /scanner/me). */
+export const storeKnown = (c: Context): boolean => c.get(CTX_KEY as never) !== undefined;
 /** The store bound by bindStore. Missing (a route mounted without the middleware) fails closed the same way; never a default. */
 export function storeFromCtx(c: Context): StoreSettings {
   const s = c.get(CTX_KEY as never) as StoreSettings | undefined;

@@ -4,7 +4,7 @@ import {h, clear, put} from '../ui/dom.js';
 import {swatch} from '../ui/card.js';
 import {foundLine, heldText} from '../ui/fig-match.js';
 import {listFinds, reason} from '../api.js';
-import {gatePanel, whoAmI} from '../ui/gate.js';
+import {gatePanel, isSignedOut, whoAmI} from '../ui/gate.js';
 import {applyTheme} from '../prefs.js';
 
 const TABS = [{id: 'held', label: 'Held figs', type: 'held'}, {id: 'wanted', label: 'Wanted found', type: 'parts_we_need'}, {id: 'completion', label: 'Pieces found', type: 'fig_completion'}];
@@ -25,8 +25,8 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
   }
   async function load({more = false} = {}) {
     const r = await listFinds(tabOf(ui.tab).type, {cursor: more ? ui.cursor : undefined});
-    if (r.status === 401) { ui.gate = 'out'; return; }
-    if (r.status === 403 || (!r.ok && r.problem?.need === 'batches:read_all')) { ui.gate = 'closed'; ui.rows = []; return; }
+    if (await isSignedOut(r)) { ui.gate = 'out'; return; }
+    if (r.status === 403) { ui.gate = 'closed'; ui.rows = []; return; } // signed in, not allowed (never read from `need`)
     if (!r.ok) { ui.loadError = reason(r); return; }
     ui.loadError = null;
     ui.rows = more ? [...ui.rows, ...r.data.data] : r.data.data;
