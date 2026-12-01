@@ -45,9 +45,12 @@ function title(c) {
 }
 /** Where a card came from. The server's display labels are used as sent, so the card line and the API text are the same
  *  ("Photo 2 · Box 2", "Drawer test-a1": the first typed spelling; QA e69e8c50 #2, #3). Raw fields only when there is no display. */
-export const where = c => [c.parent_card_id ? 'Piece of a parted-out fig' : null,
+export const whereParts = c => [c.parent_card_id ? 'Piece of a parted-out fig' : null,
   ...(c.display ? [c.display.photo_label, c.display.drawer_label]
-    : [c.photo_number ? `Photo ${c.photo_number}` : null, c.box ? `Box ${c.box}` : null, c.drawer_code ? `Drawer ${c.drawer_code}` : null])].filter(Boolean).join(' · ');
+    : [c.photo_number ? `Photo ${c.photo_number}` : null, c.box ? `Box ${c.box}` : null, c.drawer_code ? `Drawer ${c.drawer_code}` : null])].filter(Boolean);
+export const where = c => whereParts(c).join(' · ');
+/** A meta line whose items never break inside ("Drawer TEST-" / "01", QA eb24eee9 N4): lines break only between items. */
+const metaItems = items => items.flatMap((t, i) => [i ? ' · ' : null, h('span', {class: 'nobreak'}, t)]).filter(Boolean);
 
 function stateRow(c, job, ro = false) {
   const a = (text, ...kids) => h('div', {class: 'row-note tone-warn', 'data-slot': 'card-state'}, h('p', {}, text), kids);
@@ -180,7 +183,7 @@ export function bigCard(c, {thumb, piece, job, ro, busy, figNote, hasCrop, piece
       media(c, thumb, piece, 'card-pic'),
       h('div', {class: 'card-info'},
         h('h3', {id: `card-h-${c.id}`, class: 'card-title', tabindex: '-1'}, title(c)),
-        h('p', {class: 'muted card-where'}, [where(c), sure, `× ${c.qty}`].filter(Boolean).join(' · ')),
+        h('p', {class: 'muted card-where'}, metaItems([...whereParts(c), sure, `× ${c.qty}`].filter(Boolean))),
         c.badges.length ? h('ul', {class: 'plain badges', 'aria-label': 'Notes'}, c.badges.map(b => h('li', {class: `badge badge-${b}`}, BADGE[b] ?? b))) : null),
       h('button', {type: 'button', class: 'btn c-tog', 'data-action': 'collapse', 'data-card': c.id, 'aria-expanded': 'true', 'aria-label': `Close ${no} details`}, CHEVRON(true))),
     h('div', {class: 'c-more'},

@@ -96,7 +96,7 @@ test('L-25 rename the open batch inline; reload keeps the new name', async ({pag
 test('L-26 signed out shows Sign in again, not a blank page or an empty list', async ({page}) => {
   await page.goto('/scanner/'); await page.waitForSelector('body[data-ready="true"]');
   await expect(page.getByRole('heading', {name: 'You are signed out'})).toBeVisible();
-  await expect(page.getByRole('link', {name: 'Sign in again'})).toHaveAttribute('href', '/');
+  await expect(page.getByRole('link', {name: 'Sign in again'})).toHaveAttribute('href', '/scanner/sign-in');
   await expect(page.locator('.batch-row, [data-action="start-new"]')).toHaveCount(0);
   await signIn(page, 'sorterA'); await startBatch(page);
   await page.goto('/__test/sign-out'); await page.waitForSelector('body[data-ready="true"]');

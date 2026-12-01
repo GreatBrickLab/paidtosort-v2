@@ -94,6 +94,8 @@ a{color:var(--teal-ink);font-weight:700}
 .mat-label{font-size:var(--fs-xs);font-weight:700;text-align:center}
 .mat[data-empty="true"]{border-style:dashed}
 .live-edge{border:2px solid var(--navy-600)}
+/* No empty space in the Next panel (QA eb24eee9 N5): slots with nothing in them take no row and no gap. */
+.live-edge>div:empty{display:none}
 .drawer-form .input{font-size:var(--fs-lg)}
 .sync-line{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2) var(--sp3);padding:var(--sp2) var(--sp3);border-radius:var(--r-sm);font-weight:700}
 .tone-ok{background:var(--ok-bg);color:var(--ok)}
@@ -164,6 +166,8 @@ a{color:var(--teal-ink);font-weight:700}
 .card-info{display:grid;gap:var(--sp1);align-content:start;min-width:0;flex:1 1 auto}
 .card-title{font-size:var(--fs);font-weight:800;overflow-wrap:anywhere}
 .card-where{font-size:var(--fs-xs)}
+/* One meta item stays whole and wraps only between items; one longer than the line (a 128-character code) still wraps inside. */
+.nobreak{display:inline-block;max-width:100%;overflow-wrap:anywhere}
 .card .c-tog{flex:none;min-width:var(--tap);padding:0;box-shadow:none;color:var(--ink-2)}
 .c-more{display:grid;gap:var(--sp2);min-width:0}
 .c-more>.plain+.muted{margin-top:0}
