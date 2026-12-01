@@ -76,7 +76,7 @@ Query names stay snake_case (§5.1). Cursor paging becomes page numbers (§3.1-3
 | query `type` | scannerListFinds | type (unchanged); values UPPER_CASE (O-7): `HELD`, `PARTS_WE_NEED`, `FIG_COMPLETION` |
 | (new) query `page` | every list | 1-based page number |
 
-## Fields (371)
+## Fields (380)
 
 camelCase keys (§5.1); `*_cents` integers become 2-decimal strings named without `Cents` plus `currency` (§5.4); times become ISO 8601 with the store offset (§5.5); lists become `{"page":{count,number,size,links{next,previous}},"results":[]}` (§3.1).
 
@@ -249,6 +249,9 @@ camelCase keys (§5.1); `*_cents` integers become 2-decimal strings named withou
 | `ScannerCardDisplay.drawer_label` | `drawerLabel` |
 | `ScannerCardDisplay.photo_label` | `photoLabel` |
 | `ScannerCardDisplay.time_zone` | `timeZone` |
+| `ScannerCardEditedPayload.card_id` | `cardId` |
+| `ScannerCardEditedPayload.field` | `field` |
+| `ScannerCardEditedPayload.to` | `to` |
 | `ScannerCardList.count` | `count` |
 | `ScannerCardList.data` | results (inside the paged list body, §3.1) |
 | `ScannerCardList.has_more` | (removed: `page` object, §3.1) |
@@ -453,8 +456,14 @@ camelCase keys (§5.1); `*_cents` integers become 2-decimal strings named withou
 | `ScannerValuesStatus.granted` | `granted` |
 | `ScannerValuesStatus.reason` | `reason` |
 | `ScannerValuesStatus.requested` | `requested` |
+| `scannerGetSpec 200 (application/json).components` | `components` |
+| `scannerGetSpec 200 (application/json).info` | `info` |
+| `scannerGetSpec 200 (application/json).info.title` | `title` |
+| `scannerGetSpec 200 (application/json).info.version` | `version` |
+| `scannerGetSpec 200 (application/json).openapi` | `openapi` |
+| `scannerGetSpec 200 (application/json).paths` | `paths` |
 
-## Enum values (131)
+## Enum values (158)
 
 States, kinds and choices become UPPER_CASE (§5.3). Protocol tokens and outside codes are kept as they are (O-4): scope names, `format` values, content MIME values, single-letter domain codes, identifier values, currency codes, icon tokens. Badge ids are choices, so UPPER_CASE (O-8). Event types follow O-9.
 
@@ -469,6 +478,28 @@ States, kinds and choices become UPPER_CASE (§5.3). Protocol tokens and outside
 | `Problem.limit` | `global_minute` | (removed: DRF error body, O-5) |  |
 | `Problem.limit` | `hourly` | (removed: DRF error body, O-5) |  |
 | `Problem.limit` | `minute` | (removed: DRF error body, O-5) |  |
+| `ScannerAppendEventsResponse.rejected[].reason` | `bad_boxes` | `BAD_BOXES` |  |
+| `ScannerAppendEventsResponse.rejected[].reason` | `bad_color` | `BAD_COLOR` |  |
+| `ScannerAppendEventsResponse.rejected[].reason` | `bad_drawer_code` | `BAD_DRAWER_CODE` |  |
+| `ScannerAppendEventsResponse.rejected[].reason` | `bad_field` | `BAD_FIELD` |  |
+| `ScannerAppendEventsResponse.rejected[].reason` | `bad_name` | `BAD_NAME` |  |
+| `ScannerAppendEventsResponse.rejected[].reason` | `bad_note` | `BAD_NOTE` |  |
+| `ScannerAppendEventsResponse.rejected[].reason` | `bad_photo_id` | `BAD_PHOTO_ID` |  |
+| `ScannerAppendEventsResponse.rejected[].reason` | `bad_pick` | `BAD_PICK` |  |
+| `ScannerAppendEventsResponse.rejected[].reason` | `bad_qty` | `BAD_QTY` |  |
+| `ScannerAppendEventsResponse.rejected[].reason` | `batch_event_limit` | `BATCH_EVENT_LIMIT` |  |
+| `ScannerAppendEventsResponse.rejected[].reason` | `batch_finished` | `BATCH_FINISHED` |  |
+| `ScannerAppendEventsResponse.rejected[].reason` | `batch_processed` | `BATCH_PROCESSED` |  |
+| `ScannerAppendEventsResponse.rejected[].reason` | `card_decided` | `CARD_DECIDED` |  |
+| `ScannerAppendEventsResponse.rejected[].reason` | `decision_not_allowed` | `DECISION_NOT_ALLOWED` |  |
+| `ScannerAppendEventsResponse.rejected[].reason` | `duplicate_photo_id` | `DUPLICATE_PHOTO_ID` |  |
+| `ScannerAppendEventsResponse.rejected[].reason` | `no_drawer_open` | `NO_DRAWER_OPEN` |  |
+| `ScannerAppendEventsResponse.rejected[].reason` | `not_decided` | `NOT_DECIDED` |  |
+| `ScannerAppendEventsResponse.rejected[].reason` | `payload_too_large` | `PAYLOAD_TOO_LARGE` |  |
+| `ScannerAppendEventsResponse.rejected[].reason` | `route_only` | `ROUTE_ONLY` |  |
+| `ScannerAppendEventsResponse.rejected[].reason` | `unknown_card` | `UNKNOWN_CARD` |  |
+| `ScannerAppendEventsResponse.rejected[].reason` | `unknown_event_type` | `UNKNOWN_EVENT_TYPE` |  |
+| `ScannerAppendEventsResponse.rejected[].reason` | `unknown_payload_key` | `UNKNOWN_PAYLOAD_KEY` |  |
 | `ScannerBadge` | `check_color` | `CHECK_COLOR` |  |
 | `ScannerBadge` | `check_mold` | `CHECK_MOLD` |  |
 | `ScannerBadge` | `held_fig` | `HELD_FIG` |  |
@@ -509,6 +540,11 @@ States, kinds and choices become UPPER_CASE (§5.3). Protocol tokens and outside
 | `ScannerCard.object` | `card` | (removed with `object`) |  |
 | `ScannerCardAddedPayload.kind` | `fig` | `FIG` |  |
 | `ScannerCardAddedPayload.kind` | `part` | `PART` |  |
+| `ScannerCardEditedPayload.field` | `color_id` | `COLOR_ID` |  |
+| `ScannerCardEditedPayload.field` | `note` | `NOTE` |  |
+| `ScannerCardEditedPayload.field` | `part_no` | `PART_NO` |  |
+| `ScannerCardEditedPayload.field` | `pick` | `PICK` |  |
+| `ScannerCardEditedPayload.field` | `qty` | `QTY` |  |
 | `ScannerCardList.object` | `list` | (removed with `object`) |  |
 | `ScannerCardMeta.kind` | `fig` | `FIG` |  |
 | `ScannerCardMeta.kind` | `part` | `PART` |  |
@@ -685,30 +721,31 @@ Only six 409s are branched on by screens, each told apart by status plus field k
 | 429 | `id_service_busy`, `rate_limited` | wait on `Retry-After`, then retry |
 | 503 | `catalog_not_configured`, `recognizer_not_configured` | wait on `Retry-After`, then retry |
 
-## Client places that read error-body members today (18)
+## Client places that read error-body members today (19)
 
 Every one switches in P to status plus field key, `Retry-After`, or `GET /me/` (C1). `timeout` and status-0 are client-made problems (no server body) and stay inside `api.js`.
 
 | file:line | members |
 |---|---|
-| `public/scanner/js/api.js:31` | `code` |
-| `public/scanner/js/api.js:32` | `code` |
-| `public/scanner/js/api.js:96` | `code` |
-| `public/scanner/js/api.js:98` | `title` |
-| `public/scanner/js/batch-log.js:114` | `code` |
-| `public/scanner/js/fig-name.js:13` | `code` |
-| `public/scanner/js/fig-say.js:16` | `code` |
-| `public/scanner/js/fig-say.js:17` | `code`, `decided`, `total` |
-| `public/scanner/js/fig-say.js:20` | `PROBLEM[r.problem?.code]` |
-| `public/scanner/js/finish-flow.js:19` | `code`, `PROBLEM[r.problem?.code]` |
-| `public/scanner/js/finish-flow.js:49` | `code`, `first_card_id` |
-| `public/scanner/js/identify-queue.js:17` | `code` |
-| `public/scanner/js/identify-queue.js:51` | `code` |
-| `public/scanner/js/identify-queue.js:52` | `card_id` |
-| `public/scanner/js/identify-queue.js:53` | `card_id` |
-| `public/scanner/js/identify-queue.js:54` | `card_id` |
-| `public/scanner/js/pages/batch.js:195` | `code` |
-| `public/scanner/js/pages/new-batch.js:59` | `code` |
+| `public/scanner/js/api.js:19` | `field` |
+| `public/scanner/js/api.js:41` | `kind` |
+| `public/scanner/js/api.js:118` | `field` |
+| `public/scanner/js/api.js:126` | `kind` |
+| `public/scanner/js/api.js:128` | `detail` |
+| `public/scanner/js/batch-log.js:114` | `kind` |
+| `public/scanner/js/fig-name.js:13` | `field` |
+| `public/scanner/js/fig-say.js:10` | `kind` |
+| `public/scanner/js/fig-say.js:11` | `field` |
+| `public/scanner/js/fig-say.js:16` | `field` |
+| `public/scanner/js/finish-flow.js:12` | `kind` |
+| `public/scanner/js/finish-flow.js:13` | `field` |
+| `public/scanner/js/finish-flow.js:14` | `field` |
+| `public/scanner/js/finish-flow.js:16` | `field`, `detail` |
+| `public/scanner/js/finish-flow.js:20` | `kind` |
+| `public/scanner/js/finish-flow.js:50` | `field` |
+| `public/scanner/js/identify-queue.js:54` | `field` |
+| `public/scanner/js/pages/batch.js:197` | `kind` |
+| `public/scanner/js/pages/new-batch.js:59` | `field` |
 
 ## A&S conditions (addendum 7), where P meets them
 
