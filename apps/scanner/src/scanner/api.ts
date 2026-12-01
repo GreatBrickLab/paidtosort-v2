@@ -1,6 +1,6 @@
 // Scanner handlers. Every route: auth (platform stub) → scope check → object-level check → state rule → append events.
 import type { Context } from 'hono';
-import { type Principal, hasScope, principalOf, requireScope } from '../platform/auth';
+import { type Principal, hasScope, isScannerRole, principalOf, requireScope } from '../platform/auth';
 import { nowIso } from '../platform/conventions';
 import { newId, sha256Hex } from '../platform/ids';
 import { REPLAY_HEADER, requestHash } from '../platform/idempotency';
@@ -38,7 +38,7 @@ registerProblemTitles({
 export interface ScannerDeps { db: D1Database; catalog: Catalog; recognizer: Recognizer; now?: () => Date; identifyHourlyLimit?: number; identifyPerMinuteLimit?: number; identifyGlobalPerMinute?: number; identifyGlobalPerHour?: number; eventsPerBatch?: number; writeAttempts?: number; identifyPurgeChance?: number; spec: unknown; rateLimit?: RateLimitHook; stores?: StoreRegistry }
 import { NAME_RULES_VERSION, displayName, figNames, pieceNames } from './display-names';
 import { badgeCatalog, badgeEtag, etagMatches } from './badges';
-import { type StoreRegistry, storeFromCtx } from './tenant';
+import { type StoreRegistry, storeFromCtx, storeKnown } from './tenant';
 import { type DisplayCtx, zoneOf } from './display';
 import { ID_LIMITS, MAX_EVENTS_PER_BATCH, WRITE_LIMITS } from './limits';
 const MAX_CROP = ID_LIMITS.maxCropBytes;
@@ -160,9 +160,13 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
 
   // ---------- me ----------
   const gate = (c: Ctx) => { const p = principalOf(c); if (!hasScope(p, 'batches:read')) throw problem(403, 'forbidden', { need: 'batches:read' }); return p; };
+  // Every signed-in caller (C1): a role outside the scanner allow-list reads as `pending` with no scopes; `store_known` says
+  // whether the caller's store is set up. No scope needed: it is the caller's own principal, read-only.
   add(R.getMe, async (c) => {
-    const p = gate(c);
-    return json(c, { object: 'me', user: { id: p.user_id, name: p.name, role: p.role }, key: { id: p.key_id, mode: p.mode, scopes: p.scopes } });
+    const p = principalOf(c);
+    const scanner = isScannerRole(p.role);
+    return json(c, { object: 'me', user: { id: p.user_id, name: p.name, role: scanner ? p.role : 'pending' },
+      key: { id: p.key_id, mode: p.mode, scopes: scanner ? p.scopes : [] }, store_known: storeKnown(c) });
   });
 
   // ---------- badges (card-data v2 step 3) ----------

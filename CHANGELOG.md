@@ -28,3 +28,13 @@ each day.
   items. Auth before any body read; byte-counted size caps; atomic naming reservation with a shared cap; session-cookie-only
   credential checks on every route; no local-auth or stub switch in shipped code; sync payload allow-list; 5,000 events per
   batch; MIT license and third-party notices; scanner CI job installs checksum-verified gitleaks. No tables, no deploy.
+
+## Nov 30, 2026
+
+- PR #59 (merged): scanner `display.drawer_label` now shows the drawer's first typed spelling (`drawer_code_entered`,
+  trimmed, spaces collapsed), not the folded key, and `display.photo_label` reads "Box" ("Photo 1 · Box 4"), the same as
+  the screen. Display text only, no contract change (API Manager review of #59, N1).
+- (proposed, gate-screens PR, not merged): `GET /api/v1/scanner/me` answers every signed-in caller, including pending and
+  store-less ones, with `user.role` (`pending` when there's no scanner role) and a new `store_known` field (A&S API-O5-O6
+  C1). The scanner screens' pending and no-store gates read their state from it, show the real reason with no retry, and
+  have Sign out (QA 7dec9a6f F1, F2). Badge chips for wanted, held_fig and rare_* get their own styles (N3). No D1 change.

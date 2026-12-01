@@ -101,6 +101,18 @@ export function reason(r) {
 
 export const getMe = o => call('GET', '/me', o);
 
+/**
+ * The one "signed out?" check for any refused call (A&S API-O5-O6 C1; P reuses it). GET /me answers every signed-in caller,
+ * pending and store-less too, so: 401 means signed out (today), and a 403 means signed out only when /me is refused as well
+ * (after P, signed out is a 403). Otherwise it is "not allowed", and the screen reads role and store from /me. Never `need`.
+ */
+export async function isSignedOut(r, me = getMe) {
+  if (r.status === 401) return true;
+  if (r.status !== 403) return false;
+  const m = await me();
+  return m.status === 401 || m.status === 403;
+}
+
 // A&S preview-only test sign-in (HANDOFF 0005). The key goes once in the POST body and nowhere else; the session is the
 // HttpOnly cookie the server sets. Never an Authorization header, never stored.
 const AUTH = '/api/v1/auth';

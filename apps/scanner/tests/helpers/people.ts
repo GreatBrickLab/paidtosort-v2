@@ -11,6 +11,8 @@ export const PEOPLE = {
   team: P({ user_id: 'usr_terry_test', name: 'Terry Team', role: 'team', scopes: ['scan:write', 'batches:read', 'batches:read_all'] }),
   admin: P({ user_id: 'usr_alex_test', name: 'Alex Admin', role: 'admin', scopes: ['scan:write', 'batches:read', 'batches:read_all', 'exports:create', 'batches:process'] }),
   pending: P({ user_id: 'usr_pending_test', name: 'Penny Pending', role: 'pending', scopes: [] }), // pending/declined: no role, no scanner access
+  // A sorter whose store the registry doesn't know (fake id): every scanner route but GET /me is 403 (QA 7dec9a6f F1 gate).
+  nostore: P({ user_id: 'usr_nostore_test', name: 'Nora Nostore', role: 'sorter', scopes: ['scan:write', 'batches:read'], store_id: 'sto_unknownstore01' } as Partial<Principal> & Pick<Principal, 'user_id' | 'name' | 'role' | 'scopes'>),
 };
 export type Who = keyof typeof PEOPLE;
 

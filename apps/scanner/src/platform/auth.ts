@@ -62,6 +62,7 @@ export function requireAuth(getVerifier: (c: Context) => AuthVerifier): Middlewa
 
 /** Allow-list: only sorter, team and admin may use the scanner. Pending, declined or any other role gets 403 (contract §4). */
 const SCANNER_ROLES: ReadonlySet<string> = new Set(['sorter', 'team', 'admin']);
+export const isScannerRole = (role: unknown): role is 'sorter' | 'team' | 'admin' => typeof role === 'string' && SCANNER_ROLES.has(role);
 export const requireRole: MiddlewareHandler = async (c, next) => {
   if (!SCANNER_ROLES.has(principalOf(c).role)) throw problem(403, 'forbidden', { need: 'role', detail: 'This account has no scanner role yet. Ask an admin.' });
   await next();

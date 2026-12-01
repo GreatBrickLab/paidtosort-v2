@@ -66,7 +66,7 @@ export const R = {
     description: 'The store comes from the signed-in account (session or key) through the tenant-scoped helper, never from a parameter: a `store_id` in the query, a header or a body is ignored. Clients use `time_zone` and `locale` instead of hard-coding them. Planned platform path: `/api/v1/store` (see the PR).',
     responses: { 200: ok(S.Store, 'The caller\'s store'), ...problems(400, 401, 403) } }),
 
-  getMe: createRoute({ method: 'get', path: '/scanner/me', operationId: 'scannerGetMe', tags: ['scanner-me'], summary: 'Who this key belongs to', description: 'The person behind the key, with role and scopes. Pending users (no role) get 403.',
+  getMe: createRoute({ method: 'get', path: '/scanner/me', operationId: 'scannerGetMe', tags: ['scanner-me'], summary: 'Who this key belongs to', description: 'The person behind the key, with role, scopes and whether their store is set up. Answers every signed-in caller, pending (no scanner role) and store-less ones too, with no scope needed: GET only, nothing written, only the caller\'s own principal. 401 means signed out; screens use this to tell signed out from not allowed.',
     responses: { 200: ok(S.Me, 'The key owner'), ...problems(400, 401, 403) } }),
 
   listBatches: createRoute({ method: 'get', path: '/scanner/batches', operationId: 'scannerListBatches', tags: ['scanner-batches'], summary: 'List batches, newest first',
