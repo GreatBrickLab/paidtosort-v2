@@ -9,6 +9,8 @@ import {isPreviewHost} from '../preview-host.js';
 
 export const NOT_HERE = "Staff sign-in isn't available here yet";
 
+// Told apart by status only (C10). A&S's sign-in route keeps its own 401 for a wrong key; the scanner API never answers 401
+// (P C2): a signed-out GET /me/ is a 403, which this page reads as "not signed in yet".
 export function signInError(r) {
   if (r.status === 401) return 'That test key is not valid.';
   if (r.status === 404) return 'Test sign-in is not available here.';
@@ -18,6 +20,9 @@ export function signInError(r) {
 
 export async function main(root = document.querySelector('[data-slot="page"]'), {go = url => location.assign(url), host = location.hostname} = {}) {
   applyTheme();
+  // The host check comes before any request: off preview there is no /me/ and no auth call at all; on preview the first
+  // request (/me/) goes out only after it. data-host-check records the result so the e2e test can check that order (A&S).
+  document.body.dataset.hostCheck = isPreviewHost(host) ? 'preview' : 'off';
   if (!isPreviewHost(host)) {
     put(clear(root), [h('h1', {tabindex: '-1'}, NOT_HERE)]);
     document.body.dataset.ready = 'true';

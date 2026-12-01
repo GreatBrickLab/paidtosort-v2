@@ -1,24 +1,24 @@
 // One batch in the list. The open batch is the big top row; the rest are plain rows. Rename is inline (no dialog).
 import {h} from './dom.js';
 
-const STATUS = {open: 'Open', finished: 'Finished', processed: 'Processed'};
+const STATUS = {OPEN: 'Open', FINISHED: 'Finished', PROCESSED: 'Processed'};
 const day = t => new Date(t).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago'});
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 export function countsText(b) {
   const parts = [plural(b.counts.cards, 'card'), plural(b.counts.drawers, 'drawer'), b.condition === 'N' ? 'New' : 'Used'];
-  parts.push(`Started ${day(b.created_at)}`);
+  parts.push(`Started ${day(b.createdAt)}`);
   return parts.join(' · ');
 }
 
 /** b = API batch; o = {top, mine, renaming, renameError, showOwner} */
 export function batchRow(b, o) {
-  const canRename = o.mine && b.status !== 'processed';
+  const canRename = o.mine && b.status !== 'PROCESSED';
   const headingId = `batch-h-${b.id}`;
   return h('li', {class: `batch-row${o.top ? ' batch-row-top' : ''}`, 'data-batch-id': b.id, 'aria-labelledby': headingId},
     h('div', {class: 'batch-row-main'},
       h(o.top ? 'h2' : 'h3', {class: 'batch-name', id: headingId, tabindex: '-1'}, b.name),
-      h('span', {class: `status status-${b.status}`}, STATUS[b.status] || b.status),
+      h('span', {class: `status status-${String(b.status).toLowerCase()}`}, STATUS[b.status] || b.status),
       o.showOwner && !o.mine ? h('span', {class: 'muted'}, b.owner.name) : null),
     h('p', {class: 'muted', 'data-slot': 'row-counts'}, countsText(b)),
     o.renaming ? renameForm(b, o.renameError)

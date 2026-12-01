@@ -10,7 +10,7 @@ import {applyTheme, savePref} from '../prefs.js';
 
 export async function main(root = document.querySelector('[data-slot="page"]')) {
   applyTheme();
-  const ui = {gate: 'loading', me: null, open: null, rows: [], cursor: null, all: false, status: null, loadError: null,
+  const ui = {gate: 'loading', me: null, open: null, rows: [], nextPage: null, all: false, status: null, loadError: null,
     renaming: null, renameError: null, focus: null};
   const scopes = () => ui.me?.key.scopes ?? [];
 
@@ -20,18 +20,18 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     return w.gate === 'ok';
   }
   async function load({more = false} = {}) {
-    const owner = ui.all ? 'all' : 'me';
+    const owner = ui.all ? 'ALL' : 'ME';
     const [open, list] = await Promise.all([
-      more ? {ok: true, data: {data: ui.open ? [ui.open] : []}} : listBatches({owner: 'me', status: 'open', limit: 1}),
-      listBatches({owner, cursor: more ? ui.cursor : undefined})]);
+      more ? {ok: true, data: {results: ui.open ? [ui.open] : []}} : listBatches({owner: 'ME', status: 'OPEN'}),
+      listBatches({owner, page: more ? ui.nextPage : undefined})]);
     const bad = [open, list].find(r => !r.ok);
     if (bad && await isSignedOut(bad)) { ui.gate = 'out'; return; }
     if (bad) { ui.loadError = reason(bad); return; }
     ui.loadError = null;
-    ui.open = open.data.data[0] ?? null;
-    const fresh = list.data.data.filter(b => b.id !== ui.open?.id);
+    ui.open = open.data.results[0] ?? null;
+    const fresh = list.data.results.filter(b => b.id !== ui.open?.id);
     ui.rows = more ? [...ui.rows, ...fresh] : fresh;
-    ui.cursor = list.data.has_more ? list.data.next_cursor : null;
+    ui.nextPage = list.data.page.links.next ? list.data.page.number + 1 : null;
   }
 
   function startRow() {
@@ -59,7 +59,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
         h('a', {class: 'btn btn-line', href: '/scanner/finds', 'data-action': 'held-figs'}, 'Finds')));
       page.push(h('section', {'aria-labelledby': 'list-h'}, h('h2', {id: 'list-h'}, ui.all ? 'All batches' : 'Earlier batches'),
         ui.rows.length ? h('ul', {class: 'plain batch-list'}, ui.rows.map(b => row(b, false))) : h('p', {class: 'muted'}, 'No other batches yet.'),
-        ui.cursor ? h('div', {class: 'row-inline'}, h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'more-batches'}, 'Show more')) : null));
+        ui.nextPage ? h('div', {class: 'row-inline'}, h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'more-batches'}, 'Show more')) : null));
     }
     page.push(settingsPanel(ui.me?.user.role));
     put(clear(root), page);

@@ -1,5 +1,5 @@
 // The rows shown instead of a screen when the scanner can't be used: signed out, no scanner role yet, no store yet, server
-// unreachable, not found. Never a blank page and never an empty list (L-26). The gate comes from GET /me (role, store_known),
+// unreachable, not found. Never a blank page and never an empty list (L-26). The gate comes from GET /me/ (role, storeKnown),
 // never from `need` in a 403 body (A&S API-O5-O6 C1). Pending and no-store gates have Sign out, so they are not dead ends.
 import {h} from './dom.js';
 import {getMe, isSignedOut, signOut, reason} from '../api.js';
@@ -10,12 +10,12 @@ export {isSignedOut};
 // health JSON). A&S owns sign-in; when their own sign-in page has a fixed address, this points there instead.
 export const SIGN_IN_URL = '/scanner/sign-in';
 
-/** Returns {gate: 'ok', me}, {gate: 'pending' | 'nostore', me} or {gate: 'out' | 'error', why}. A refused /me is signed out. */
+/** Returns {gate: 'ok', me}, {gate: 'pending' | 'nostore', me} or {gate: 'out' | 'error', why}. A refused /me/ (403, C2) is signed out. */
 export async function whoAmI() {
   const r = await getMe();
   if (r.ok) {
     document.querySelector('[data-slot="who"]').textContent = r.data.user.name; signOutButton();
-    const gate = r.data.user.role === 'pending' ? 'pending' : r.data.store_known === false ? 'nostore' : 'ok';
+    const gate = r.data.user.role === 'PENDING' ? 'pending' : r.data.storeKnown === false ? 'nostore' : 'ok';
     return {gate, me: r.data};
   }
   return {gate: r.status === 401 || r.status === 403 ? 'out' : 'error', why: reason(r)};

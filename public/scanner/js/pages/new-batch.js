@@ -56,16 +56,16 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     const r = await createBatch({condition: ui.condition}, {key: ui.key});
     if (r.ok) { location.assign(batchUrl(r.data.id)); return; }
     ui.busy = false; ui.key = null;
-    if (r.problem.code === 'open_batch_exists') await loadOpen();
+    if (r.status === 409 && r.problem.field === 'batch') await loadOpen(); // one open batch per sorter (field key, C10)
     else if (await isSignedOut(r)) ui.gate = 'out';
     else ui.error = `Couldn't start the batch. ${reason(r)}`;
     render();
     root.querySelector(ui.open ? '#have-h' : '[data-action="new-batch"]')?.focus();
   }
   async function loadOpen() {
-    const r = await listBatches({owner: 'me', status: 'open', limit: 1});
+    const r = await listBatches({owner: 'ME', status: 'OPEN'});
     if (!r.ok) { ui.gate = await isSignedOut(r) ? 'out' : 'error'; ui.why = reason(r); return; }
-    ui.open = r.data.data[0] ?? null;
+    ui.open = r.data.results[0] ?? null;
   }
 
   root.addEventListener('click', e => {

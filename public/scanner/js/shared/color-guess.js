@@ -101,7 +101,7 @@ export function rankColors(lab, {printed = false, pal = PALETTE} = {}) {
     ranked = pal.filter(c => !c.trans && Math.hypot(c.lab[1] - 128, c.lab[2] - 128) > 8).sort((a, b) => dist(a) - dist(b));
     ranked = ranked.concat(pal.filter(c => !ranked.includes(c)).sort((a, b) => dl(a) - dl(b)));
   }
-  return ranked.map(c => ({color_id: c.id, fit: Math.round(Math.exp(-dl(c) / FIT_SCALE) * 100) / 100}));
+  return ranked.map(c => ({colorId: c.id, fit: Math.round(Math.exp(-dl(c) / FIT_SCALE) * 100) / 100}));
 }
 
 /** The guess the server stores on the card: both rankings (the part is not known yet), best MAX_RANKED each. */

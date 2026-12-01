@@ -5,7 +5,9 @@ import {syncText} from '../batch-log.js';
 import {SIGN_IN_URL} from './gate.js';
 import {drawerLabel} from '../shared/reducer.js';
 
-const REFUSED = {batch_finished: 'this batch is finished', batch_processed: 'this batch is processed', bad_drawer_code: 'that location code is too long or has a character that can\'t be used', no_drawer_open: 'no drawer was open'};
+// The server's rejection reasons are UPPER_CASE codes (0.2.0-draft1); a row refused before that kept its lower-case one.
+const REFUSED = {BATCH_FINISHED: 'this batch is finished', BATCH_PROCESSED: 'this batch is processed', BAD_DRAWER_CODE: 'that location code is too long or has a character that can\'t be used', NO_DRAWER_OPEN: 'no drawer was open'};
+const refusedText = r => { const code = String(r ?? '').toUpperCase(); return REFUSED[code] ?? code.toLowerCase().replace(/_/g, ' '); };
 const what = ev => (ev?.type === 'drawer.opened' ? `Drawer ${String(ev.payload.code).trim().replace(/\s+/g, ' ')}` : ev?.type === 'photo.taken' ? 'A photo' : 'A change');
 
 /** One sentence: what to do next. ro = null when you can add to this batch, else why you can't. */
@@ -26,7 +28,7 @@ export function syncLine(status) {
 export function refusedRows(rejected) {
   if (!rejected.length) return null;
   return h('div', {class: 'row-note tone-bad', 'data-slot': 'refused'},
-    h('ul', {class: 'plain'}, rejected.map(x => h('li', {}, `${what(x.event)} wasn't saved: ${REFUSED[x.reason] ?? x.reason}.`))),
+    h('ul', {class: 'plain'}, rejected.map(x => h('li', {}, `${what(x.event)} wasn't saved: ${refusedText(x.reason)}.`))),
     h('div', {class: 'row-inline'}, h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'dismiss-rejected'}, 'OK')));
 }
 

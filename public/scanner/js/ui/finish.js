@@ -11,7 +11,7 @@ const say = (state) => (state.message ? h('p', {class: `status-line tone-${state
 export function finishRow({cards, jobs, ro, state}) {
   if (ro) return null;
   const left = cards.filter(c => !isDecided(c));
-  const hand = cards.some(c => !isDecided(c) && c.state === 'check_by_hand');
+  const hand = cards.some(c => !isDecided(c) && c.state === 'CHECK_BY_HAND');
   const named = jobs.filter(j => j.state !== 'done' && !j.cardId).length;
   let body;
   if (!cards.length) body = h('p', {class: 'muted'}, 'Finish shows up here once you have a card and every card is decided.');
@@ -31,10 +31,10 @@ function summaryList(state, counts) {
   const rows = [];
   const parts = s?.parts ?? counts.parts, lots = s?.lots ?? counts.lots, drawers = s?.drawers ?? counts.drawers;
   rows.push(`${plural(parts, 'part')} in ${plural(lots, 'lot')}, from ${plural(drawers, 'drawer')}`);
-  if (s) rows.push(`${plural(s.new_lots, 'new lot')}`);
-  const held = s?.held_figs ?? counts.held;
+  if (s) rows.push(`${plural(s.newLots, 'new lot')}`);
+  const held = s?.heldFigs ?? counts.held;
   if (held) rows.push(`${plural(held, 'held minifig')}`);
-  const left = [[counts.dropped, 'dropped'], [counts.set_aside, 'set aside'], [counts.unknown, 'unknown']].filter(([n]) => n).map(([n, w]) => `${n} ${w}`);
+  const left = [[counts.dropped, 'dropped'], [counts.setAside, 'set aside'], [counts.unknown, 'unknown']].filter(([n]) => n).map(([n, w]) => `${n} ${w}`);
   if (left.length) rows.push(`Left out of the file: ${left.join(', ')}`);
   return h('ul', {class: 'plain', 'data-slot': 'finish-summary'}, rows.map(r => h('li', {}, r)), teamValue(s ?? state.info));
 }

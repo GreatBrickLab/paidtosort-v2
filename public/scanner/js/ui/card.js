@@ -8,10 +8,13 @@ import {figValues, heldFigOrder} from './team-value.js';
 import {figPieces, PART_PAGE} from './fig-pieces.js';
 import {foundLines, heldText, holdChooser, matchNote, useForFigButton, usedText} from './fig-match.js';
 
-const STATE = {identifying: 'Naming…', error: 'Not named yet', no_match: 'No match', check_by_hand: 'Check by hand', pending: 'Ready to check',
-  approved: 'Approved', dropped: 'Dropped', set_aside: 'Set aside', unknown: 'Unknown', parted_out: 'Parted out'};
-const BADGE = {wanted: 'Wanted', held_fig: 'Finishes a held fig', parts_we_need: 'Parts We Need', order_needs: 'Open order', new_lot: 'New lot', check_color: 'Check color', check_mold: 'Check mold', rare_1: 'Rare', rare_5: 'Very rare', rare_20: 'Rarest'};
-const ID_ERROR = {id_service_busy: 'Naming was busy.', id_service_error: 'Naming failed.', id_service_timeout: 'Naming took too long.'};
+// Card states, badges and naming errors are UPPER_CASE choices in the API (0.2.0-draft1, O-7, O-8). Class names and
+// data-state stay lower case (lc), so the stylesheet and its badge colors are unchanged.
+const STATE = {IDENTIFYING: 'Naming…', ERROR: 'Not named yet', NO_MATCH: 'No match', CHECK_BY_HAND: 'Check by hand', PENDING: 'Ready to check',
+  APPROVED: 'Approved', DROPPED: 'Dropped', SET_ASIDE: 'Set aside', UNKNOWN: 'Unknown', PARTED_OUT: 'Parted out'};
+const BADGE = {WANTED: 'Wanted', HELD_FIG: 'Finishes a held fig', PARTS_WE_NEED: 'Parts We Need', ORDER_NEEDS: 'Open order', NEW_LOT: 'New lot', CHECK_COLOR: 'Check color', CHECK_MOLD: 'Check mold', RARE_1: 'Rare', RARE_5: 'Very rare', RARE_20: 'Rarest'};
+const ID_ERROR = {ID_SERVICE_BUSY: 'Naming was busy.', ID_SERVICE_ERROR: 'Naming failed.', ID_SERVICE_TIMEOUT: 'Naming took too long.'};
+const lc = v => String(v ?? '').toLowerCase();
 const pct = s => (typeof s === 'number' ? `${Math.round(s * 100)}% sure` : null);
 
 const svg = (d, size = 16) => { const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); el.setAttribute('viewBox', '0 0 16 16'); el.setAttribute('width', size); el.setAttribute('height', size); el.setAttribute('aria-hidden', 'true');
@@ -35,19 +38,19 @@ export const swatch = id => h('span', {class: `swatch${id === null || id === und
 /** The part shown: the chosen one, else naming's top match. A name we have is never hidden (preview, Nov 29). */
 const shown = c => c.chosen ?? c.identify?.candidates?.[0] ?? null;
 /** Below the auto-pick cutoff (server: top score under 0.70, or the top two within 0.05) the top match is marked "check". */
-const unsure = c => !c.chosen && c.state === 'check_by_hand';
+const unsure = c => !c.chosen && c.state === 'CHECK_BY_HAND';
 
 function title(c) {
   const p = shown(c);
   if (!p) return STATE[c.state] ?? 'Part';
-  return [h('span', {class: 'mono part-no'}, p.part_no), ' ', h('span', {class: 'part-name'}, p.name),
+  return [h('span', {class: 'mono part-no'}, p.partNo), ' ', h('span', {class: 'part-name'}, p.name),
     unsure(c) ? [' ', h('span', {class: 'tag-check'}, 'check')] : null];
 }
 /** Where a card came from. The server's display labels are used as sent, so the card line and the API text are the same
  *  ("Photo 2 · Box 2", "Drawer test-a1": the first typed spelling; QA e69e8c50 #2, #3). Raw fields only when there is no display. */
-export const whereParts = c => [c.parent_card_id ? 'Piece of a parted-out fig' : null,
-  ...(c.display ? [c.display.photo_label, c.display.drawer_label]
-    : [c.photo_number ? `Photo ${c.photo_number}` : null, c.box ? `Box ${c.box}` : null, c.drawer_code ? `Drawer ${c.drawer_code}` : null])].filter(Boolean);
+export const whereParts = c => [c.parentCardId ? 'Piece of a parted-out fig' : null,
+  ...(c.display ? [c.display.photoLabel, c.display.drawerLabel]
+    : [c.photoNumber ? `Photo ${c.photoNumber}` : null, c.box ? `Box ${c.box}` : null, c.drawerCode ? `Drawer ${c.drawerCode}` : null])].filter(Boolean);
 export const where = c => whereParts(c).join(' · ');
 /** A meta line whose items never break inside ("Drawer TEST-" / "01", QA eb24eee9 N4): lines break only between items. */
 // Each separator stays with the item before it (no-break space, then the dot, inside that item's span), so a line never
@@ -56,36 +59,36 @@ const metaItems = items => items.flatMap((t, i) => [i ? ' ' : null, h('span', {c
 
 function stateRow(c, job, ro = false) {
   const a = (text, ...kids) => h('div', {class: 'row-note tone-warn', 'data-slot': 'card-state'}, h('p', {}, text), kids);
-  if (c.state === 'identifying') return h('p', {class: 'muted', 'data-slot': 'card-state'}, 'Naming this part…');
-  if (c.state === 'error') {
-    const why = job?.reason ?? ID_ERROR[c.identify?.error_code] ?? 'Naming failed.';
+  if (c.state === 'IDENTIFYING') return h('p', {class: 'muted', 'data-slot': 'card-state'}, 'Naming this part…');
+  if (c.state === 'ERROR') {
+    const why = job?.reason ?? ID_ERROR[c.identify?.errorCode] ?? 'Naming failed.';
     if (job?.state === 'retrying' || job?.state === 'sending') return a(`${why} Trying again…`);
     return job?.hasCrop
       ? a(`${why} `, h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'retry-identify', 'data-card': c.id}, 'Try naming again'))
       : a(`${why} The picture isn't on this device any more, so drop it or put it with the unknowns.`);
   }
   // Read-only (another sorter's batch, or a finished one) has no picks or buttons, so it never says "below" (QA 03fdd52f).
-  if (c.state === 'no_match') return a(ro ? 'Naming found no match. Only the batch owner can drop it or put it with the unknowns.' : 'Naming found no match. Drop it, or put it with the unknowns.');
-  if (c.state === 'check_by_hand') return a(ro ? 'Naming isn\'t sure. Only the batch owner can pick the right part.' : 'Naming isn\'t sure. Check it against the part, pick the right one below, or drop it.');
+  if (c.state === 'NO_MATCH') return a(ro ? 'Naming found no match. Only the batch owner can drop it or put it with the unknowns.' : 'Naming found no match. Drop it, or put it with the unknowns.');
+  if (c.state === 'CHECK_BY_HAND') return a(ro ? 'Naming isn\'t sure. Only the batch owner can pick the right part.' : 'Naming isn\'t sure. Check it against the part, pick the right one below, or drop it.');
   return null;
 }
 
 function picks(c) {
   const list = c.identify?.candidates ?? [];
-  if (c.state !== 'check_by_hand' || !list.length) return null;
+  if (c.state !== 'CHECK_BY_HAND' || !list.length) return null;
   return h('ul', {class: 'plain picks', 'aria-label': 'Which part is it?'}, list.map((x, i) => h('li', {},
     h('button', {type: 'button', class: 'btn btn-line pick', 'data-action': 'pick', 'data-card': c.id, 'data-index': i, 'aria-pressed': String(c.pick === i)},
-      h('span', {class: 'mono'}, x.part_no), h('span', {class: 'pick-name'}, x.name), h('span', {class: 'muted'}, pct(x.score))))));
+      h('span', {class: 'mono'}, x.partNo), h('span', {class: 'pick-name'}, x.name), h('span', {class: 'muted'}, pct(x.score))))));
 }
 
-const colorButton = (c, x, cls, grid = false) => h('button', {type: 'button', class: cls, ...(grid ? {'data-action': 'grid-color'} : {'data-action': 'color'}), 'data-card': c.id, 'data-color': x.color_id, 'aria-pressed': String(c.color_id === x.color_id)},
-  swatch(x.color_id), x.name);
+const colorButton = (c, x, cls, grid = false) => h('button', {type: 'button', class: cls, ...(grid ? {'data-action': 'grid-color'} : {'data-action': 'color'}), 'data-card': c.id, 'data-color': x.colorId, 'aria-pressed': String(c.colorId === x.colorId)},
+  swatch(x.colorId), x.name);
 
 /** The best three guesses as chips, then "More colors": every color that exists for this part, in a compact grid right here (never a pop-up). */
 function colors(c, open) {
-  if (c.item_type !== 'P' || !c.chosen) return null;
+  if (c.itemType !== 'P' || !c.chosen) return null;
   if (!c.colors.length) return h('p', {class: 'muted'}, 'Colors load once this is saved.');
-  const all = c.valid_colors ?? [];
+  const all = c.validColors ?? [];
   const more = all.length > c.colors.length;
   return h('div', {class: 'color-picker', 'data-slot': 'colors'},
     h('div', {class: 'chips', role: 'group', 'aria-label': 'Color'}, c.colors.map(x => colorButton(c, x, 'chip')),
@@ -103,22 +106,22 @@ function qty(c) {
 
 /** A minifig: Keep as fig, Part out or Hold (missing piece), then Drop or Unknown (Chris, Nov 23). No Set aside of its own. */
 function figDecisions(c, busy, holdPicked) {
-  const can = d => c.allowed_decisions.includes(d);
+  const can = d => c.allowedDecisions.includes(d);
   const off = Boolean(busy);
-  if (holdPicked && can('set_aside')) return holdChooser(c, holdPicked, busy);
+  if (holdPicked && can('SET_ASIDE')) return holdChooser(c, holdPicked, busy);
   return h('div', {class: 'row-inline card-actions'},
-    can('approved') ? h('button', {type: 'button', class: 'btn btn-gold', 'data-action': 'keep-fig', 'data-card': c.id, disabled: off}, 'Keep as fig') : null,
-    can('approved') && c.fig_piece_count ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'part-out', 'data-card': c.id, disabled: off}, 'Part out') : null,
-    can('set_aside') ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'hold-fig', 'data-card': c.id, disabled: off}, 'Hold: a piece is missing') : null,
-    can('dropped') ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'drop', 'data-card': c.id, disabled: off}, 'Drop') : null,
-    can('unknown') ? h('button', {type: 'button', class: 'btn btn-quiet', 'data-action': 'unknown', 'data-card': c.id, disabled: off}, 'Unknown') : null);
+    can('APPROVED') ? h('button', {type: 'button', class: 'btn btn-gold', 'data-action': 'keep-fig', 'data-card': c.id, disabled: off}, 'Keep as fig') : null,
+    can('APPROVED') && c.figPieceCount ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'part-out', 'data-card': c.id, disabled: off}, 'Part out') : null,
+    can('SET_ASIDE') ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'hold-fig', 'data-card': c.id, disabled: off}, 'Hold: a piece is missing') : null,
+    can('DROPPED') ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'drop', 'data-card': c.id, disabled: off}, 'Drop') : null,
+    can('UNKNOWN') ? h('button', {type: 'button', class: 'btn btn-quiet', 'data-action': 'unknown', 'data-card': c.id, disabled: off}, 'Unknown') : null);
 }
 
-const WANTED = ['wanted', 'parts_we_need', 'order_needs'];
+const WANTED = ['WANTED', 'PARTS_WE_NEED', 'ORDER_NEEDS'];
 const wanted = c => WANTED.some(b => c.badges?.includes(b));
 /** Quiet, in the card: a wanted part is set aside and stays out of the drawer. A sorter's card never says which list wants it (A&S #43 I1). */
 function wantedNote(c) {
-  const order = c.badges?.includes('order_needs');
+  const order = c.badges?.includes('ORDER_NEEDS');
   if (!wanted(c)) return null;
   const text = order
     ? "Wanted part found. Set it aside: don't put this in the drawer. An open order needs this part."
@@ -128,36 +131,36 @@ function wantedNote(c) {
 
 /** A part or a no-match box, while its crop is still on this device: the sorter can send that same crop to the minifig search. A wanted card can only be set aside. */
 function nameAsFig(c, hasCrop, busy) {
-  if (!hasCrop || c.item_type === 'M' || c.parent_card_id || wanted(c)) return null;
-  if (!['no_match', 'pending', 'check_by_hand'].includes(c.state)) return null;
+  if (!hasCrop || c.itemType === 'M' || c.parentCardId || wanted(c)) return null;
+  if (!['NO_MATCH', 'PENDING', 'CHECK_BY_HAND'].includes(c.state)) return null;
   return h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'name-as-fig', 'data-card': c.id, disabled: Boolean(busy)}, 'This is a minifig');
 }
 
 function decisions(c, hasCrop, busy) {
-  const can = d => c.allowed_decisions.includes(d);
+  const can = d => c.allowedDecisions.includes(d);
   return h('div', {class: 'row-inline card-actions'},
     nameAsFig(c, hasCrop, busy),
     useForFigButton(c, busy),
-    can('approved') ? h('button', {type: 'button', class: `btn ${c.fig_match ? 'btn-line' : 'btn-gold'}`, 'data-action': 'approve', 'data-card': c.id}, c.fig_match ? 'Keep as part' : 'Approve') : null,
-    can('set_aside') ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'set-aside', 'data-card': c.id}, 'Set aside') : null,
-    can('dropped') ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'drop', 'data-card': c.id}, 'Drop') : null,
-    can('unknown') ? h('button', {type: 'button', class: 'btn btn-quiet', 'data-action': 'unknown', 'data-card': c.id}, 'Unknown') : null,
-    c.chosen && c.item_type === 'P' ? h('a', {class: 'btn btn-line icon-link', href: PART_PAGE(c.chosen.part_no), target: '_blank', rel: 'noopener noreferrer',
+    can('APPROVED') ? h('button', {type: 'button', class: `btn ${c.figMatch ? 'btn-line' : 'btn-gold'}`, 'data-action': 'approve', 'data-card': c.id}, c.figMatch ? 'Keep as part' : 'Approve') : null,
+    can('SET_ASIDE') ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'set-aside', 'data-card': c.id}, 'Set aside') : null,
+    can('DROPPED') ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'drop', 'data-card': c.id}, 'Drop') : null,
+    can('UNKNOWN') ? h('button', {type: 'button', class: 'btn btn-quiet', 'data-action': 'unknown', 'data-card': c.id}, 'Unknown') : null,
+    c.chosen && c.itemType === 'P' ? h('a', {class: 'btn btn-line icon-link', href: PART_PAGE(c.chosen.partNo), target: '_blank', rel: 'noopener noreferrer',
       'data-action': 'part-page', 'aria-label': 'Open part page', title: 'Open part page'}, h('span', {'aria-hidden': 'true'}, '↗')) : null);
 }
 
-/** The catalog picture (openapi image_url, API-RULES §21.1), its URL used exactly as sent. CSP img-src stays 'self' (no CSP
+/** The catalog picture (openapi imageUrl, API-RULES §21.1), its URL used exactly as sent. CSP img-src stays 'self' (no CSP
  * change), so it is drawn only from this origin's picture path (the prefix checked below); any backslash is refused
  * (browsers read it as a slash).
  * Anything refused collapses the box, the same as null or a picture that fails to load (review of #50 F2, A&S L1).
- * TODO(card-data 7c, BRIEF-image-url): the API sends no image_url yet. */
+ * TODO(card-data 7c, BRIEF-image-url): the API sends no imageUrl yet. */
 export function pictureUrl(url, origin = location.origin) {
   if (typeof url !== 'string' || url.includes('\\')) return null;
   let u; try { u = new URL(url, origin); } catch { return null; }
   return u.origin === origin && u.pathname.startsWith('/img/') ? url : null;
 }
 function catalogPic(c, cls) {
-  const url = pictureUrl(shown(c)?.image_url);
+  const url = pictureUrl(shown(c)?.imageUrl);
   if (!url) return null;
   const img = h('img', {src: url, alt: '', width: 56, height: 56, loading: 'lazy', decoding: 'async'});
   const box = h('div', {class: `${cls} mat`, 'data-slot': 'catalog-pic'}, img);
@@ -167,43 +170,43 @@ function catalogPic(c, cls) {
 const media = (c, thumb, piece, cls) => h('div', {class: 'c-media'}, picture(thumb, cls, piece), catalogPic(c, cls));
 
 /** The one badge a collapsed row has room for: the one that changes what the sorter does first. */
-const FIRST = ['wanted', 'parts_we_need', 'order_needs', 'held_fig', 'check_color', 'check_mold', 'rare_20', 'rare_5', 'rare_1', 'new_lot'];
-const mainBadge = c => { const b = FIRST.find(x => c.badges?.includes(x)) ?? c.badges?.[0]; return b ? h('span', {class: `badge badge-${b}`}, BADGE[b] ?? b) : null; };
+const FIRST = ['WANTED', 'PARTS_WE_NEED', 'ORDER_NEEDS', 'HELD_FIG', 'CHECK_COLOR', 'CHECK_MOLD', 'RARE_20', 'RARE_5', 'RARE_1', 'NEW_LOT'];
+const mainBadge = c => { const b = FIRST.find(x => c.badges?.includes(x)) ?? c.badges?.[0]; return b ? h('span', {class: `badge badge-${lc(b)}`}, BADGE[b] ?? b) : null; };
 /** A collapsed row's quick Approve: a sure part that can be approved as it stands (not check by hand, not a fig, not a fig
  * match). A card with Check color or Check mold has no quick Approve: the row shows one badge, so the sorter opens it to see
  * the check (API-RULES §8.5.5, L-59, L-62; API Manager review of #50, F1). */
-const CHECKS = ['check_color', 'check_mold'];
-const quick = c => c.item_type === 'P' && c.chosen && !c.fig_match && c.state === 'pending' && c.allowed_decisions.includes('approved')
+const CHECKS = ['CHECK_COLOR', 'CHECK_MOLD'];
+const quick = c => c.itemType === 'P' && c.chosen && !c.figMatch && c.state === 'PENDING' && c.allowedDecisions.includes('APPROVED')
   && !CHECKS.some(b => c.badges?.includes(b));
 
 /** The open card ("next"): the row on top, then everything needed to decide it in place. */
 export function bigCard(c, {thumb, piece, job, ro, busy, figNote, hasCrop, piecesOpen, moreOpen, holdPicked} = {}) {
-  const sure = c.state === 'pending' || unsure(c) ? pct(shown(c)?.score) : null;
-  const no = shown(c)?.part_no ?? 'card';
-  return h('article', {class: 'card card-next', 'data-card': c.id, 'data-state': c.state, 'aria-labelledby': `card-h-${c.id}`},
+  const sure = c.state === 'PENDING' || unsure(c) ? pct(shown(c)?.score) : null;
+  const no = shown(c)?.partNo ?? 'card';
+  return h('article', {class: 'card card-next', 'data-card': c.id, 'data-state': lc(c.state), 'aria-labelledby': `card-h-${c.id}`},
     h('div', {class: 'c-head'},
       media(c, thumb, piece, 'card-pic'),
       h('div', {class: 'card-info'},
         h('h3', {id: `card-h-${c.id}`, class: 'card-title', tabindex: '-1'}, title(c)),
         h('p', {class: 'muted card-where'}, metaItems([...whereParts(c), sure, `× ${c.qty}`].filter(Boolean))),
-        c.badges.length ? h('ul', {class: 'plain badges', 'aria-label': 'Notes'}, c.badges.map(b => h('li', {class: `badge badge-${b}`}, BADGE[b] ?? b))) : null),
+        c.badges.length ? h('ul', {class: 'plain badges', 'aria-label': 'Notes'}, c.badges.map(b => h('li', {class: `badge badge-${lc(b)}`}, BADGE[b] ?? b))) : null),
       h('button', {type: 'button', class: 'btn c-tog', 'data-action': 'collapse', 'data-card': c.id, 'aria-expanded': 'true', 'aria-label': `Close ${no} details`}, CHEVRON(true))),
     h('div', {class: 'c-more'},
       stateRow(c, job, ro),
       wantedNote(c),
       matchNote(c),
-      c.merges_into ? h('p', {class: 'muted'}, 'Same part and color as an earlier card in this drawer: they count as one lot.') : null,
-      c.item_type === 'M' ? figValues(c) : null,
+      c.mergesInto ? h('p', {class: 'muted'}, 'Same part and color as an earlier card in this drawer: they count as one lot.') : null,
+      c.itemType === 'M' ? figValues(c) : null,
       figPieces(c, piecesOpen),
       figNote ? h('p', {class: 'row-note tone-bad', role: 'status', 'data-slot': 'fig-status'}, figNote) : null,
-      ro ? null : [picks(c), colors(c, moreOpen), c.chosen ? qty(c) : null, c.item_type === 'M' && c.chosen ? figDecisions(c, busy, holdPicked) : decisions(c, hasCrop, busy)]));
+      ro ? null : [picks(c), colors(c, moreOpen), c.chosen ? qty(c) : null, c.itemType === 'M' && c.chosen ? figDecisions(c, busy, holdPicked) : decisions(c, hasCrop, busy)]));
 }
 
 /** An undecided card that isn't open: one slim row (about 74 px). Tap it to open it in place; a sure part has a quick Approve. */
 export function compactCard(c, {thumb, piece, ro} = {}) {
-  const meta = [where(c), c.state === 'pending' || unsure(c) ? pct(shown(c)?.score) : null, STATE[c.state]].filter(Boolean).join(' · ');
-  const no = shown(c)?.part_no ?? 'card';
-  return h('div', {class: 'card card-compact', 'data-card': c.id, 'data-state': c.state},
+  const meta = [where(c), c.state === 'PENDING' || unsure(c) ? pct(shown(c)?.score) : null, STATE[c.state]].filter(Boolean).join(' · ');
+  const no = shown(c)?.partNo ?? 'card';
+  return h('div', {class: 'card card-compact', 'data-card': c.id, 'data-state': lc(c.state)},
     h('button', {type: 'button', class: 'card-open', 'data-action': 'expand', 'data-card': c.id, 'aria-expanded': 'false'},
       media(c, thumb, piece, 'card-pic-sm'),
       h('span', {class: 'card-line'},
@@ -215,25 +218,25 @@ export function compactCard(c, {thumb, piece, ro} = {}) {
 
 /** What a decided card says. A kept fig is "Kept as fig"; a held fig names why; a parted-out fig points at its pieces. */
 function thinState(c) {
-  if (c.item_type === 'M' && c.state === 'approved') return 'Kept as fig';
-  if (c.held) return heldText(c) ?? (c.hold_reason === 'missing_piece' ? 'Held: a piece is missing' : 'Held');
-  if (c.completes && c.state === 'set_aside') return usedText(c);
-  if (c.state === 'parted_out') return 'Parted out: its pieces are below';
+  if (c.itemType === 'M' && c.state === 'APPROVED') return 'Kept as fig';
+  if (c.held) return heldText(c) ?? (c.holdReason === 'MISSING_PIECE' ? 'Held: a piece is missing' : 'Held');
+  if (c.completes && c.state === 'SET_ASIDE') return usedText(c);
+  if (c.state === 'PARTED_OUT') return 'Parted out: its pieces are below';
   return STATE[c.state];
 }
 
 /** A decided card: picture, qty, swatch, part, and its way back (a parted-out fig's is Undo part out, which needs the server). */
 export function thinCard(c, {thumb, piece, ro, busy, figNote} = {}) {
-  const muted = c.state !== 'approved';
-  return h('div', {class: `card card-thin${muted ? ' is-muted' : ''}`, 'data-card': c.id, 'data-state': c.state},
+  const muted = c.state !== 'APPROVED';
+  return h('div', {class: `card card-thin${muted ? ' is-muted' : ''}`, 'data-card': c.id, 'data-state': lc(c.state)},
     picture(thumb, 'card-pic-xs', piece),
     h('p', {class: 'card-line'},
-      h('span', {class: 'card-title-sm'}, c.chosen ? [c.item_type === 'M' ? null : swatch(c.color_id), ' ', title(c)] : shown(c) ? title(c) : where(c)),
-      h('span', {class: 'muted'}, [`× ${c.qty}`, thinState(c), c.badges.includes('new_lot') && c.state === 'approved' ? 'New lot' : null].filter(Boolean).join(' · '))),
-    ro ? null : c.state === 'parted_out'
+      h('span', {class: 'card-title-sm'}, c.chosen ? [c.itemType === 'M' ? null : swatch(c.colorId), ' ', title(c)] : shown(c) ? title(c) : where(c)),
+      h('span', {class: 'muted'}, [`× ${c.qty}`, thinState(c), c.badges.includes('NEW_LOT') && c.state === 'APPROVED' ? 'New lot' : null].filter(Boolean).join(' · '))),
+    ro ? null : c.state === 'PARTED_OUT'
       ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'undo-part-out', 'data-card': c.id, disabled: Boolean(busy)}, 'Undo part out')
-      : c.state === 'approved'
-        ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'reopen', 'data-card': c.id, 'aria-label': `Reopen ${c.chosen?.part_no ?? 'card'}`}, 'Reopen')
+      : c.state === 'APPROVED'
+        ? h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'reopen', 'data-card': c.id, 'aria-label': `Reopen ${c.chosen?.partNo ?? 'card'}`}, 'Reopen')
         : h('button', {type: 'button', class: 'btn btn-line', 'data-action': 'undo', 'data-card': c.id, 'aria-label': `Undo ${thinState(c).toLowerCase()}`}, 'Undo'),
     c.held ? [foundLines(c), heldFigOrder(c)] : null,
     figNote ? h('p', {class: 'row-note tone-bad', role: 'status', 'data-slot': 'fig-status'}, figNote) : null);

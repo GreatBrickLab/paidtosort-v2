@@ -4,14 +4,14 @@ import {ALREADY_DONE} from './api.js';
 
 /** What the server shows once each tap has landed. A 409 after a timeout counts as done only when this matches. */
 export const LANDED = {
-  finish: b => b?.status === 'finished',
+  finish: b => b?.status === 'FINISHED',
   hold: c => c?.held === true,
   'hold-named': c => c?.held === true,
   'use-for-fig': c => Boolean(c?.completes),
-  'part-out': c => c?.state === 'parted_out',
-  'undo-part-out': c => c?.item_type === 'M' && c?.state !== 'parted_out',
-  keep: c => c?.item_type === 'M' && c?.state === 'approved',
-  'as-fig': c => c?.item_type === 'M',
+  'part-out': c => c?.state === 'PARTED_OUT',
+  'undo-part-out': c => c?.itemType === 'M' && c?.state !== 'PARTED_OUT',
+  keep: c => c?.itemType === 'M' && c?.state === 'APPROVED',
+  'as-fig': c => c?.itemType === 'M',
 };
 
 /**
@@ -22,7 +22,7 @@ export const LANDED = {
  */
 export function keepPlan({id, cardId, used, waiting, rejected, timedOut, landed}) {
   const hit = rejected.find(e => e.client_event_id === id);
-  if (hit) return timedOut && ALREADY_DONE.has(hit.rejected?.reason ?? hit.reason) && landed ? 'done' : 'leave';
+  if (hit) return timedOut && ALREADY_DONE.has(String(hit.rejected?.reason ?? hit.reason).toUpperCase()) && landed ? 'done' : 'leave';
   const mine = waiting.filter(e => e.payload?.card_id === cardId);
   if (mine.some(e => e.client_event_id === id)) return mine.at(-1).client_event_id === id ? 'retry' : 'new';
   return used ? 'new' : 'send';
