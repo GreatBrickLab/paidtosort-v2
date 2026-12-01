@@ -31,7 +31,7 @@ async function batchWithCards(page) {
   return id;
 }
 /** Rects per meta item: 1 means the item sits on one line (it never broke inside). */
-const itemLines = page => page.$$eval('.card-next .card-where .nobreak', els => els.map(e => [e.textContent, e.getClientRects().length]));
+const itemLines = page => page.$$eval('.card-next .card-where .nobreak', els => els.map(e => [e.textContent.replace(/\u00a0·$/, ''), e.getClientRects().length]));
 
 for (const size of [390, 1280]) {
   test(`N4: the open card's meta line breaks only between items, never inside one, with no sideways scroll @${size}`, async ({page, request}) => {

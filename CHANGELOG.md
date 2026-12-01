@@ -49,3 +49,7 @@ each day.
   rule (`<label>.pts-v2.pages.dev`, the same pattern as A&S's `PREVIEW_HOST_RE`) before it renders. Anywhere else, the bare
   production host included, it shows only "Staff sign-in isn't available here yet": no key field, no form and no request to
   the sign-in endpoint. The server stays the real gate (404 off preview, unchanged). Screens only, no API or D1 change.
+- (same PR) QA 28bd7fb N4: on the batch screen, sorter and team views, each " · " in a card's meta line stays with the item
+  before it (no-break space, then the dot), so at 390 no line starts with a dot. New e2e tests: that line-box check on both
+  views, an unsent change surviving sign-out for the same person, and the offline message on Part out, Hold and This is a
+  minifig.
