@@ -3,6 +3,7 @@
 // validate every response against the emitted file, and the docs page renders from it.
 // Component names are prefixed "Scanner" so this spec can merge into pts-v2's /api/v1/openapi.json without clashes.
 import { z } from '@hono/zod-openapi';
+import { BADGE_IDS, BADGE_TONES } from './badges';
 
 // Card-data v2 step 1 (API-RULES §18): display-safe names. Raw catalog names stay for now, deprecated and not for display.
 const RAW = 'Raw catalog text: deprecated, not for display (it can carry brand, licensed and vendor terms). Show the display name instead.';
@@ -43,7 +44,19 @@ export const BatchStatus = z.enum(['open', 'finished', 'processed']).openapi('Sc
 export const Condition = z.enum(['U', 'N']).openapi('ScannerCondition', { description: 'U = used, N = new' });
 export const CardState = z.enum(['identifying', 'pending', 'check_by_hand', 'no_match', 'error', 'approved', 'dropped', 'set_aside', 'unknown', 'parted_out']).openapi('ScannerCardState');
 export const Decision = z.enum(['approved', 'dropped', 'set_aside', 'unknown']).openapi('ScannerDecision');
-export const Badge = z.enum(['new_lot', 'check_color', 'check_mold', 'rare_1', 'rare_5', 'rare_20', 'parts_we_need', 'order_needs', 'wanted', 'held_fig']).openapi('ScannerBadge', { description: 'The rare_* tiers show a value, so they are sent to the team and admin roles only: never to sorters. A wanted part has one quiet flag (L-55): team and admin get parts_we_need or order_needs; a sorter gets wanted for both. held_fig: this part finishes one of the batch owner\'s held figs (L-56). One of these at most: an open order, then a held fig, then Parts We Need.' });
+export const Badge = z.enum(BADGE_IDS).openapi('ScannerBadge', { 'x-extensible': true, description: 'Badge ids. Clients skip ids they don\'t know. The rare_* tiers are a rarity word only, never an amount (UI copy rule: values show only in the fig value area); because a tier follows the value, they are sent to the team and admin roles only: never to sorters. A wanted part has one quiet flag (L-55): team and admin get parts_we_need or order_needs; a sorter gets wanted for both. held_fig: this part finishes one of the batch owner\'s held figs (L-56). One of these at most: an open order, then a held fig, then Parts We Need. Display text: GET /scanner/badges or the card\'s badge_details.' });
+export const BadgeInfo = z.object({
+  id: Badge,
+  title: z.string().min(1).max(40).openapi({ description: 'Heading text.', example: 'Check color' }),
+  short_text: z.string().min(1).max(24).openapi({ description: 'Chip text.', example: 'Check color' }),
+  description: z.string().max(200).nullable().openapi({ description: 'Help line or tooltip, or null.', example: 'The color guess was close between two colors. Tap the right one.' }),
+  tone: z.enum(BADGE_TONES).openapi({ 'x-extensible': true, description: 'Semantic style token; the client maps it to its own palette. Clients treat an unknown tone as `info`.' }),
+  icon: z.string().regex(/^[a-z0-9_]{1,32}$/).openapi({ description: 'Icon token; the client maps it to a glyph. Not a URL.', example: 'palette' }),
+}).openapi('ScannerBadgeInfo', { description: 'Display text for one badge id. Server-authored copy that passes the name rules (API-RULES §18; a test fails the build on any listed term, vendor name, amount or urgency wording). No money in badge text: rare_* say a tier word, never an amount. Text is in the store locale (en-US). Render as text only.' });
+export const BadgeInfoList = z.object({
+  object: z.literal('list'), name_rules_version: NameRulesVersion,
+  data: z.array(BadgeInfo).openapi({ description: 'Every badge this caller can be shown, in display order (role-filtered like the cards: a sorter gets no rare_*, parts_we_need or order_needs).' }),
+}).openapi('ScannerBadgeInfoList');
 export const Scope = z.enum(['scan:write', 'batches:read', 'batches:read_all', 'exports:create', 'batches:process']).openapi('ApiKeyScope');
 
 export const Problem = z.object({
@@ -158,7 +171,9 @@ export const Card = z.object({
   color_id: orNull(ColorId), colors: z.array(Color).max(3).openapi({ description: 'The three chips: the best guesses limited to colors that exist for the part (catalog order when there is no guess). A color picked from More colors takes the first chip.' }),
   valid_colors: z.array(Color).openapi({ description: 'Every color that exists for the part, for the More colors grid (alphabetical, score null).' }),
   color_source: orNull(ColorSource).openapi({ description: 'Who chose `color_id`: the sorter, the device\'s unverified guess, or the first catalog color. An approved card with `guess` or `catalog` was approved without the sorter picking its color. null for minifigs and cards with no part picked.' }),
-  note: z.string().max(200), badges: z.array(Badge), allowed_decisions: z.array(Decision), held: z.boolean(),
+  note: z.string().max(200), badges: z.array(Badge),
+  badge_details: z.array(BadgeInfo).openapi({ description: 'The same badges as `badges`, with their display text, in display order (most important first). The same objects as GET /scanner/badges, so a client need not join the two.' }),
+  allowed_decisions: z.array(Decision), held: z.boolean(),
   hold_reason: z.enum(['missing_piece', 'other']).nullable(), help_text: z.string().nullable(),
   merges_into: orNull(CardId).openapi({ description: 'The earlier approved card this one adds to ("+2 to existing lot")' }),
   fig_piece_count: z.number().int().min(0).nullable().openapi({ description: 'How many pieces the catalog knows for this minifig (0: Part out is not offered). null for parts.' }),

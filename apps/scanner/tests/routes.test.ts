@@ -226,6 +226,10 @@ describe('admin flow', () => {
     const r = conforms(await h.call('admin', 'POST', `/scanner/batches/${ids.batch}/processed`), 'POST', '/scanner/batches/{batch_id}/processed');
     expect(r.json.status).toBe('processed'); expect(r.json.processed_at).toBeTruthy();
   });
+  test('badge catalog (card-data v2 step 3)', async () => {
+    const r = conforms(await h.call('sorterA', 'GET', '/scanner/badges'), 'GET', '/scanner/badges');
+    expect(r.json.object).toBe('list'); expect(r.headers.get('etag')).toBeTruthy();
+  });
   test('store settings (card-data v2 step 4)', async () => {
     const r = conforms(await h.call('sorterA', 'GET', '/scanner/store'), 'GET', '/scanner/store');
     expect(r.json.time_zone).toBe('America/Chicago');
