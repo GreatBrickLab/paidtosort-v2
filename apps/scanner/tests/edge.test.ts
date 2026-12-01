@@ -515,3 +515,51 @@ describe('API Manager #66 F8: 400 bodies match the contract', () => {
     }
   });
 });
+
+// A&S #66 B5: a body that is not JSON is never parsed before the caller is known. Signed out it is the C2 403, a pending or
+// no-store caller gets the not-allowed 403 (the need only in the log), nothing is written and no parse-error text leaks.
+describe('A&S #66 B5: an unparseable JSON body does not get ahead of auth', () => {
+  const NOPE = { raw: '{nope', headers: { 'content-type': 'application/json' } };
+  const SAME_SITE = { origin: 'https://scanner.test', 'sec-fetch-site': 'same-origin' };
+  const counts = async () => {
+    const tables = (await h.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'd1_%' ORDER BY name").all<{ name: string }>()).results.map((t) => t.name);
+    const out: Record<string, number> = {};
+    for (const t of tables) out[t] = (await h.db.prepare(`SELECT COUNT(*) AS n FROM "${t}"`).first<{ n: number }>())!.n;
+    // every table, batch rows and the event log (the server's outbox) included; idempotency records too
+    expect(Object.keys(out)).toEqual(expect.arrayContaining(['scan_batches', 'scan_events']));
+    return out;
+  };
+  const noParseText = (r: { text: string; headers: Headers }, what: string) => {
+    expect(r.text, what).not.toMatch(/parse/i);
+    expect(JSON.stringify([...r.headers.entries()]), what).not.toMatch(/parse/i);
+  };
+  test('signed out: the byte-identical C2 403, same headers as the standard signed-out 403; nothing written', async () => {
+    const before = await counts();
+    const base = await h.callPublic(null, 'POST', '/scanner/batch/', { body: { condition: 'U' } });
+    const r = await h.callPublic(null, 'POST', '/scanner/batch/', NOPE);
+    expect(base.status).toBe(403); expect(base.text).toBe(NOT_AUTH);
+    expect(r.status).toBe(403); expect(r.text).toBe(base.text); errorHeaders(r);
+    const hdrs = (x: { headers: Headers }) => [...x.headers.entries()].filter(([k]) => k !== 'x-request-id');
+    expect(hdrs(r)).toEqual(hdrs(base));
+    noParseText(r, 'signed out');
+    expect(await counts()).toEqual(before);
+  });
+  test('pending and no-store, by key and by cookie: the not-allowed 403 with the need only in the log; nothing written', async () => {
+    const before = await counts();
+    for (const [who, need] of [['pending', 'role'], ['nostore', 'store']] as const) {
+      for (const via of ['key', 'cookie'] as const) {
+        const what = `${who} via ${via}`;
+        h.logs.length = 0;
+        const r = await h.callPublic(who, 'POST', '/scanner/batch/', { ...NOPE, via, headers: { ...NOPE.headers, ...(via === 'cookie' ? SAME_SITE : {}) } });
+        expect(r.status, what).toBe(403); expect(r.json, what).toEqual(NO_PERM); errorHeaders(r);
+        const denied = h.logs.filter((l) => 'denied_by' in l);
+        expect(denied.map((l) => l.denied_by), what).toEqual([need]);
+        expect(denied[0], what).toMatchObject({ request_id: r.headers.get('x-request-id') });
+        expect(r.text, what).not.toMatch(/role|store|need|scope/i);
+        noParseText(r, what);
+        expect(JSON.stringify(h.logs), what).not.toMatch(/JSON parse error/);
+      }
+    }
+    expect(await counts()).toEqual(before);
+  });
+});
