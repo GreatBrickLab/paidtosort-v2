@@ -27,16 +27,21 @@ export const KEY_RE = /^pts_test_[0-9a-f]{64}$/;
 export const SESSION_TTL_S = 8 * 60 * 60;
 const MAX_ENTRIES = 50;
 const USER_ID_RE = /^[A-Za-z0-9_.:-]{1,64}$/;
-const ROLES: readonly Role[] = ['sorter', 'team', 'admin'];
+// pending: a signed-in account with no scanner role yet (no scopes; every scanner route answers 403 `need: role`). For testing
+// the pending screens on preview (Web Boss, Nov 30).
+const ROLES: readonly Role[] = ['sorter', 'team', 'admin', 'pending'];
+/** Optional per-entry store id (the phase 1 shape); same pattern as ScannerStore.id. */
+const STORE_ID_RE = /^sto_[a-z0-9]{10,32}$/;
 
 /** Role -> scopes. The server decides scopes; nothing in a secret or a cookie can grant extra ones. */
-export const ROLE_SCOPES: Record<'sorter' | 'team' | 'admin', Scope[]> = {
+export const ROLE_SCOPES: Record<'sorter' | 'team' | 'admin' | 'pending', Scope[]> = {
   sorter: ['scan:write', 'batches:read'],
   team: ['scan:write', 'batches:read', 'batches:read_all'],
   admin: ['scan:write', 'batches:read', 'batches:read_all', 'exports:create', 'batches:process'],
+  pending: [],
 };
 
-interface Entry { hash: Uint8Array; hashHex: string; user_id: string; name: string; role: 'sorter' | 'team' | 'admin' }
+interface Entry { hash: Uint8Array; hashHex: string; user_id: string; name: string; role: 'sorter' | 'team' | 'admin' | 'pending'; store_id: string | null }
 interface Config { entries: Entry[]; secret: Uint8Array<ArrayBuffer> }
 
 const enc = new TextEncoder();
@@ -55,8 +60,9 @@ export function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 /**
- * Parses PREVIEW_TEST_KEYS: a JSON array of {sha256, user_id, name, role}. sha256 is the lowercase hex SHA-256 of the full
- * key string. Any problem (bad JSON, bad field, duplicate hash or user) disables preview auth entirely (fail closed).
+ * Parses PREVIEW_TEST_KEYS: a JSON array of {sha256, user_id, name, role, store_id?}. sha256 is the lowercase hex SHA-256 of the full
+ * key string. role is sorter, team, admin or pending (no scopes). store_id is optional (`sto_` + 10-32 lower-case letters or
+ * digits); when present it goes on the principal, where the tenant helper reads it. Entries without it work as before. Any problem (bad JSON, bad field, duplicate hash or user) disables preview auth entirely (fail closed).
  */
 export function parseKeys(raw: string | undefined): Entry[] | null {
   if (!raw) return null;
@@ -66,14 +72,15 @@ export function parseKeys(raw: string | undefined): Entry[] | null {
   const out: Entry[] = []; const hashes = new Set<string>(); const users = new Set<string>();
   for (const x of list as Record<string, unknown>[]) {
     if (!x || typeof x !== 'object') return null;
-    const { sha256: h, user_id, name, role } = x;
+    const { sha256: h, user_id, name, role, store_id } = x;
     if (typeof h !== 'string' || !/^[0-9a-f]{64}$/.test(h)) return null;
     if (typeof user_id !== 'string' || !USER_ID_RE.test(user_id)) return null;
     if (typeof name !== 'string' || name.length < 1 || name.length > 60) return null;
     if (typeof role !== 'string' || !ROLES.includes(role as Role)) return null;
+    if (store_id !== undefined && (typeof store_id !== 'string' || !STORE_ID_RE.test(store_id))) return null;
     if (hashes.has(h) || users.has(user_id)) return null;
     hashes.add(h); users.add(user_id);
-    out.push({ hash: hexToBytes(h), hashHex: h, user_id, name, role: role as Entry['role'] });
+    out.push({ hash: hexToBytes(h), hashHex: h, user_id, name, role: role as Entry['role'], store_id: typeof store_id === 'string' ? store_id : null });
   }
   return out;
 }
@@ -90,9 +97,11 @@ export function previewConfig(env: PreviewAuthEnv | undefined, requestUrl: strin
   return { entries, secret };
 }
 
+// store_id rides as an extra field (the Principal type is the A&S seam; scanner/tenant.ts reads it). Only set when the entry has one.
 const principalOf = (e: Entry): Principal => ({
   user_id: e.user_id, name: e.name, role: e.role, scopes: [...ROLE_SCOPES[e.role]], key_id: `kid_${e.hashHex.slice(0, 12)}`, mode: 'test',
-});
+  ...(e.store_id ? { store_id: e.store_id } : {}),
+} as Principal);
 
 /** Finds the entry for a presented key. Hashes it, then compares against EVERY entry (no early exit, constant time). */
 async function entryForKey(cfg: Config, key: string): Promise<Entry | null> {
