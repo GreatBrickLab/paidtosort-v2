@@ -164,7 +164,7 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "Changes with name_rules_version and with the copy."
+                "description": "An opaque validator: compare it only by sending it back in `If-None-Match`. It may arrive weak (`W/\"…\"`, for example after a proxy compresses the answer); a weak tag still matches. Changes with name_rules_version and with the copy."
               }
             },
             "content": {
@@ -427,7 +427,7 @@
           "scanner-batches"
         ],
         "summary": "Start a batch (one open batch per sorter)",
-        "description": "The server names it from the first name and the Chicago date (\"Sam 11-24-26\", then \" B\", \" C\"). A second open batch gives 409 `open_batch_exists` with `batch_id`.",
+        "description": "The server names it from the first name and the Chicago date (\"Sam 11-24-26\", then \" B\", \" C\"). A second open batch gives 409 `open_batch_exists`; the open batch is in the batch list filtered to your open batches.",
         "parameters": [
           {
             "schema": {
@@ -840,7 +840,7 @@
           "scanner-batches"
         ],
         "summary": "Finish the batch",
-        "description": "Refused while any card is undecided: 409 `cards_undecided` with `count` and `first_card_id`. Never auto-drops. 409 `no_cards` for an empty batch.",
+        "description": "Refused while any card is undecided: 409 `cards_undecided`; the first undecided card is the first one in the card list filtered to undecided. Never auto-drops. 409 `no_cards` for an empty batch.",
         "parameters": [
           {
             "schema": {
@@ -2020,10 +2020,10 @@
             "schema": {
               "type": "string",
               "maxLength": 512,
-              "description": "Drawer code as typed or its key, any ASCII case (matched by key). Same rule as the drawer inputs (1-128 code points); an invalid code is 400 `invalid_request` with `errors[].field` `query.drawer` and `errors[].code`, never an empty list (A&S PR52 L1)."
+              "description": "Drawer code as typed or its key, any ASCII case (matched by key). Same rule as the drawer inputs (1-128 code points); an invalid code is a 400 field error under `drawer`, never an empty list (A&S PR52 L1)."
             },
             "required": false,
-            "description": "Drawer code as typed or its key, any ASCII case (matched by key). Same rule as the drawer inputs (1-128 code points); an invalid code is 400 `invalid_request` with `errors[].field` `query.drawer` and `errors[].code`, never an empty list (A&S PR52 L1).",
+            "description": "Drawer code as typed or its key, any ASCII case (matched by key). Same rule as the drawer inputs (1-128 code points); an invalid code is a 400 field error under `drawer`, never an empty list (A&S PR52 L1).",
             "name": "drawer",
             "in": "query"
           },
@@ -2140,7 +2140,7 @@
           "scanner-cards"
         ],
         "summary": "Send one crop; the server names it and makes a card",
-        "description": "The crop (max 300 KB) is named by the free recognizer tier on the server, held in memory for that one call and never stored. A parts search that finds nothing, or whose top score is under 0.30, tries the minifig search once on that same crop. The fig answer is kept only when it would be auto-picked (top score at least 0.70, and not within 0.05 of the next) and the top match is a minifig; otherwise the card is `no_match`. The same single minifig search also runs when the top part (score 0.30 or more) is a minifig component: the category the namer sends is Minifigure with a body part (head, hair, headgear, torso, legs, hips, arm, hand, neckwear, body wear), or the part number is on a short list of body-part molds, matched exactly or with a letter-led print or variant suffix (973, 76382, 88585 torso; 970, 41879, 37364, 16709 legs; 971 hips; 3815/3816/3817 hips and legs; 3626, 28621 head; 981/982 arms; 983 hands; 3625, 3901, 62810, 6093, 92081 hair). Loose minifig pieces stay part cards: the card becomes a minifig card only when the fig answer clears the same cutoff AND scores strictly higher than the top part, or the crop is a long box (long side 1.5 to 2.4 times the short side) like a whole figure. A fig that does not clear the cutoff makes a `check_by_hand` minifig only when the top part is also under 0.70 and the fig scores higher. Otherwise, and when the minifig search fails, the part card is unchanged. A parts error never starts a minifig search. If that minifig search fails, a weak parts answer is kept (`check_by_hand`); with no parts answer the card is saved as `error`. Top score below 0.70, or the top two within 0.05, gives `check_by_hand` with no pre-pick. Recognizer trouble is never turned into \"no match\": the card is saved as `error` (so Retry works) and the answer is a real error (429 / 502 / 504) carrying `card_id`. Our own cap (100 per hour per person) gives 429 `rate_limited` and makes no card. `meta` is a JSON text (ScannerCardMeta); an unknown key or an invalid field in it, including a malformed `color_guess`, is 400 `invalid_request` and makes no card. The optional `color_guess` is the device's unverified color reading: it picks the card's starting color and chips (`color_source` `guess`), limited to the part's valid colors, and is stored on the `card.added` event (ScannerCardAddedPayload).",
+        "description": "The crop (max 300 KB) is named by the free recognizer tier on the server, held in memory for that one call and never stored. A parts search that finds nothing, or whose top score is under 0.30, tries the minifig search once on that same crop. The fig answer is kept only when it would be auto-picked (top score at least 0.70, and not within 0.05 of the next) and the top match is a minifig; otherwise the card is `no_match`. The same single minifig search also runs when the top part (score 0.30 or more) is a minifig component: the category the namer sends is Minifigure with a body part (head, hair, headgear, torso, legs, hips, arm, hand, neckwear, body wear), or the part number is on a short list of body-part molds, matched exactly or with a letter-led print or variant suffix (973, 76382, 88585 torso; 970, 41879, 37364, 16709 legs; 971 hips; 3815/3816/3817 hips and legs; 3626, 28621 head; 981/982 arms; 983 hands; 3625, 3901, 62810, 6093, 92081 hair). Loose minifig pieces stay part cards: the card becomes a minifig card only when the fig answer clears the same cutoff AND scores strictly higher than the top part, or the crop is a long box (long side 1.5 to 2.4 times the short side) like a whole figure. A fig that does not clear the cutoff makes a `check_by_hand` minifig only when the top part is also under 0.70 and the fig scores higher. Otherwise, and when the minifig search fails, the part card is unchanged. A parts error never starts a minifig search. If that minifig search fails, a weak parts answer is kept (`check_by_hand`); with no parts answer the card is saved as `error`. Top score below 0.70, or the top two within 0.05, gives `check_by_hand` with no pre-pick. Recognizer trouble is never turned into \"no match\": the card is saved as `error` (so Retry works) and the answer is a real error (429 / 502 / 504); the saved card is in the card list. Our own cap (100 per hour per person) gives 429 `rate_limited` and makes no card. `meta` is a JSON text (ScannerCardMeta); an unknown key or an invalid field in it, including a malformed `color_guess`, is 400 `invalid_request` and makes no card. The optional `color_guess` is the device's unverified color reading: it picks the card's starting color and chips (`color_source` `guess`), limited to the part's valid colors, and is stored on the `card.added` event (ScannerCardAddedPayload).",
         "parameters": [
           {
             "schema": {
@@ -2809,7 +2809,7 @@
           "scanner-minifigs"
         ],
         "summary": "Name this box as a minifig",
-        "description": "The sorter says this part or no-match box is a minifig. Send the same crop again; it is searched once as a minifig. Only a minifig answer (one that clears the cutoff, or a check-by-hand minifig) turns the card into a minifig card. When the search finds no minifig the card comes back unchanged, with its part candidates and state, and the one try is used. A recognizer error is a real error (429 / 502 / 504) and the card is unchanged. The crop is not stored. 409 `decision_not_allowed` for a decided card, a piece, a card that is already a minifig, or a card that has had its one try (including a parallel tap while the first is out). A tap, with any key, while another search for the same card is still out (under 30 s, on any server instance) is 409 `fig_in_flight` with `Retry-After`; it takes no slot and makes no call. If the card is decided while the search is out, the answer is 409 and the card is unchanged.",
+        "description": "The sorter says this part or no-match box is a minifig. Send the same crop again; it is searched once as a minifig. Only a minifig answer (one that clears the cutoff, or a check-by-hand minifig) turns the card into a minifig card. When the search finds no minifig the card comes back unchanged, with its part candidates and state, and the one try is used. A recognizer error is a real error (429 / 502 / 504) and the card is unchanged. The crop is not stored. 409 `decision_not_allowed` for a decided card, a piece, a card that is already a minifig, or a card that has had its one try (including a parallel tap while the first is out). A tap, with any key, while another search for the same card is still out (under 30 s, on any server instance) is 409 `fig_in_flight` (tap again in a moment); it takes no slot and makes no call. If the card is decided while the search is out, the answer is 409 and the card is unchanged.",
         "parameters": [
           {
             "schema": {
@@ -3476,7 +3476,7 @@
           "scanner-minifigs"
         ],
         "summary": "Undo part out",
-        "description": "Puts a parted-out fig back to undecided and removes the piece cards its part-out made (they leave every list, count, lot, find, summary and export; the event log keeps them). Only while none of those pieces is decided: else 409 `pieces_decided` with `decided`, `total` and `first_card_id`. 409 `not_a_minifig`, or `decision_not_allowed` when the fig is not parted out. A device cannot do this through the event log.",
+        "description": "Puts a parted-out fig back to undecided and removes the piece cards its part-out made (they leave every list, count, lot, find, summary and export; the event log keeps them). Only while none of those pieces is decided: else 409 `pieces_decided`. 409 `not_a_minifig`, or `decision_not_allowed` when the fig is not parted out. A device cannot do this through the event log.",
         "parameters": [
           {
             "schema": {
@@ -4691,7 +4691,7 @@
             "maxLength": 128,
             "pattern": "^(?=[\\s\\S]*\\S)(?:[^\\x00-\\x09\\x0B-\\x1F\\x7F-\\x9F\\xAD\\u061C\\u115F\\u1160\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u206F\\u3164\\uFE00-\\uFE0F\\uFEFF\\uFFA0\\uFFF9-\\uFFFC\\uFDD0-\\uFDEF\\uFFFE\\uFFFF\\uD800-\\uDFFF]|(?!\\uDB40[\\uDC00-\\uDC7F\\uDD00-\\uDDEF])[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]|\\r\\n)+$",
             "example": "Shelf 3 / Row (A)",
-            "description": "Defaults to the photo's drawer, then the current drawer, when absent. 1-128 code points with at least one non-space character; spaces, punctuation and LF are allowed (CR only as part of CRLF); other control characters, characters that reorder, hide or fake text (bidi marks and overrides, zero-width and format characters, fillers, variation selectors, tag characters), noncharacters and lone surrogates are refused, so an invisible-only code is refused too. Stored exactly as sent and matched by its key (`ScannerDrawerCode`). Too long or invalid answers 400 `invalid_request` with `errors[].code` `drawer_code_too_long`, `drawer_code_invalid_character` or `drawer_code_blank`; it never falls back to the current drawer."
+            "description": "Defaults to the photo's drawer, then the current drawer, when absent. 1-128 code points with at least one non-space character; spaces, punctuation and LF are allowed (CR only as part of CRLF); other control characters, characters that reorder, hide or fake text (bidi marks and overrides, zero-width and format characters, fillers, variation selectors, tag characters), noncharacters and lone surrogates are refused, so an invisible-only code is refused too. Stored exactly as sent and matched by its key (`ScannerDrawerCode`). Too long or invalid answers a 400 field error under the drawer-code field (too long, a character that can't be used, or blank); it never falls back to the current drawer."
           },
           "kind": {
             "type": "string",
@@ -5805,14 +5805,15 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ScannerBadge"
-            }
+            },
+            "description": "Badge ids in display order (most important first): the same order as `badge_details`, matched by position (`badges[i]` is `badge_details[i].id`)."
           },
           "badge_details": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ScannerBadgeInfo"
             },
-            "description": "The same badges as `badges`, with their display text, in display order (most important first). The same objects as GET /scanner/badges, so a client need not join the two."
+            "description": "The same badges as `badges`, with their display text, in display order (most important first), matched by position: `badge_details[i].id` is `badges[i]`. The same objects as GET /scanner/badges, so a client need not join the two."
           },
           "allowed_decisions": {
             "type": "array",
@@ -6719,7 +6720,7 @@
             "maxLength": 128,
             "pattern": "^(?=[\\s\\S]*\\S)(?:[^\\x00-\\x09\\x0B-\\x1F\\x7F-\\x9F\\xAD\\u061C\\u115F\\u1160\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u206F\\u3164\\uFE00-\\uFE0F\\uFEFF\\uFFA0\\uFFF9-\\uFFFC\\uFDD0-\\uFDEF\\uFFFE\\uFFFF\\uD800-\\uDFFF]|(?!\\uDB40[\\uDC00-\\uDC7F\\uDD00-\\uDDEF])[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]|\\r\\n)+$",
             "example": "Shelf 3 / Row (A)",
-            "description": "Any case. 1-128 code points with at least one non-space character; spaces, punctuation and LF are allowed (CR only as part of CRLF); other control characters, characters that reorder, hide or fake text (bidi marks and overrides, zero-width and format characters, fillers, variation selectors, tag characters), noncharacters and lone surrogates are refused, so an invisible-only code is refused too. Stored exactly as sent and matched by its key (`ScannerDrawerCode`). Too long or invalid answers 400 `invalid_request` with `errors[].code` `drawer_code_too_long`, `drawer_code_invalid_character` or `drawer_code_blank`; it never falls back to the current drawer."
+            "description": "Any case. 1-128 code points with at least one non-space character; spaces, punctuation and LF are allowed (CR only as part of CRLF); other control characters, characters that reorder, hide or fake text (bidi marks and overrides, zero-width and format characters, fillers, variation selectors, tag characters), noncharacters and lone surrogates are refused, so an invisible-only code is refused too. Stored exactly as sent and matched by its key (`ScannerDrawerCode`). Too long or invalid answers a 400 field error under the drawer-code field (too long, a character that can't be used, or blank); it never falls back to the current drawer."
           }
         },
         "required": [
@@ -6770,7 +6771,7 @@
             "maxLength": 128,
             "pattern": "^(?=[\\s\\S]*\\S)(?:[^\\x00-\\x09\\x0B-\\x1F\\x7F-\\x9F\\xAD\\u061C\\u115F\\u1160\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u206F\\u3164\\uFE00-\\uFE0F\\uFEFF\\uFFA0\\uFFF9-\\uFFFC\\uFDD0-\\uFDEF\\uFFFE\\uFFFF\\uD800-\\uDFFF]|(?!\\uDB40[\\uDC00-\\uDC7F\\uDD00-\\uDDEF])[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]|\\r\\n)+$",
             "example": "Shelf 3 / Row (A)",
-            "description": "Defaults to the current drawer when absent. 1-128 code points with at least one non-space character; spaces, punctuation and LF are allowed (CR only as part of CRLF); other control characters, characters that reorder, hide or fake text (bidi marks and overrides, zero-width and format characters, fillers, variation selectors, tag characters), noncharacters and lone surrogates are refused, so an invisible-only code is refused too. Stored exactly as sent and matched by its key (`ScannerDrawerCode`). Too long or invalid answers 400 `invalid_request` with `errors[].code` `drawer_code_too_long`, `drawer_code_invalid_character` or `drawer_code_blank`; it never falls back to the current drawer."
+            "description": "Defaults to the current drawer when absent. 1-128 code points with at least one non-space character; spaces, punctuation and LF are allowed (CR only as part of CRLF); other control characters, characters that reorder, hide or fake text (bidi marks and overrides, zero-width and format characters, fillers, variation selectors, tag characters), noncharacters and lone surrogates are refused, so an invisible-only code is refused too. Stored exactly as sent and matched by its key (`ScannerDrawerCode`). Too long or invalid answers a 400 field error under the drawer-code field (too long, a character that can't be used, or blank); it never falls back to the current drawer."
           },
           "boxes": {
             "type": "integer",
