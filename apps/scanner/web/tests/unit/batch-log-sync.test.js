@@ -37,3 +37,22 @@ describe('signed out uses the shared isSignedOut check (C1): never "gone" when /
   });
 });
 
+
+describe('a 403 on the sync pull step goes through isSignedOut (A&S #61 review L1)', () => {
+  it('pull 403 with /me refused too: signed out, never gone, and a change made then stays in the outbox', async () => {
+    const srv = fakeServer(); const log = await open(srv, memOutbox());
+    srv.api.listEvents = async () => ({ok: false, status: 403, problem: {code: 'forbidden'}});
+    srv.api.getMe = async () => ({ok: false, status: 403, problem: {code: 'forbidden'}});
+    await log.retryNow();
+    expect(log.status()).toMatchObject({gone: false, signedOut: true});
+    await log.append('drawer.opened', {code: 'h1'}); await tick();
+    expect(log.status()).toMatchObject({gone: false, signedOut: true, pending: 1});
+    expect(syncText(log.status())).toMatchObject({signIn: true, text: 'Signed out · 1 change waiting, kept on this device'});
+  });
+  it('pull 403 with /me 200 is gone (no access to this batch), not signed out', async () => {
+    const srv = fakeServer(); const log = await open(srv, memOutbox());
+    srv.api.listEvents = async () => ({ok: false, status: 403, problem: {code: 'forbidden'}});
+    await log.retryNow();
+    expect(log.status()).toMatchObject({gone: true, signedOut: false});
+  });
+});

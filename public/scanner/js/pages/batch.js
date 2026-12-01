@@ -6,6 +6,7 @@ import {getBatch, holdFig, partOutFig, undoPartOut, useForFig, reason, stickyAct
 import {missingFrom} from '../ui/fig-match.js';
 import {keepPlan, LANDED} from '../action-retry.js';
 import {createFigNamer, stayedPart, NO_FIG} from '../fig-name.js';
+import {figSay} from '../fig-say.js';
 import {openBatchLog} from '../batch-log.js';
 import {drawerCodeProblem, drawerKey, drawerLabel} from '../shared/reducer.js';
 import {gatePanel, isSignedOut, whoAmI} from '../ui/gate.js';
@@ -108,6 +109,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
       (was && slots.finished.querySelector(`${was}:not([disabled])`) || slots.finished.querySelector('#finished-h'))?.focus();
     }
     form.hidden = !!ro;
+    status.hidden = !!ro; // the drawer status line is only for someone who can open drawers
     dockSlot.hidden = !!ro;
     if (!ro) dock.render(); else dock.stop();
     swap('sync', JSON.stringify(syncText(s)), slots.sync, () => syncLine(s));
@@ -191,20 +193,12 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     if (stayedPart(r)) { figTried.add(c.id); figNotes[c.id] = NO_FIG; await store.refresh(); render(); return; }
     if (!r.ok) {
       figNotes[c.id] = r.problem?.code === 'timeout' ? 'Slow connection, still saving. Try again.'
-        : r.status === 0 ? 'Naming this as a minifig needs the server. Try again when you are back online.' : figSay(r);
+        : r.status === 0 ? 'Naming this as a minifig needs the server. Try again when you are back online.' : await figSay(r);
       render(); return;
     }
     await store.refresh(); log.sync(); openId = c.id; render(); focusCard(c.id);
   }
 
-  // Part out and Hold are their own routes: the event log refuses a decision that carries held, or that makes new cards (route_only).
-  const FIG_PROBLEM = {
-    not_a_minifig: 'This card is not a minifig.',
-    decision_not_allowed: 'That choice is not allowed for this card right now.',
-    fig_in_flight: 'Still looking for a minifig. Wait a moment, then tap again.',
-    invalid_request: 'This fig has no known pieces, so it cannot be parted out.',
-    no_fig_match: 'This piece no longer finishes that held fig. Keep it as a part or set it aside.',
-  };
   const moreOpen = new Set(); // screen-only: opening the all-colors grid writes nothing; picking a color closes it
   const piecesOpen = new Set(); // screen-only: opening a fig's piece list writes nothing (L-54)
   const holdOpen = new Map(); // screen-only: card id → the chosen missing-piece indexes, until Hold is tapped (L-56)
@@ -214,19 +208,15 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
   const nameFig = createFigNamer({landed: cid => landed('as-fig', cid)()});
   const freshCard = async cid => { await store.refresh(); return store.list().find(x => x.id === cid); };
   const landed = (name, cid) => async () => LANDED[name](await freshCard(cid));
-  const figSay = r => (r.problem?.code === 'timeout' ? reason(r)
-    : r.problem?.code === 'pieces_decided' ? `Some of this fig's pieces are already decided (${r.problem.decided} of ${r.problem.total} pieces). Reopen them first, then undo.`
-    : r.status === 0 ? 'Parting out and holding need the server. Try again when you are back online.'
-    : r.status === 401 ? 'You are signed out. Sign in again, then try again.' : FIG_PROBLEM[r.problem?.code] ?? `That didn't work. ${reason(r)}`);
   async function figRoute(c, name, run, focusOf) {
     if (figBusy) return;
     const act = stick(name, c.id);
-    if (!log.status().online) { figNotes[c.id] = figSay({status: 0}); render(); return; }
+    if (!log.status().online) { figNotes[c.id] = await figSay({status: 0}); render(); return; }
     figBusy = c.id; delete figNotes[c.id]; render();
     const r = await act.run(run, landed(name, c.id));
     figBusy = null;
     if (r.already || r.ok) { sticks.delete(`${name}:${c.id}`); holdOpen.delete(c.id); }
-    if (!r.ok) { figNotes[c.id] = figSay(r); render(); return; }
+    if (!r.ok) { figNotes[c.id] = await figSay(r); render(); return; }
     await store.refresh();
     log.sync();
     const focus = focusOf?.(r);
