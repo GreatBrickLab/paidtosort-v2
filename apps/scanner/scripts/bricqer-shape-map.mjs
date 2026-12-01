@@ -1,30 +1,25 @@
 #!/usr/bin/env node
 // Generates slices/bricqer-shape-map.md (platform job P, map file): every old -> new path, field, query parameter, enum
 // value and error in the v2 scanner contract, one per line, so the review can check the rename one to one.
-// Usage: node scripts/bricqer-shape-map.mjs --codes codes.txt [--client public/scanner/js] [--sources "text"] spec1.json [spec2.json ...] > slices/bricqer-shape-map.md
+// Usage (repo root): npx tsx apps/scanner/scripts/bricqer-shape-map.mjs --codes codes.txt [--client public/scanner/js] [--sources "text"] spec1.json [spec2.json ...] > apps/scanner/slices/bricqer-shape-map.md
+// Single source (API Manager #66 F7): every rename rule, error body and branched 409 comes from src/platform/shape.ts and
+// src/platform/edge.ts (publicEnum, eventNew, newPath, camel, BRANCHED_409, drfError, INVALID_PAGE); this file keeps no copy
+// of them, only the prose around them. tests/shape-map.test.ts checks the committed map is exactly what this makes.
 // Several specs may be given (for example main plus the open PRs' heads); the map is their union. Mechanical rules from
 // API-STANDARDS-BRICQER-ALIGNED Rev 7 §1, §3, §5, §6, with the P addenda: rulings O-1 to O-9 (addendum 6) and A&S's
 // C1-C10 (addendum 7, which wins). Values the rules can't place are flagged FLAG for the API Manager. Also lists every client
 // place that reads an error-body member (`--client <dir>`), since those switch to status plus field key in P.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { BRANCHED_409, camel, eventNew, newPath, publicEnum } from '../src/platform/shape';
+import { INVALID_PAGE, drfError } from '../src/platform/edge';
 
-const args = process.argv.slice(2);
-let codesFile = null; let sources = null; let clientDir = null; const specs = [];
-for (let i = 0; i < args.length; i++) if (args[i] === '--codes') codesFile = args[++i]; else if (args[i] === '--sources') sources = args[++i]; else if (args[i] === '--client') clientDir = args[++i]; else specs.push(args[i]);
-if (!specs.length) { console.error('give at least one spec'); process.exit(2); }
+/** The map as a string. specs: file paths; codesFile, clientDir: paths (clientDir optional); sources: header text. */
+export function buildMap({ specs, codesFile = null, clientDir = null, sources = null }) {
 const docs = specs.map((f) => JSON.parse(readFileSync(f, 'utf8')));
 
-const SINGULAR = { batches: 'batch', cards: 'card', drawers: 'drawer', photos: 'photo', exports: 'export', events: 'event', finds: 'find', badges: 'badge' };
-const camel = (s) => s.replace(/[_-]([a-z0-9])/g, (_, c) => c.toUpperCase());
-const SCOPES = /^[a-z_]+:[a-z_]+$/; // scope strings stay (C1)
-const upper = (v) => v.toUpperCase().replace(/[-.\s]/g, '_');
-
-// ---------- paths ----------
-const newPath = (p) => {
-  if (p.endsWith('/openapi.json')) return p; // O-1: a file, kept as is with no trailing slash
-  return `${p.split('/').map((seg) => SINGULAR[seg] ?? seg).join('/')}/`;
-};
+// ---------- paths (shape.ts newPath; O-1 keeps openapi.json) ----------
 const paths = new Map(); // "METHOD old" -> {new, opId}
 const params = new Map(); // "query name" -> {ops, schema} (schema may be a $ref; deref'd when listed)
 for (const d of docs) for (const [p, item] of Object.entries(d.paths)) for (const [m, op] of Object.entries(item)) {
@@ -66,21 +61,14 @@ function fieldNew(name, where, sub) {
   if (where === 'ScannerMe' && name === 'store_known') return 'storeKnown (C1)';
   return camel(name);
 }
-/** O-9: `card.parted_out` -> `scanner:cardPartedOut`. */
-const eventNew = (v) => `scanner:${v.split(/[._]/).map((w, i) => (i ? w[0].toUpperCase() + w.slice(1) : w)).join('')}`;
+/** The public spelling is shape.ts `publicEnum` (the same call the edge makes); this only labels the result. */
 function enumNew(v, where) {
-  const keep = (why) => ({ neu: v, token: why });
   if (/\.object$/.test(where)) return { neu: '(removed with `object`)', token: '' };
   if (where.startsWith('Problem.')) return { neu: '(removed: DRF error body, O-5)', token: '' };
-  if (v.length === 1) return keep('single-letter domain code');
-  if (SCOPES.test(v)) return keep('scope name');
-  if (/\.currency$/.test(where)) return keep('outside code (ISO 4217)');
-  if (/format$/i.test(where)) return keep('`format` value');
-  if (/Version$|algo/i.test(where)) return keep('identifier value');
-  if (/EventType$/.test(where)) { const n = eventNew(v); events.set(v, n); return { neu: n, token: '' }; }
-  if (/\.tone$/.test(where)) return keep('presentation token, like the icon (ruling 2)');
-  if (/key\.mode$/.test(where)) return keep('key environment token (ruling 1; A&S: from the stored key record, never the request)');
-  return { neu: upper(v), token: '' };
+  const neu = publicEnum(where, v);
+  if (neu === eventNew(v)) events.set(v, neu);
+  const token = neu === v ? 'unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5)' : neu === camel(v) ? 'camelCase: a field name, spelled like the field (N5)' : '';
+  return { neu, token };
 }
 for (const d of docs) for (const [name, s] of Object.entries(d.components.schemas)) walk(d, s, name);
 // inline request bodies and responses on operations
@@ -93,44 +81,41 @@ for (const d of docs) for (const [p, item] of Object.entries(d.paths)) for (cons
 // ---------- errors (O-5 and O-6 as amended by addendum 7, C1-C10) ----------
 const codes = new Map();
 if (codesFile) for (const line of readFileSync(codesFile, 'utf8').split('\n')) { const [st, code] = line.trim().split(/\s+/); if (code) codes.set(code, codes.get(code) ?? st); }
-const NOT_AUTH = '403 `{"detail":"Authentication credentials were not provided."}`, byte-identical for every credential kind, no `WWW-Authenticate` (C2)';
-const NO_PERM = '403 `{"detail":"You do not have permission to perform this action."}`; the reason (`role`, `store`, `scope`, `owner`) goes only to the internal `denied_by` log against `x-request-id` (C3)';
-// code -> [new status and body, how a client tells it apart from other errors with that status]
-const ERR = {
-  unauthenticated: [NOT_AUTH, 'status 403, then `GET /me/` 403 (`isSignedOut`, C1)'],
-  api_key_invalid: [NOT_AUTH, 'same (C2: one body)'],
-  session_invalid: [NOT_AUTH, 'same (C2: one body)'],
-  forbidden: [NO_PERM, 'status 403 with `GET /me/` 200; screens read role and store from `/me/` (C1)'],
-  cross_origin_refused: ['403 `{"detail":"<its own same-site text>"}`, never the sign-in text', 'status 403 with `GET /me/` 200 (not signed out); never matched on text (C10)'],
-  download_not_same_origin: ['403 `{"detail":"<its own same-site text>"}`', 'as above'],
-  ambiguous_credentials: ['400 `["Send one credential: a session cookie or an API key, not both."]` (non-field list)', 'only 400 without a field key (ruling 3, A&S GO on conditions: decided on presence only, before any lookup, hash or compare; byte-identical for valid+valid, valid+bad and bad+bad; no side effects; collapses into the C2 403 if it ever moves after a credential check)'],
-  invalid_request: ['400 field-keyed `{"<field>":["<message>"]}`: camelCase body fields, snake_case query names; zod messages mapped; values echoed only for choice fields, never for key/token/password/authorization/cookie/secret or over 64 chars (C6)', 'field key'],
-  idempotency_key_missing: ['400 `{"Idempotency-Key":["This header is required."]}`', 'field key `Idempotency-Key` (ruling 4: the header name, as written)'],
-  too_many_crops: ['400 `{"crop":["Send one crop per request."]}`', 'field key `crop` (the form file field)'],
-  not_found: ['404 `{"detail":"Not found."}`, byte-identical for a missing id, another store\'s or another sorter\'s id, and unrouted `/api/v1/*` paths (JSON, not HTML) (C5)', 'status'],
-  method_not_allowed: ['405 `{"detail":"Method \\"<M>\\" not allowed."}` + `Allow` (§6.1)', 'status'],
-  body_too_large: ['413 `{"detail":"<today\'s message>"}`', 'SAME-STATUS (413)'],
-  crop_too_large: ['413 `{"crop":["<today\'s message>"]}`', 'field key `crop`'],
-  image_data_refused: ['415 `{"detail":"<today\'s message>"}`', 'SAME-STATUS (415)'],
-  unsupported_media_type: ['415 `{"detail":"Unsupported media type \\"<type>\\" in request."}` (DRF text)', 'SAME-STATUS (415)'],
-  constraint_violation: ['422 `{"detail":"<today\'s message>"}`', 'SAME-STATUS (422)'],
-  idempotency_mismatch: ['422 `{"Idempotency-Key":["<today\'s message>"]}`', 'field key `Idempotency-Key` (ruling 4)'],
-  write_conflict: ['409 `{"detail":"<today\'s message>"}` + `Retry-After`', 'the only 409 with `Retry-After` (ruling 5); api.js waits and retries (C7)'],
-  open_batch_exists: ['409 `{"batch":["<today\'s message>"]}`', 'field key `batch` (ruling 5)'],
-  cards_undecided: ['409 `{"card":["<today\'s message>"]}`', 'field key `card` (ruling 5)'],
-  pieces_decided: ['409 `{"pieces":["<message with decided and total, for display only>"]}`', 'field key `pieces` (ruling 5; counts in the text only, never parsed)'],
-  fig_in_flight: ['409 `{"fig":["<today\'s message>"]}`', 'field key `fig` (ruling 5)'],
-  retry_not_needed: ['409 `{"card":["<today\'s message>"]}`', 'field key `card` (ruling 5)'],
-  rate_limited: ['429 `{"detail":"Request was throttled. Expected available in N seconds."}` + `Retry-After`; `RateLimit-*` kept (addendum 1 §2, C7)', 'SAME-STATUS (429); clients only wait on `Retry-After`'],
-  id_service_busy: ['429 `{"detail":"<today\'s message>"}` + `Retry-After`; `card_id` dropped (the client keys the retry on the card id in its own request path)', 'SAME-STATUS (429); clients only wait on `Retry-After`'],
-  id_service_error: ['502 `{"detail":"<today\'s message>"}`', 'status'],
-  id_service_timeout: ['504 `{"detail":"<today\'s message>"}`', 'status'],
-  internal: ['500 `{"detail":"<today\'s message>"}`', 'status'],
-  catalog_not_configured: ['503 `{"detail":"<today\'s message>"}` + `Retry-After` (C7)', 'SAME-STATUS (503)'],
-  recognizer_not_configured: ['503 `{"detail":"<today\'s message>"}` + `Retry-After` (C7)', 'SAME-STATUS (503)'],
-  decision_not_allowed: ['409 `{"state":["<today\'s message>"]}`', 'field key `state` (the request field)'],
+const MSG = "<today's message>";
+// Notes only (prose around a body; no body text lives here). Bodies come from edge.ts drfError, as served.
+const NOTE = {
+  unauthenticated: 'byte-identical for every credential kind, no `WWW-Authenticate` (C2)', api_key_invalid: 'same body (C2)', session_invalid: 'same body (C2)',
+  invalid_request: 'camelCase body fields, snake_case query names; zod messages mapped; values echoed only for choice fields, never for key/token/password/authorization/cookie/secret or over 64 chars (C6); a refused `page` is the 404 below',
+  not_found: 'byte-identical for a missing id, another store\'s or another sorter\'s id, and unrouted `/api/v1/*` paths (JSON, not HTML) (C5)',
+  method_not_allowed: 'fixed text, never the method echoed (A&S P condition 2), with `Allow`; after the signed-out 403 (A&S #66 ruling (a))',
+  unsupported_media_type: 'fixed text, never the content type echoed (A&S P condition 2)',
+  rate_limited: '`RateLimit-*` kept (addendum 1 §2, C7)', id_service_busy: '`card_id` dropped (the client keys the retry on the card id in its own request path)',
 };
-const errNew = (code, st) => ERR[code] ?? (st === '409' ? ['409 `{"detail":"<today\'s message>"}`', 'SAME-STATUS (409): text only, never branched on (ruling 5)'] : [`${st} \`{"detail":"<today's message>"}\``, 'status']);
+const HOW = {
+  unauthenticated: 'status 403, then `GET /me/` 403 (`isSignedOut`, C1)', api_key_invalid: 'same (C2: one body)', session_invalid: 'same (C2: one body)',
+  forbidden: 'status 403 with `GET /me/` 200; screens read role and store from `/me/` (C1)',
+  cross_origin_refused: 'status 403 with `GET /me/` 200 (not signed out); never matched on text (C10)', download_not_same_origin: 'as above',
+  idempotency_key_missing: 'field key `Idempotency-Key` (ruling 4: the header name, as written)', idempotency_mismatch: 'field key `Idempotency-Key` (ruling 4)',
+  ambiguous_credentials: 'only 400 without a field key (ruling 3, A&S GO on conditions: decided on presence only, before any lookup, hash or compare; byte-identical for valid+valid, valid+bad and bad+bad; no side effects; collapses into the C2 403 if it ever moves after a credential check)',
+};
+const opFor = (code) => { const b = BRANCHED_409[code]; return b && b.ops !== 'writes' ? b.ops[0] : 'scannerCreateBatch'; };
+const errBody = (code, st) => drfError(Number(st), { code, detail: MSG, ...(code === 'invalid_request' ? { errors: [{ field: '<field>', message: MSG }] } : {}) }, opFor(code), 'N', new Map());
+const detailOnly = new Map(); // public status -> how many codes answer with that status
+for (const [c, st] of codes) { const d = errBody(c, st); detailOnly.set(d.status, (detailOnly.get(d.status) ?? 0) + 1); }
+function errNew(code, st) {
+  const d = errBody(code, st);
+  let body = `${d.status} \`${JSON.stringify(d.body)}\``;
+  if (d.retryAfter) body += ' + `Retry-After`';
+  if (d.deniedBy) body += '; the reason goes only to the internal `denied_by` log line against `x-request-id` (C3)';
+  if (NOTE[code]) body += `; ${NOTE[code]}`;
+  const key = Array.isArray(d.body) ? null : Object.keys(d.body)[0];
+  const how = HOW[code] ?? (key === null ? 'only 400 without a field key'
+    : key !== 'detail' ? `field key \`${key}\`${BRANCHED_409[code] ? ' (ruling 5)' : ''}`
+    : code === 'write_conflict' ? 'the only 409 with `Retry-After` (ruling 5); api.js waits and retries (C7)'
+    : d.retryAfter ? `SAME-STATUS (${d.status}); clients only wait on \`Retry-After\``
+    : (detailOnly.get(d.status) ?? 0) > 1 ? `SAME-STATUS (${d.status})${d.status === 409 ? ': text only, never branched on (ruling 5)' : ''}` : 'status');
+  return [body, how];
+}
 // Extra members clients use today (O-5: dropped; each needs a ruling or a field key)
 const EXTRA = { open_batch_exists: '`batch_id` dropped: new-batch.js finds the open batch with `GET batch/?owner=ME&status=OPEN`', cards_undecided: '`first_card_id`, `count` dropped: finish-flow gets the first undecided card with `GET batch/{id}/card/?state=UNDECIDED` (first result in the list order)',
   pieces_decided: '`decided`, `total` dropped: in the message text only; a card re-read gives the numbers', write_conflict: '`retry_after_s` dropped (`Retry-After` only, C7)', batch_event_limit: '`limit` dropped', retry_not_needed: '`card_id` dropped: the card id is in the request path', fig_in_flight: 'fig-name.js treats it as "already naming"' };
@@ -166,10 +151,10 @@ for (const [k, v] of [...params].sort()) {
   const [where, name] = k.split(' ');
   const sch = deref(docs[0], v.schema); const items = deref(docs[0], sch?.items);
   const choices = sch?.enum ?? items?.enum; // F1 (#62 review): $ref enums too (listBatches `status` is $ref ScannerBatchStatus)
-  const tok = /format/.test(name);
+  const qWhere = name === 'type' && [...v.ops].every((o) => /Events$/.test(o)) ? 'query type@events' : `query ${name}`; // as edge.ts names it
   const neu = name === 'cursor' ? '(removed) `page=N`' : name === 'limit' ? '(removed) page size fixed at 100; a `page_size` sent anyway is an unknown parameter and ignored (§3.2), so it is not documented'
     : name === 'Authorization' ? '`Api-Key <key>`' : name === 'after_seq' ? '`seq__gt` (O-3: same meaning, strictly greater; every client call moves in P, with a test)'
-    : choices ? `${name} (unchanged); values ${tok ? 'kept as tokens' : 'UPPER_CASE (O-7)'}: ${choices.map((c) => `\`${tok || c.length === 1 ? c : upper(c)}\``).join(', ')}` : `${name} (unchanged)`;
+    : choices ? `${name} (unchanged); values ${choices.every((c) => publicEnum(qWhere, c) === c) ? 'kept as tokens' : 'in their public spelling (O-7, O-9)'}: ${choices.map((c) => `\`${publicEnum(qWhere, c)}\``).join(', ')}` : `${name} (unchanged)`;
   out.push(`| ${where} \`${name}\` | ${[...v.ops].sort().join(', ')} | ${neu} |`);
 }
 out.push('| (new) query `page` | every list | 1-based page number |', '');
@@ -177,24 +162,24 @@ out.push(`## Fields (${fields.size})`, '', 'camelCase keys (§5.1); `*_cents` in
 for (const [k, v] of [...fields].sort()) out.push(`| \`${k}\` | ${v.includes(' ') ? v : `\`${v}\``} |`);
 out.push('', `## Enum values (${enums.size})`, '', 'States, kinds and choices become UPPER_CASE (§5.3). Protocol tokens and outside codes are kept as they are (O-4): scope names, `format` values, content MIME values, single-letter domain codes, identifier values, currency codes, icon tokens. Badge ids are choices, so UPPER_CASE (O-8). Event types follow O-9.', '', '| where | old | new | kept as token |', '|---|---|---|---|');
 for (const [k, v] of [...enums].sort()) { const [w, old] = k.split('\t'); out.push(`| \`${w}\` | \`${old}\` | ${v.neu.includes(' ') ? v.neu : `\`${v.neu}\``} | ${v.token} |`); }
-out.push('', `## Event types (${events.size}, O-9)`, '', '`<area>:<camelVerb>` with the app as the area. The same names go in the events list `type`, its filter and any later SSE stream. Stored event rows keep today\'s values; the mapping is at the API edge.', '', '| old | new |', '|---|---|');
+out.push('', `## Event types (${events.size}, O-9)`, '', '`<area>:<camelVerb>` with the app as the area. The same names go in the events list `type`, its filter and any later SSE stream. Stored event rows keep today\'s values; the mapping is at the API edge. The request `events[].type` list is extensible (N11): it names the 7 device types, and any other type still answers 200 with that event in `rejected` (`ROUTE_ONLY` or `UNKNOWN_EVENT_TYPE`), so clients must accept types they do not know.', '', '| old | new |', '|---|---|');
 for (const [o, n] of [...events].sort()) out.push(`| \`${o}\` | \`${n}\` |`);
 out.push('', `## Errors (${codes.size})`, '', 'Codes from `slices/bricqer-shape-map-codes.txt` (every `problem(status, code)` call and registered problem title in `apps/scanner/src`). Bodies become exactly DRF: `{"detail":...}`, `{"<field>":[...]}` or `[...]`, with no other keys (O-5). Clients switch on status plus field key, never on `code` (gone) or `detail` text (C10).', '', '| old code | old status | new status and body | told apart by | extra members today (dropped) |', '|---|---|---|---|---|');
 for (const [c, st] of [...codes].sort()) { const [b, t] = errNew(c, st); out.push(`| \`${c}\` | ${st} | ${b} | ${t} | ${EXTRA[c] ?? ''} |`); }
 out.push('| drawer-code reasons (`drawer_code_too_long`, `drawer_code_invalid_character`, `drawer_code_blank`, L-64) | 400 | `{"code":["<today\'s message>"]}` under the drawer-code field key; shown inline, never branched on | field key | `errors[]` |');
-out.push('| (unrouted `/api/v1/*` path) | 404 | `{"detail":"Not found."}` JSON (C5) | status | |', '');
+out.push(`| (unrouted \`/api/v1/*\` path) | 404 | 404 \`${JSON.stringify(drfError(404, {}, '', null, new Map()).body)}\` JSON (C5) | status | |`);
+{ const d = drfError(400, { errors: [{ field: 'query.page', message: MSG }] }, '', null, new Map()); out.push(`| (a \`page\` the list refuses: 0, not a number, over 100000; or past the end) | 400 (\`query.page\`) | ${d.status} \`${JSON.stringify(d.body)}\`, only after auth, role and store (A&S #66 B3) | status | |`, ''); }
+if (JSON.stringify(drfError(400, { errors: [{ field: 'query.page' }] }, '', null, new Map()).body) !== JSON.stringify(INVALID_PAGE)) throw new Error('INVALID_PAGE drift');
 const groups = new Map();
 for (const [c, st] of codes) { const [b, t] = errNew(c, st); if (t.startsWith('SAME-STATUS')) { const s2 = b.slice(0, 3); groups.set(s2, [...(groups.get(s2) ?? []), c]); } }
 out.push('## Same-status errors (ruling 5, API Manager review of #62)', '', 'Only six 409s are branched on by screens, each told apart by status plus field key (or `Retry-After`). Everything else below is `{"detail":...}` only: screens show the text and never branch (C10); 429 and 503 wait on `Retry-After`. Rule for later codes: within one operation no two 409s share a field key, and no error body carries data the client needs; the client re-reads it with a GET. P adds one contract test per code below (status plus key) and a check that no operation has two 409s with the same key.', '', '| code | operation | told apart by | client action |', '|---|---|---|---|');
-const BRANCH = [
-  ['write_conflict', 'any write', '409 + `Retry-After` (the only 409 that sends it)', 'api.js waits and retries with the same Idempotency-Key (C7)'],
-  ['open_batch_exists', 'POST `batch/`', '`{"batch":[...]}`', 'new-batch.js finds the open batch with `GET batch/?owner=ME&status=OPEN`'],
-  ['cards_undecided', 'POST `batch/{batch_id}/finish/`', '`{"card":[...]}`', 'finish-flow gets the first undecided card with `GET batch/{batch_id}/card/?state=UNDECIDED`'],
-  ['pieces_decided', 'POST `card/{card_id}/part-out/`', '`{"pieces":[...]}` (the request field)', 'shows the text; decided and total are in the text only, never parsed'],
-  ['fig_in_flight', 'POST `card/{card_id}/as-fig/`', '`{"fig":[...]}`', 'fig-name.js treats it as "already naming"'],
-  ['retry_not_needed', 'POST `card/{card_id}/identify/`', '`{"card":[...]}`', 'identify-queue marks the job done (the card id is in its own path)'],
-];
-for (const [c, op, key, act] of BRANCH) out.push(`| \`${c}\` | ${op} | ${key} | ${act} |`);
+// From shape.ts BRANCHED_409 (the table drfError uses): operations, field key and client action.
+const opPath = (opId) => [...paths.values()].find((v) => v.op === opId)?.neu.replace('/api/v1/scanner/', '') ?? opId;
+for (const [c, b] of Object.entries(BRANCHED_409)) {
+  const d = drfError(409, { code: c }, opFor(c), 'N', new Map());
+  out.push(`| \`${c}\` | ${b.ops === 'writes' ? 'any write' : b.ops.map((o) => `\`${opPath(o)}\``).join(', ')} | ${b.key ? `\`${JSON.stringify(d.body)}\`` : '409 + `Retry-After` (the only 409 that sends it)'} | ${b.client} |`);
+}
+
 out.push('', '| status | detail-only codes | client action |', '|---|---|---|');
 for (const [s2, cs] of [...groups].sort()) out.push(`| ${s2} | ${cs.sort().map((c) => `\`${c}\``).join(', ')} | ${['429', '503'].includes(s2) ? 'wait on `Retry-After`, then retry' : 'show the text; never branch'} |`);
 out.push('');
@@ -230,4 +215,13 @@ out.push('## Open-item rulings (API Manager review of #62)', '',
   '4. `idempotency_key_missing` (400) and `idempotency_mismatch` (422): `Idempotency-Key` is the field key for both.',
   '5. Same-status errors: only the six 409s above are told apart; see that section.', '');
 if (flags.length) out.push(`## Still open (FLAG, ${flags.length})`, '', ...flags.map((f) => `- ${f}`), '');
-process.stdout.write(out.join('\n'));
+return out.join('\n');
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  const args = process.argv.slice(2);
+  let codesFile = null; let sources = null; let clientDir = null; const specs = [];
+  for (let i = 0; i < args.length; i++) if (args[i] === '--codes') codesFile = args[++i]; else if (args[i] === '--sources') sources = args[++i]; else if (args[i] === '--client') clientDir = args[++i]; else specs.push(args[i]);
+  if (!specs.length) { console.error('give at least one spec'); process.exit(2); }
+  process.stdout.write(buildMap({ specs, codesFile, clientDir, sources }));
+}

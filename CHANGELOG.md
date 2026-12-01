@@ -72,3 +72,6 @@ each day.
   HEAD `/me/` gated like every route (only GET `/me/` is exempt, LOCKED L-65 amended) and no CORS; a bad or past-the-end
   `?page` is the 404 "Invalid page." only after auth, role and store; on Pages the `denied_by` line is kept. Phone-link
   refusal order recorded in ROADMAP.md. Asset version `?v=20261201-1`. No D1 change.
+  The rename map (`slices/bricqer-shape-map.md`) is now generated from the edge's own rules in `shape.ts` and `edge.ts`
+  (API Manager F7), with a test that the committed map matches; that fixed four stale rows (card.edited field names, the
+  fixed 405 and 415 texts, pieces_decided on undo-part-out) and a few more bodies the old copy had wrong.

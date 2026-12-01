@@ -66,14 +66,14 @@ Query names stay snake_case (§5.1). Cursor paging becomes page numbers (§3.1-3
 | query `after_seq` | scannerListBatchEvents | `seq__gt` (O-3: same meaning, strictly greater; every client call moves in P, with a test) |
 | query `cursor` | scannerListBatchEvents, scannerListBatches, scannerListCards, scannerListDrawers, scannerListFinds | (removed) `page=N` |
 | query `drawer` | scannerListCards | drawer (unchanged) |
-| query `expand[]` | scannerGetBatch | expand[] (unchanged); values UPPER_CASE (O-7): `DRAWERS`, `CARDS` |
-| query `include[]` | scannerGetBatch, scannerGetCard, scannerListCards | include[] (unchanged); values UPPER_CASE (O-7): `VALUES` |
+| query `expand[]` | scannerGetBatch | expand[] (unchanged); values in their public spelling (O-7, O-9): `DRAWERS`, `CARDS` |
+| query `include[]` | scannerGetBatch, scannerGetCard, scannerListCards | include[] (unchanged); values in their public spelling (O-7, O-9): `VALUES` |
 | query `limit` | scannerListBatchEvents, scannerListBatches, scannerListCards, scannerListDrawers, scannerListFinds | (removed) page size fixed at 100; a `page_size` sent anyway is an unknown parameter and ignored (§3.2), so it is not documented |
-| query `owner` | scannerListBatches | owner (unchanged); values UPPER_CASE (O-7): `ME`, `ALL` |
+| query `owner` | scannerListBatches | owner (unchanged); values in their public spelling (O-7, O-9): `ME`, `ALL` |
 | query `page` | scannerListBatchEvents, scannerListBatches, scannerListCards, scannerListDrawers, scannerListFinds | page (unchanged) |
-| query `state` | scannerListCards | state (unchanged); values UPPER_CASE (O-7): `UNDECIDED`, `DECIDED`, `IDENTIFYING`, `PENDING`, `CHECK_BY_HAND`, `NO_MATCH`, `ERROR`, `APPROVED`, `DROPPED`, `SET_ASIDE`, `UNKNOWN`, `PARTED_OUT` |
-| query `status` | scannerListBatches | status (unchanged); values UPPER_CASE (O-7): `OPEN`, `FINISHED`, `PROCESSED` |
-| query `type` | scannerListFinds | type (unchanged); values UPPER_CASE (O-7): `HELD`, `PARTS_WE_NEED`, `FIG_COMPLETION` |
+| query `state` | scannerListCards | state (unchanged); values in their public spelling (O-7, O-9): `UNDECIDED`, `DECIDED`, `IDENTIFYING`, `PENDING`, `CHECK_BY_HAND`, `NO_MATCH`, `ERROR`, `APPROVED`, `DROPPED`, `SET_ASIDE`, `UNKNOWN`, `PARTED_OUT` |
+| query `status` | scannerListBatches | status (unchanged); values in their public spelling (O-7, O-9): `OPEN`, `FINISHED`, `PROCESSED` |
+| query `type` | scannerListFinds | type (unchanged); values in their public spelling (O-7, O-9): `HELD`, `PARTS_WE_NEED`, `FIG_COMPLETION` |
 | (new) query `page` | every list | 1-based page number |
 
 ## Fields (380)
@@ -469,11 +469,11 @@ States, kinds and choices become UPPER_CASE (§5.3). Protocol tokens and outside
 
 | where | old | new | kept as token |
 |---|---|---|---|
-| `ApiKeyScope` | `batches:process` | `batches:process` | scope name |
-| `ApiKeyScope` | `batches:read` | `batches:read` | scope name |
-| `ApiKeyScope` | `batches:read_all` | `batches:read_all` | scope name |
-| `ApiKeyScope` | `exports:create` | `exports:create` | scope name |
-| `ApiKeyScope` | `scan:write` | `scan:write` | scope name |
+| `ApiKeyScope` | `batches:process` | `batches:process` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
+| `ApiKeyScope` | `batches:read` | `batches:read` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
+| `ApiKeyScope` | `batches:read_all` | `batches:read_all` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
+| `ApiKeyScope` | `exports:create` | `exports:create` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
+| `ApiKeyScope` | `scan:write` | `scan:write` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
 | `Problem.limit` | `global_hourly` | (removed: DRF error body, O-5) |  |
 | `Problem.limit` | `global_minute` | (removed: DRF error body, O-5) |  |
 | `Problem.limit` | `hourly` | (removed: DRF error body, O-5) |  |
@@ -510,26 +510,26 @@ States, kinds and choices become UPPER_CASE (§5.3). Protocol tokens and outside
 | `ScannerBadge` | `rare_20` | `RARE_20` |  |
 | `ScannerBadge` | `rare_5` | `RARE_5` |  |
 | `ScannerBadge` | `wanted` | `WANTED` |  |
-| `ScannerBadgeInfo.tone` | `attention` | `attention` | presentation token, like the icon (ruling 2) |
-| `ScannerBadgeInfo.tone` | `info` | `info` | presentation token, like the icon (ruling 2) |
-| `ScannerBadgeInfo.tone` | `rare` | `rare` | presentation token, like the icon (ruling 2) |
-| `ScannerBadgeInfo.tone` | `success` | `success` | presentation token, like the icon (ruling 2) |
-| `ScannerBadgeInfo.tone` | `wanted` | `wanted` | presentation token, like the icon (ruling 2) |
+| `ScannerBadgeInfo.tone` | `attention` | `attention` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
+| `ScannerBadgeInfo.tone` | `info` | `info` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
+| `ScannerBadgeInfo.tone` | `rare` | `rare` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
+| `ScannerBadgeInfo.tone` | `success` | `success` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
+| `ScannerBadgeInfo.tone` | `wanted` | `wanted` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
 | `ScannerBadgeInfoList.object` | `list` | (removed with `object`) |  |
-| `ScannerBatch.currency` | `USD` | `USD` | outside code (ISO 4217) |
+| `ScannerBatch.currency` | `USD` | `USD` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
 | `ScannerBatch.object` | `batch` | (removed with `object`) |  |
 | `ScannerBatchList.object` | `list` | (removed with `object`) |  |
 | `ScannerBatchStatus` | `finished` | `FINISHED` |  |
 | `ScannerBatchStatus` | `open` | `OPEN` |  |
 | `ScannerBatchStatus` | `processed` | `PROCESSED` |  |
-| `ScannerCandidate.item_type` | `M` | `M` | single-letter domain code |
-| `ScannerCandidate.item_type` | `P` | `P` | single-letter domain code |
-| `ScannerCard.currency` | `USD` | `USD` | outside code (ISO 4217) |
+| `ScannerCandidate.item_type` | `M` | `M` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
+| `ScannerCandidate.item_type` | `P` | `P` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
+| `ScannerCard.currency` | `USD` | `USD` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
 | `ScannerCard.hold_reason` | `missing_piece` | `MISSING_PIECE` |  |
 | `ScannerCard.hold_reason` | `other` | `OTHER` |  |
-| `ScannerCard.item_type` | `M` | `M` | single-letter domain code |
-| `ScannerCard.item_type` | `P` | `P` | single-letter domain code |
-| `ScannerCard.minifig.currency` | `USD` | `USD` | outside code (ISO 4217) |
+| `ScannerCard.item_type` | `M` | `M` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
+| `ScannerCard.item_type` | `P` | `P` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
+| `ScannerCard.minifig.currency` | `USD` | `USD` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
 | `ScannerCard.minifig.order_suggestion` | `order_piece` | `ORDER_PIECE` |  |
 | `ScannerCard.minifig.order_suggestion` | `part_out` | `PART_OUT` |  |
 | `ScannerCard.minifig.suggestion` | `keep` | `KEEP` |  |
@@ -540,11 +540,11 @@ States, kinds and choices become UPPER_CASE (§5.3). Protocol tokens and outside
 | `ScannerCard.object` | `card` | (removed with `object`) |  |
 | `ScannerCardAddedPayload.kind` | `fig` | `FIG` |  |
 | `ScannerCardAddedPayload.kind` | `part` | `PART` |  |
-| `ScannerCardEditedPayload.field` | `color_id` | `COLOR_ID` |  |
-| `ScannerCardEditedPayload.field` | `note` | `NOTE` |  |
-| `ScannerCardEditedPayload.field` | `part_no` | `PART_NO` |  |
-| `ScannerCardEditedPayload.field` | `pick` | `PICK` |  |
-| `ScannerCardEditedPayload.field` | `qty` | `QTY` |  |
+| `ScannerCardEditedPayload.field` | `color_id` | `colorId` | camelCase: a field name, spelled like the field (N5) |
+| `ScannerCardEditedPayload.field` | `note` | `note` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
+| `ScannerCardEditedPayload.field` | `part_no` | `partNo` | camelCase: a field name, spelled like the field (N5) |
+| `ScannerCardEditedPayload.field` | `pick` | `pick` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
+| `ScannerCardEditedPayload.field` | `qty` | `qty` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
 | `ScannerCardList.object` | `list` | (removed with `object`) |  |
 | `ScannerCardMeta.kind` | `fig` | `FIG` |  |
 | `ScannerCardMeta.kind` | `part` | `PART` |  |
@@ -561,11 +561,11 @@ States, kinds and choices become UPPER_CASE (§5.3). Protocol tokens and outside
 | `ScannerColorSource` | `catalog` | `CATALOG` |  |
 | `ScannerColorSource` | `guess` | `GUESS` |  |
 | `ScannerColorSource` | `sorter` | `SORTER` |  |
-| `ScannerCondition` | `N` | `N` | single-letter domain code |
-| `ScannerCondition` | `U` | `U` | single-letter domain code |
-| `ScannerCreateExportRequest.format` | `bsx` | `bsx` | `format` value |
-| `ScannerCreateExportRequest.format` | `csv` | `csv` | `format` value |
-| `ScannerCreateExportRequest.format` | `json` | `json` | `format` value |
+| `ScannerCondition` | `N` | `N` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
+| `ScannerCondition` | `U` | `U` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
+| `ScannerCreateExportRequest.format` | `bsx` | `bsx` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
+| `ScannerCreateExportRequest.format` | `csv` | `csv` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
+| `ScannerCreateExportRequest.format` | `json` | `json` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
 | `ScannerDecision` | `approved` | `APPROVED` |  |
 | `ScannerDecision` | `dropped` | `DROPPED` |  |
 | `ScannerDecision` | `set_aside` | `SET_ASIDE` |  |
@@ -587,19 +587,19 @@ States, kinds and choices become UPPER_CASE (§5.3). Protocol tokens and outside
 | `ScannerEventType` | `card.updated` | `scanner:cardUpdated` |  |
 | `ScannerEventType` | `drawer.opened` | `scanner:drawerOpened` |  |
 | `ScannerEventType` | `photo.taken` | `scanner:photoTaken` |  |
-| `ScannerExport.format` | `bsx` | `bsx` | `format` value |
-| `ScannerExport.format` | `csv` | `csv` | `format` value |
-| `ScannerExport.format` | `json` | `json` | `format` value |
+| `ScannerExport.format` | `bsx` | `bsx` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
+| `ScannerExport.format` | `csv` | `csv` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
+| `ScannerExport.format` | `json` | `json` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
 | `ScannerExport.object` | `export` | (removed with `object`) |  |
-| `ScannerExportFile.lots[].item_type` | `M` | `M` | single-letter domain code |
-| `ScannerExportFile.lots[].item_type` | `P` | `P` | single-letter domain code |
+| `ScannerExportFile.lots[].item_type` | `M` | `M` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
+| `ScannerExportFile.lots[].item_type` | `P` | `P` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
 | `ScannerExportFile.object` | `export_file` | (removed with `object`) |  |
 | `ScannerFind.object` | `find` | (removed with `object`) |  |
 | `ScannerFind.type` | `fig_completion` | `FIG_COMPLETION` |  |
 | `ScannerFind.type` | `held` | `HELD` |  |
 | `ScannerFind.type` | `parts_we_need` | `PARTS_WE_NEED` |  |
 | `ScannerFindList.object` | `list` | (removed with `object`) |  |
-| `ScannerFinishSummary.currency` | `USD` | `USD` | outside code (ISO 4217) |
+| `ScannerFinishSummary.currency` | `USD` | `USD` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
 | `ScannerFinishSummary.object` | `finish_summary` | (removed with `object`) |  |
 | `ScannerHoldRequest.reason` | `missing_piece` | `MISSING_PIECE` |  |
 | `ScannerHoldRequest.reason` | `other` | `OTHER` |  |
@@ -612,8 +612,8 @@ States, kinds and choices become UPPER_CASE (§5.3). Protocol tokens and outside
 | `ScannerIdentify.status` | `identifying` | `IDENTIFYING` |  |
 | `ScannerIdentify.status` | `none` | `NONE` |  |
 | `ScannerIdentify.status` | `ok` | `OK` |  |
-| `ScannerMe.key.mode` | `live` | `live` | key environment token (ruling 1; A&S: from the stored key record, never the request) |
-| `ScannerMe.key.mode` | `test` | `test` | key environment token (ruling 1; A&S: from the stored key record, never the request) |
+| `ScannerMe.key.mode` | `live` | `live` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
+| `ScannerMe.key.mode` | `test` | `test` | unchanged: a token, outside code, single-letter code or one-word field name (O-4, N5) |
 | `ScannerMe.object` | `me` | (removed with `object`) |  |
 | `ScannerMe.user.role` | `admin` | `ADMIN` |  |
 | `ScannerMe.user.role` | `pending` | `PENDING` |  |
@@ -630,7 +630,7 @@ States, kinds and choices become UPPER_CASE (§5.3). Protocol tokens and outside
 
 ## Event types (14, O-9)
 
-`<area>:<camelVerb>` with the app as the area. The same names go in the events list `type`, its filter and any later SSE stream. Stored event rows keep today's values; the mapping is at the API edge.
+`<area>:<camelVerb>` with the app as the area. The same names go in the events list `type`, its filter and any later SSE stream. Stored event rows keep today's values; the mapping is at the API edge. The request `events[].type` list is extensible (N11): it names the 7 device types, and any other type still answers 200 with that event in `rejected` (`ROUTE_ONLY` or `UNKNOWN_EVENT_TYPE`), so clients must accept types they do not know.
 
 | old | new |
 |---|---|
@@ -655,49 +655,50 @@ Codes from `slices/bricqer-shape-map-codes.txt` (every `problem(status, code)` c
 
 | old code | old status | new status and body | told apart by | extra members today (dropped) |
 |---|---|---|---|---|
-| `ambiguous_credentials` | 400 | 400 `["Send one credential: a session cookie or an API key, not both."]` (non-field list) | only 400 without a field key (ruling 3, A&S GO on conditions: decided on presence only, before any lookup, hash or compare; byte-identical for valid+valid, valid+bad and bad+bad; no side effects; collapses into the C2 403 if it ever moves after a credential check) |  |
-| `api_key_invalid` | 401 | 403 `{"detail":"Authentication credentials were not provided."}`, byte-identical for every credential kind, no `WWW-Authenticate` (C2) | same (C2: one body) |  |
+| `ambiguous_credentials` | 400 | 400 `["Send one credential: a session cookie or an API key, not both."]` | only 400 without a field key (ruling 3, A&S GO on conditions: decided on presence only, before any lookup, hash or compare; byte-identical for valid+valid, valid+bad and bad+bad; no side effects; collapses into the C2 403 if it ever moves after a credential check) |  |
+| `api_key_invalid` | 401 | 403 `{"detail":"Authentication credentials were not provided."}`; same body (C2) | same (C2: one body) |  |
 | `batch_event_limit` | 409 | 409 `{"detail":"<today's message>"}` | SAME-STATUS (409): text only, never branched on (ruling 5) | `limit` dropped |
 | `batch_finished` | 409 | 409 `{"detail":"<today's message>"}` | SAME-STATUS (409): text only, never branched on (ruling 5) |  |
 | `batch_processed` | 409 | 409 `{"detail":"<today's message>"}` | SAME-STATUS (409): text only, never branched on (ruling 5) |  |
 | `body_too_large` | 413 | 413 `{"detail":"<today's message>"}` | SAME-STATUS (413) |  |
 | `card_decided` | 409 | 409 `{"detail":"<today's message>"}` | SAME-STATUS (409): text only, never branched on (ruling 5) |  |
-| `cards_undecided` | 409 | 409 `{"card":["<today's message>"]}` | field key `card` (ruling 5) | `first_card_id`, `count` dropped: finish-flow gets the first undecided card with `GET batch/{id}/card/?state=UNDECIDED` (first result in the list order) |
-| `catalog_not_configured` | 503 | 503 `{"detail":"<today's message>"}` + `Retry-After` (C7) | SAME-STATUS (503) |  |
+| `cards_undecided` | 409 | 409 `{"card":["Some cards still need Approve, Drop, Set aside or Unknown."]}` | field key `card` (ruling 5) | `first_card_id`, `count` dropped: finish-flow gets the first undecided card with `GET batch/{id}/card/?state=UNDECIDED` (first result in the list order) |
+| `catalog_not_configured` | 503 | 503 `{"detail":"<today's message>"}` + `Retry-After` | SAME-STATUS (503); clients only wait on `Retry-After` |  |
 | `constraint_violation` | 422 | 422 `{"detail":"<today's message>"}` | SAME-STATUS (422) |  |
 | `crop_too_large` | 413 | 413 `{"crop":["<today's message>"]}` | field key `crop` |  |
-| `cross_origin_refused` | 403 | 403 `{"detail":"<its own same-site text>"}`, never the sign-in text | status 403 with `GET /me/` 200 (not signed out); never matched on text (C10) |  |
-| `decision_not_allowed` | 409 | 409 `{"state":["<today's message>"]}` | field key `state` (the request field) |  |
-| `download_not_same_origin` | 403 | 403 `{"detail":"<its own same-site text>"}` | as above |  |
-| `fig_in_flight` | 409 | 409 `{"fig":["<today's message>"]}` | field key `fig` (ruling 5) | fig-name.js treats it as "already naming" |
-| `forbidden` | 403 | 403 `{"detail":"You do not have permission to perform this action."}`; the reason (`role`, `store`, `scope`, `owner`) goes only to the internal `denied_by` log against `x-request-id` (C3) | status 403 with `GET /me/` 200; screens read role and store from `/me/` (C1) |  |
-| `id_service_busy` | 429 | 429 `{"detail":"<today's message>"}` + `Retry-After`; `card_id` dropped (the client keys the retry on the card id in its own request path) | SAME-STATUS (429); clients only wait on `Retry-After` |  |
+| `cross_origin_refused` | 403 | 403 `{"detail":"Cross-site requests are refused."}`; the reason goes only to the internal `denied_by` log line against `x-request-id` (C3) | status 403 with `GET /me/` 200 (not signed out); never matched on text (C10) |  |
+| `decision_not_allowed` | 409 | 409 `{"detail":"<today's message>"}` | SAME-STATUS (409): text only, never branched on (ruling 5) |  |
+| `download_not_same_origin` | 403 | 403 `{"detail":"Open the batch in the scanner and download it from there."}`; the reason goes only to the internal `denied_by` log line against `x-request-id` (C3) | as above |  |
+| `fig_in_flight` | 409 | 409 `{"fig":["A minifig search for this card is already running. Wait a moment, then tap again."]}` | field key `fig` (ruling 5) | fig-name.js treats it as "already naming" |
+| `forbidden` | 403 | 403 `{"detail":"You do not have permission to perform this action."}`; the reason goes only to the internal `denied_by` log line against `x-request-id` (C3) | status 403 with `GET /me/` 200; screens read role and store from `/me/` (C1) |  |
+| `id_service_busy` | 429 | 429 `{"detail":"Request was throttled. Expected available in N seconds."}` + `Retry-After`; `card_id` dropped (the client keys the retry on the card id in its own request path) | SAME-STATUS (429); clients only wait on `Retry-After` |  |
 | `id_service_error` | 502 | 502 `{"detail":"<today's message>"}` | status |  |
 | `id_service_timeout` | 504 | 504 `{"detail":"<today's message>"}` | status |  |
-| `idempotency_key_missing` | 400 | 400 `{"Idempotency-Key":["This header is required."]}` | field key `Idempotency-Key` (ruling 4: the header name, as written) |  |
+| `idempotency_key_missing` | 400 | 400 `{"Idempotency-Key":["<today's message>"]}` | field key `Idempotency-Key` (ruling 4: the header name, as written) |  |
 | `idempotency_mismatch` | 422 | 422 `{"Idempotency-Key":["<today's message>"]}` | field key `Idempotency-Key` (ruling 4) |  |
-| `image_data_refused` | 415 | 415 `{"detail":"<today's message>"}` | SAME-STATUS (415) |  |
-| `internal` | 500 | 500 `{"detail":"<today's message>"}` | status |  |
-| `invalid_request` | 400 | 400 field-keyed `{"<field>":["<message>"]}`: camelCase body fields, snake_case query names; zod messages mapped; values echoed only for choice fields, never for key/token/password/authorization/cookie/secret or over 64 chars (C6) | field key |  |
-| `method_not_allowed` | 405 | 405 `{"detail":"Method \"<M>\" not allowed."}` + `Allow` (§6.1) | status |  |
+| `image_data_refused` | 415 | 415 `{"detail":"Unsupported media type in request."}` | SAME-STATUS (415) |  |
+| `internal` | 500 | 500 `{"detail":"A server error occurred."}` | status |  |
+| `invalid_request` | 400 | 400 `{"<field>":["<today's message>"]}`; camelCase body fields, snake_case query names; zod messages mapped; values echoed only for choice fields, never for key/token/password/authorization/cookie/secret or over 64 chars (C6); a refused `page` is the 404 below | field key `<field>` |  |
+| `method_not_allowed` | 405 | 405 `{"detail":"Method not allowed."}`; fixed text, never the method echoed (A&S P condition 2), with `Allow`; after the signed-out 403 (A&S #66 ruling (a)) | status |  |
 | `no_cards` | 409 | 409 `{"detail":"<today's message>"}` | SAME-STATUS (409): text only, never branched on (ruling 5) |  |
 | `no_drawer_open` | 409 | 409 `{"detail":"<today's message>"}` | SAME-STATUS (409): text only, never branched on (ruling 5) |  |
 | `no_fig_match` | 409 | 409 `{"detail":"<today's message>"}` | SAME-STATUS (409): text only, never branched on (ruling 5) |  |
 | `not_a_minifig` | 409 | 409 `{"detail":"<today's message>"}` | SAME-STATUS (409): text only, never branched on (ruling 5) |  |
 | `not_finished` | 409 | 409 `{"detail":"<today's message>"}` | SAME-STATUS (409): text only, never branched on (ruling 5) |  |
-| `not_found` | 404 | 404 `{"detail":"Not found."}`, byte-identical for a missing id, another store's or another sorter's id, and unrouted `/api/v1/*` paths (JSON, not HTML) (C5) | status |  |
-| `open_batch_exists` | 409 | 409 `{"batch":["<today's message>"]}` | field key `batch` (ruling 5) | `batch_id` dropped: new-batch.js finds the open batch with `GET batch/?owner=ME&status=OPEN` |
-| `pieces_decided` | 409 | 409 `{"pieces":["<message with decided and total, for display only>"]}` | field key `pieces` (ruling 5; counts in the text only, never parsed) | `decided`, `total` dropped: in the message text only; a card re-read gives the numbers |
+| `not_found` | 404 | 404 `{"detail":"Not found."}`; byte-identical for a missing id, another store's or another sorter's id, and unrouted `/api/v1/*` paths (JSON, not HTML) (C5) | status |  |
+| `open_batch_exists` | 409 | 409 `{"batch":["You already have an open batch. Resume it, or finish it first."]}` | field key `batch` (ruling 5) | `batch_id` dropped: new-batch.js finds the open batch with `GET batch/?owner=ME&status=OPEN` |
+| `pieces_decided` | 409 | 409 `{"pieces":["Some of this fig's pieces are already decided. Reopen them first, then undo."]}` | field key `pieces` (ruling 5) | `decided`, `total` dropped: in the message text only; a card re-read gives the numbers |
 | `rate_limited` | 429 | 429 `{"detail":"Request was throttled. Expected available in N seconds."}` + `Retry-After`; `RateLimit-*` kept (addendum 1 §2, C7) | SAME-STATUS (429); clients only wait on `Retry-After` |  |
-| `recognizer_not_configured` | 503 | 503 `{"detail":"<today's message>"}` + `Retry-After` (C7) | SAME-STATUS (503) |  |
-| `retry_not_needed` | 409 | 409 `{"card":["<today's message>"]}` | field key `card` (ruling 5) | `card_id` dropped: the card id is in the request path |
-| `session_invalid` | 401 | 403 `{"detail":"Authentication credentials were not provided."}`, byte-identical for every credential kind, no `WWW-Authenticate` (C2) | same (C2: one body) |  |
-| `too_many_crops` | 400 | 400 `{"crop":["Send one crop per request."]}` | field key `crop` (the form file field) |  |
-| `unauthenticated` | 401 | 403 `{"detail":"Authentication credentials were not provided."}`, byte-identical for every credential kind, no `WWW-Authenticate` (C2) | status 403, then `GET /me/` 403 (`isSignedOut`, C1) |  |
-| `unsupported_media_type` | 415 | 415 `{"detail":"Unsupported media type \"<type>\" in request."}` (DRF text) | SAME-STATUS (415) |  |
-| `write_conflict` | 409 | 409 `{"detail":"<today's message>"}` + `Retry-After` | the only 409 with `Retry-After` (ruling 5); api.js waits and retries (C7) | `retry_after_s` dropped (`Retry-After` only, C7) |
+| `recognizer_not_configured` | 503 | 503 `{"detail":"<today's message>"}` + `Retry-After` | SAME-STATUS (503); clients only wait on `Retry-After` |  |
+| `retry_not_needed` | 409 | 409 `{"card":["This card does not need a retry."]}` | field key `card` (ruling 5) | `card_id` dropped: the card id is in the request path |
+| `session_invalid` | 401 | 403 `{"detail":"Authentication credentials were not provided."}`; same body (C2) | same (C2: one body) |  |
+| `too_many_crops` | 400 | 400 `["<today's message>"]` | only 400 without a field key |  |
+| `unauthenticated` | 401 | 403 `{"detail":"Authentication credentials were not provided."}`; byte-identical for every credential kind, no `WWW-Authenticate` (C2) | status 403, then `GET /me/` 403 (`isSignedOut`, C1) |  |
+| `unsupported_media_type` | 415 | 415 `{"detail":"Unsupported media type in request."}`; fixed text, never the content type echoed (A&S P condition 2) | SAME-STATUS (415) |  |
+| `write_conflict` | 409 | 409 `{"detail":"Other changes to this batch landed first. Nothing was saved; retry with the same Idempotency-Key."}` + `Retry-After` | the only 409 with `Retry-After` (ruling 5); api.js waits and retries (C7) | `retry_after_s` dropped (`Retry-After` only, C7) |
 | drawer-code reasons (`drawer_code_too_long`, `drawer_code_invalid_character`, `drawer_code_blank`, L-64) | 400 | `{"code":["<today's message>"]}` under the drawer-code field key; shown inline, never branched on | field key | `errors[]` |
-| (unrouted `/api/v1/*` path) | 404 | `{"detail":"Not found."}` JSON (C5) | status | |
+| (unrouted `/api/v1/*` path) | 404 | 404 `{"detail":"Not found."}` JSON (C5) | status | |
+| (a `page` the list refuses: 0, not a number, over 100000; or past the end) | 400 (`query.page`) | 404 `{"detail":"Invalid page."}`, only after auth, role and store (A&S #66 B3) | status | |
 
 ## Same-status errors (ruling 5, API Manager review of #62)
 
@@ -705,16 +706,16 @@ Only six 409s are branched on by screens, each told apart by status plus field k
 
 | code | operation | told apart by | client action |
 |---|---|---|---|
-| `write_conflict` | any write | 409 + `Retry-After` (the only 409 that sends it) | api.js waits and retries with the same Idempotency-Key (C7) |
-| `open_batch_exists` | POST `batch/` | `{"batch":[...]}` | new-batch.js finds the open batch with `GET batch/?owner=ME&status=OPEN` |
-| `cards_undecided` | POST `batch/{batch_id}/finish/` | `{"card":[...]}` | finish-flow gets the first undecided card with `GET batch/{batch_id}/card/?state=UNDECIDED` |
-| `pieces_decided` | POST `card/{card_id}/part-out/` | `{"pieces":[...]}` (the request field) | shows the text; decided and total are in the text only, never parsed |
-| `fig_in_flight` | POST `card/{card_id}/as-fig/` | `{"fig":[...]}` | fig-name.js treats it as "already naming" |
-| `retry_not_needed` | POST `card/{card_id}/identify/` | `{"card":[...]}` | identify-queue marks the job done (the card id is in its own path) |
+| `write_conflict` | any write | 409 + `Retry-After` (the only 409 that sends it) | the only 409 with `Retry-After`: wait, then retry with the same Idempotency-Key |
+| `open_batch_exists` | `POST batch/`, `POST batch/{batch_id}/reopen/` | `{"batch":["You already have an open batch. Resume it, or finish it first."]}` | find it with `GET batch/?owner=ME&status=OPEN` |
+| `cards_undecided` | `POST batch/{batch_id}/finish/` | `{"card":["Some cards still need Approve, Drop, Set aside or Unknown."]}` | the first one is `GET batch/{batch_id}/card/?state=UNDECIDED`, first result |
+| `pieces_decided` | `POST card/{card_id}/undo-part-out/` | `{"pieces":["Some of this fig's pieces are already decided. Reopen them first, then undo."]}` | show the text; a card re-read gives the numbers |
+| `fig_in_flight` | `POST card/{card_id}/as-fig/` | `{"fig":["A minifig search for this card is already running. Wait a moment, then tap again."]}` | "already naming" |
+| `retry_not_needed` | `POST card/{card_id}/identify/` | `{"card":["This card does not need a retry."]}` | the job is done |
 
 | status | detail-only codes | client action |
 |---|---|---|
-| 409 | `batch_event_limit`, `batch_finished`, `batch_processed`, `card_decided`, `no_cards`, `no_drawer_open`, `no_fig_match`, `not_a_minifig`, `not_finished` | show the text; never branch |
+| 409 | `batch_event_limit`, `batch_finished`, `batch_processed`, `card_decided`, `decision_not_allowed`, `no_cards`, `no_drawer_open`, `no_fig_match`, `not_a_minifig`, `not_finished` | show the text; never branch |
 | 413 | `body_too_large` | show the text; never branch |
 | 415 | `image_data_refused`, `unsupported_media_type` | show the text; never branch |
 | 422 | `constraint_violation` | show the text; never branch |
