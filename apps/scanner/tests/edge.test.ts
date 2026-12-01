@@ -2,7 +2,7 @@
 // Fake fixture keys and cookies only (tests/helpers/people.ts); nothing here reaches a network or a real database.
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { BRANCHED_409 } from '../src/platform/shape';
+import { AMBIGUOUS, BRANCHED_409 } from '../src/platform/shape';
 import { createEdge, drfError, eventOld, optionsActions, safeEcho, storeTime } from '../src/platform/edge';
 import { createApp } from '../src/app';
 import { PUBLIC_SPEC, SPEC } from './helpers/harness';
@@ -459,5 +459,59 @@ describe('A&S #66 review: the Lows', () => {
     await h.callPublic('sorterA', 'DELETE', '/scanner/batch/');
     const edge = h.logs.filter((l) => l.route === 'edge');
     expect(edge.map((l) => `${l.method} ${l.path} ${l.status}`)).toEqual(['OPTIONS /api/v1/scanner/batch/ 200', 'GET /api/v1/scanner/ 200', 'DELETE /api/v1/scanner/batch/ 405']);
+  });
+});
+
+// API Manager review of #66 at da4548d3 (F8): every 400 the edge can produce has the shape and text the contract documents.
+describe('API Manager #66 F8: 400 bodies match the contract', () => {
+  const D400: string = PUBLIC_SPEC.paths['/scanner/batch/{batch_id}/card/'].post.responses['400'].description;
+  test('two crops on one request: 400 {"crop":["Send 1 crop per request (got 2)."]} through the public route', async () => {
+    const made = await h.callPublic('b3Empty', 'POST', '/scanner/batch/', { body: { condition: 'U' } });
+    const b = made.json.id;
+    await h.callPublic('b3Empty', 'POST', `/scanner/batch/${b}/drawer/`, { body: { code: 'c2' } });
+    const fd = form('part=3001,score=0.9'); fd.append('crop', new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' }), 'two.jpg');
+    const r = await h.callPublic('b3Empty', 'POST', `/scanner/batch/${b}/card/`, { form: fd });
+    expect(r.status).toBe(400); expect(r.json).toEqual({ crop: ['Send 1 crop per request (got 2).'] }); errorHeaders(r);
+    expect(D400).toContain('{"crop":["Send 1 crop per request (got N)."]}');
+  });
+  test('every 400 shape the edge makes is documented, and only ambiguous_credentials is a bare list', async () => {
+    const codes = readFileSync(new URL('../slices/bricqer-shape-map-codes.txt', import.meta.url), 'utf8').split('\n').map((l) => l.trim().split(/\s+/)).filter(([st, c]) => st === '400' && c).map(([, c]) => c);
+    expect(codes.sort()).toEqual(['ambiguous_credentials', 'idempotency_key_missing', 'invalid_request', 'too_many_crops']);
+    const IDEM = 'Send an Idempotency-Key header (8–200 letters, digits, _ . : -).'; // base.ts, as thrown
+    const e = (code: string, extra: Record<string, unknown>, op: string) => drfError(400, { code, ...extra }, op, null, new Map()).body;
+    const shapes: [string, unknown, unknown][] = [
+      ['ambiguous_credentials', e('ambiguous_credentials', { detail: 'x' }, 'scannerGetMe'), AMBIGUOUS],
+      ['idempotency_key_missing', e('idempotency_key_missing', { detail: IDEM }, 'scannerCreateBatch'), { 'Idempotency-Key': [IDEM] }],
+      ['too_many_crops', e('too_many_crops', { detail: 'Send 1 crop per request (got 3).' }, 'scannerCreateCard'), { crop: ['Send 1 crop per request (got 3).'] }],
+      ['invalid_request (field)', e('invalid_request', { errors: [{ field: 'json.name', message: 'Too long' }] }, 'scannerRenameBatch'), { name: ['Too long'] }],
+      ['invalid_request (parse)', e('invalid_request', { detail: 'JSON parse error.' }, 'scannerCreateBatch'), { detail: 'JSON parse error.' }],
+    ];
+    for (const [what, body, want] of shapes) expect(body, what).toEqual(want);
+    // and the contract documents each of those shapes and texts
+    expect(D400).toContain(JSON.stringify(AMBIGUOUS));
+    expect(D400).toContain('`Idempotency-Key`');
+    expect(D400).toContain('{"crop":["Send 1 crop per request (got N)."]}');
+    expect(D400).toContain('{"detail":"JSON parse error."}');
+    // only ambiguous_credentials is a bare list, whatever the code
+    for (const c of [...codes, 'something_new']) if (c !== 'ambiguous_credentials') expect(Array.isArray(e(c, { detail: 'x' }, 'scannerCreateBatch')), c).toBe(false);
+    // every 400 response in the contract carries the same documented text
+    for (const [p, item] of Object.entries<any>(PUBLIC_SPEC.paths)) for (const [m, op] of Object.entries<any>(item)) if (op?.responses?.['400']) expect(op.responses['400'].description, `${m} ${p}`).toBe(D400);
+    // live: a body that is not JSON, a missing Idempotency-Key, two credentials
+    const bad = await h.callPublic('sorterA', 'POST', '/scanner/batch/', { raw: '{nope', headers: { 'content-type': 'application/json' } });
+    expect(bad.status).toBe(400); expect(bad.json).toEqual({ detail: 'JSON parse error.' });
+    const nokey = await h.callPublic('sorterA', 'POST', '/scanner/batch/', { body: { condition: 'U' }, key: null });
+    expect(nokey.status).toBe(400); expect(nokey.json).toEqual({ 'Idempotency-Key': [IDEM] });
+  });
+  test('guard: every problem(400) thrown without errors[] in scanner code has its own keyed branch in drfError', () => {
+    const edgeSrc = readFileSync(new URL('../src/platform/edge.ts', import.meta.url), 'utf8');
+    const files = ['scanner/limits.ts', 'scanner/api.ts', 'platform/base.ts', 'platform/auth.ts', 'platform/security.ts', 'platform/paging.ts', 'platform/edge.ts'];
+    for (const f of files) {
+      const src = readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+      for (const m of src.matchAll(/problem\(400, '([a-z_]+)'(?:, \{([\s\S]*?)\}\))?/g)) {
+        if (/errors:/.test(m[2] ?? '')) continue;
+        if (m[1] === 'invalid_request') { expect(m[2] ?? '', `${f}: ${m[0]}`).toMatch(/JSON parse error/); continue; } // the one detail-only 400
+        expect(edgeSrc, `${f}: ${m[1]} needs a keyed branch`).toContain(`code === '${m[1]}'`);
+      }
+    }
   });
 });

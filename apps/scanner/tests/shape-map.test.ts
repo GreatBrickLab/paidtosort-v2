@@ -49,3 +49,14 @@ test('the four F7 facts: card.edited field names, the fixed 405 and 415 texts, p
   expect(MAP).toContain('404 `{"detail":"Invalid page."}`');
   expect(MAP).toMatch(/`events\[\]\.type` list is extensible \(N11\)/);
 });
+
+test('#66 da4548d review: too_many_crops is keyed by crop (F8), C9 says the preview 401 (N12), auth off preview is the C5 404 (N13)', () => {
+  const row = (code: string) => MAP.split('\n').find((l) => l.startsWith(`| \`${code}\` | `))!;
+  expect(row('too_many_crops')).toContain('400 `{"crop":["<today\'s message>"]}`');
+  expect(MAP.match(/only 400 without a field key/g)).toHaveLength(1);
+  expect(row('ambiguous_credentials')).toContain('only 400 without a field key');
+  expect(MAP).toContain('answers a bad key with its own 401 `api_key_invalid` (no `WWW-Authenticate`)');
+  expect(MAP).not.toContain('bad key gets the same 403 body');
+  expect(MAP).toContain('`/api/v1/auth/*` off preview, N13) | 404 | 404 `{"detail":"Not found."}`');
+  expect(MAP).toContain('400 `{"detail":"JSON parse error."}`');
+});

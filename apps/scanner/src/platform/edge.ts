@@ -274,6 +274,7 @@ export function drfError(status: number, p: J, opId: string, retryHeader: string
   if (status === 400) {
     if (code === 'ambiguous_credentials') return { status: 400, body: AMBIGUOUS };
     if (code === 'idempotency_key_missing') return { status: 400, body: { 'Idempotency-Key': [detail('This header is required.')] } };
+    if (code === 'too_many_crops') return { status: 400, body: { crop: [detail('Send 1 crop per request.')] } }; // F8: keyed by the form file field, as the contract says
     // B3 (b): a page number the list refuses (0, not a number, over 100000) is the 404 "Invalid page." (after auth, role, store).
     if (Array.isArray(p.errors) && p.errors.some((e: J) => e?.field === 'query.page')) return { status: 404, body: INVALID_PAGE };
     if (Array.isArray(p.errors) && p.errors.length) {
@@ -285,7 +286,8 @@ export function drfError(status: number, p: J, opId: string, retryHeader: string
       }
       return { status: 400, body: out };
     }
-    return { status: 400, body: [detail('The request is not valid.')] };
+    // A body that could not be read at all (not JSON): DRF's ParseError shape. Only ambiguous_credentials is a bare list.
+    return { status: 400, body: { detail: detail('The request is not valid.') } };
   }
   if (status === 409) {
     const b = BRANCHED_409[code];
@@ -386,7 +388,11 @@ export function createEdge(inner: Inner, o: { spec: J; publicSpec?: J; log: (lin
     if (looksApi && !exact) return own(404, NOT_FOUND, req.method, '(non-canonical path)');
     if (!looksApi && /^\/+api(?:\/|$)/i.test(raw.replace(/%2f/gi, '/'))) return own(404, NOT_FOUND, req.method, '(non-canonical path)');
     if (!url.pathname.startsWith(`${API}/scanner/`) && url.pathname !== `${API}/scanner`) {
-      if (url.pathname.startsWith(`${API}/auth/`) || !url.pathname.startsWith(`${API}/`)) return inner(req, env, ctx); // unmarked: not a scanner route
+      if (!url.pathname.startsWith(`${API}/`)) return inner(req, env, ctx); // unmarked: not an API route
+      if (!url.pathname.startsWith(`${API}/auth/`)) return own(404, NOT_FOUND, req.method, url.pathname); // C5: any unrouted /api/v1 path
+      // A&S's auth routes answer for themselves (unmarked), except that a route that isn't there (off preview, or unknown)
+      // is the same C5 JSON 404 as any unrouted /api/v1 path (N13), not the internal not-found body.
+      return Promise.resolve(inner(req, env, ctx)).then((res) => (res.status === 404 ? own(404, NOT_FOUND, req.method, url.pathname) : res));
       return own(404, NOT_FOUND, req.method, url.pathname); // C5: any unrouted /api/v1 path
     }
     const rel = url.pathname.slice(API.length);

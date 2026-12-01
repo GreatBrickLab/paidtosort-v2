@@ -75,3 +75,6 @@ each day.
   The rename map (`slices/bricqer-shape-map.md`) is now generated from the edge's own rules in `shape.ts` and `edge.ts`
   (API Manager F7), with a test that the committed map matches; that fixed four stale rows (card.edited field names, the
   fixed 405 and 415 texts, pieces_decided on undo-part-out) and a few more bodies the old copy had wrong.
+  More than one crop is now `400 {"crop":["Send 1 crop per request (got N)."]}`, as the contract says (API Manager F8);
+  only the two-credential 400 is a bare list, a JSON body that cannot be parsed is `{"detail":"JSON parse error."}`, and a
+  test checks every 400 the edge makes against the contract. Off preview, `/api/v1/auth/*` is the usual JSON 404 (N13).

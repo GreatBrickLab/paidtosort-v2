@@ -692,12 +692,13 @@ Codes from `slices/bricqer-shape-map-codes.txt` (every `problem(status, code)` c
 | `recognizer_not_configured` | 503 | 503 `{"detail":"<today's message>"}` + `Retry-After` | SAME-STATUS (503); clients only wait on `Retry-After` |  |
 | `retry_not_needed` | 409 | 409 `{"card":["This card does not need a retry."]}` | field key `card` (ruling 5) | `card_id` dropped: the card id is in the request path |
 | `session_invalid` | 401 | 403 `{"detail":"Authentication credentials were not provided."}`; same body (C2) | same (C2: one body) |  |
-| `too_many_crops` | 400 | 400 `["<today's message>"]` | only 400 without a field key |  |
+| `too_many_crops` | 400 | 400 `{"crop":["<today's message>"]}` | field key `crop` |  |
 | `unauthenticated` | 401 | 403 `{"detail":"Authentication credentials were not provided."}`; byte-identical for every credential kind, no `WWW-Authenticate` (C2) | status 403, then `GET /me/` 403 (`isSignedOut`, C1) |  |
 | `unsupported_media_type` | 415 | 415 `{"detail":"Unsupported media type in request."}`; fixed text, never the content type echoed (A&S P condition 2) | SAME-STATUS (415) |  |
 | `write_conflict` | 409 | 409 `{"detail":"Other changes to this batch landed first. Nothing was saved; retry with the same Idempotency-Key."}` + `Retry-After` | the only 409 with `Retry-After` (ruling 5); api.js waits and retries (C7) | `retry_after_s` dropped (`Retry-After` only, C7) |
 | drawer-code reasons (`drawer_code_too_long`, `drawer_code_invalid_character`, `drawer_code_blank`, L-64) | 400 | `{"code":["<today's message>"]}` under the drawer-code field key; shown inline, never branched on | field key | `errors[]` |
-| (unrouted `/api/v1/*` path) | 404 | 404 `{"detail":"Not found."}` JSON (C5) | status | |
+| (unrouted `/api/v1/*` path, and `/api/v1/auth/*` off preview, N13) | 404 | 404 `{"detail":"Not found."}` JSON (C5) | status | |
+| (a JSON body that cannot be parsed) | 400 `invalid_request` | 400 `{"detail":"JSON parse error."}` | DRF's ParseError shape; no field to key | |
 | (a `page` the list refuses: 0, not a number, over 100000; or past the end) | 400 (`query.page`) | 404 `{"detail":"Invalid page."}`, only after auth, role and store (A&S #66 B3) | status | |
 
 ## Same-status errors (ruling 5, API Manager review of #62)
@@ -758,7 +759,7 @@ Every one switches in P to status plus field key, `Retry-After`, or `GET /me/` (
 - C6: field errors echo values only for choice fields; never credentials or values over 64 chars; zod messages mapped.
 - C7: every 429 and 503 keeps `Retry-After`; `api.js` auto-waits on 409 + `Retry-After`, not on `code`.
 - C8: error headers kept (no-store, Vary, nosniff, x-request-id), no ETag; a test.
-- C9: preview sign-in bad key gets the same 403 body; `sign-in.js`, `sign-in.spec.js`, `preview-auth.test.ts` change in the same PR (A&S updates its verify script).
+- C9: preview sign-in (`POST /api/v1/auth/preview-sign-in`, preview hosts only) answers a bad key with its own 401 `api_key_invalid` (no `WWW-Authenticate`); it is not the scanner 403. Off preview the route is the C5 JSON 404 (`{"detail":"Not found."}`).
 - C10: no client matches `detail` text (an `rg` check).
 
 ## From the API Manager review of #61 and #60 (REVIEW-PR61-68227a74-PR60-4b656a40), folded into P

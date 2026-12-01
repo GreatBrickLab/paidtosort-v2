@@ -359,7 +359,9 @@ describe('C9: preview sign-in through the public app (createPublicApp)', () => {
   });
   it('the auth routes keep their own answers (a wrong key is still the sign-in 401), and the old path is a 404', async () => {
     const app = pub();
-    isProblem(await signIn(app, goodEnv(), `pts_test_${hex(32)}`), 401, 'api_key_invalid');
+    const wrong = await signIn(app, goodEnv(), `pts_test_${hex(32)}`);
+    isProblem(wrong, 401, 'api_key_invalid');
+    expect(wrong.headers.get('www-authenticate'), 'the preview wrong-key 401 sends no WWW-Authenticate').toBeNull();
     const s = await signIn(app, goodEnv(), keys[0]);
     expect((await req(app, goodEnv(), 'GET', '/scanner/me', { headers: { cookie: `${SESSION_COOKIE}=${cookieFrom(s)}` } })).status).toBe(404);
     const out = await req(app, goodEnv(), 'POST', '/auth/sign-out', { headers: { ...ORIGIN, cookie: `${SESSION_COOKIE}=${cookieFrom(s)}` } });
@@ -370,5 +372,22 @@ describe('C9: preview sign-in through the public app (createPublicApp)', () => {
     expect((await signIn(app, goodEnv(), keys[0], { host: 'https://pts-v2.pages.dev' })).status).toBe(404);
     expect((await signIn(app, { ...goodEnv(), AUTH_MODE: 'production' }, keys[0])).status).toBe(404);
     expect((await meP(app, { ...goodEnv(), AUTH_MODE: 'production' })).text).toBe(NOT_AUTH);
+  });
+  it('N13: off preview, and for an auth path that does not exist, /api/v1/auth/* is the same C5 JSON 404 as any unrouted path', async () => {
+    const app = pub();
+    const offHost = 'https://pts-v2.pages.dev';
+    const answers = [
+      await signIn(app, goodEnv(), keys[0], { host: offHost }),
+      await req(app, goodEnv(), 'POST', '/auth/sign-out', { host: offHost, headers: { origin: offHost, 'sec-fetch-site': 'same-origin' } }),
+      await signIn(app, { ...goodEnv(), AUTH_MODE: 'production' }, keys[0]),
+      await req(app, goodEnv(), 'GET', '/auth/nope'),
+      await req(app, goodEnv(), 'GET', '/nope'),
+    ];
+    for (const r of answers) {
+      expect(r.status).toBe(404); expect(r.text).toBe('{"detail":"Not found."}');
+      expect(r.headers.get('content-type')).toBe('application/json'); expect(r.headers.get('x-request-id')).toMatch(/^req_/);
+      expect(r.headers.get('cache-control')).toBe('private, no-store'); expect(r.headers.get('set-cookie')).toBeNull();
+    }
+    expect(answers[0].text).not.toMatch(/No such API route/);
   });
 });

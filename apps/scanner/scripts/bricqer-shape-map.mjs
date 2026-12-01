@@ -167,7 +167,8 @@ for (const [o, n] of [...events].sort()) out.push(`| \`${o}\` | \`${n}\` |`);
 out.push('', `## Errors (${codes.size})`, '', 'Codes from `slices/bricqer-shape-map-codes.txt` (every `problem(status, code)` call and registered problem title in `apps/scanner/src`). Bodies become exactly DRF: `{"detail":...}`, `{"<field>":[...]}` or `[...]`, with no other keys (O-5). Clients switch on status plus field key, never on `code` (gone) or `detail` text (C10).', '', '| old code | old status | new status and body | told apart by | extra members today (dropped) |', '|---|---|---|---|---|');
 for (const [c, st] of [...codes].sort()) { const [b, t] = errNew(c, st); out.push(`| \`${c}\` | ${st} | ${b} | ${t} | ${EXTRA[c] ?? ''} |`); }
 out.push('| drawer-code reasons (`drawer_code_too_long`, `drawer_code_invalid_character`, `drawer_code_blank`, L-64) | 400 | `{"code":["<today\'s message>"]}` under the drawer-code field key; shown inline, never branched on | field key | `errors[]` |');
-out.push(`| (unrouted \`/api/v1/*\` path) | 404 | 404 \`${JSON.stringify(drfError(404, {}, '', null, new Map()).body)}\` JSON (C5) | status | |`);
+out.push(`| (unrouted \`/api/v1/*\` path, and \`/api/v1/auth/*\` off preview, N13) | 404 | 404 \`${JSON.stringify(drfError(404, {}, '', null, new Map()).body)}\` JSON (C5) | status | |`);
+{ const d = drfError(400, { code: 'invalid_request', detail: 'JSON parse error.' }, '', null, new Map()); out.push(`| (a JSON body that cannot be parsed) | 400 \`invalid_request\` | ${d.status} \`${JSON.stringify(d.body)}\` | DRF's ParseError shape; no field to key | |`); }
 { const d = drfError(400, { errors: [{ field: 'query.page', message: MSG }] }, '', null, new Map()); out.push(`| (a \`page\` the list refuses: 0, not a number, over 100000; or past the end) | 400 (\`query.page\`) | ${d.status} \`${JSON.stringify(d.body)}\`, only after auth, role and store (A&S #66 B3) | status | |`, ''); }
 if (JSON.stringify(drfError(400, { errors: [{ field: 'query.page' }] }, '', null, new Map()).body) !== JSON.stringify(INVALID_PAGE)) throw new Error('INVALID_PAGE drift');
 const groups = new Map();
@@ -196,7 +197,7 @@ out.push('## A&S conditions (addendum 7), where P meets them', '',
   '- C6: field errors echo values only for choice fields; never credentials or values over 64 chars; zod messages mapped.',
   '- C7: every 429 and 503 keeps `Retry-After`; `api.js` auto-waits on 409 + `Retry-After`, not on `code`.',
   '- C8: error headers kept (no-store, Vary, nosniff, x-request-id), no ETag; a test.',
-  '- C9: preview sign-in bad key gets the same 403 body; `sign-in.js`, `sign-in.spec.js`, `preview-auth.test.ts` change in the same PR (A&S updates its verify script).',
+  '- C9: preview sign-in (`POST /api/v1/auth/preview-sign-in`, preview hosts only) answers a bad key with its own 401 `api_key_invalid` (no `WWW-Authenticate`); it is not the scanner 403. Off preview the route is the C5 JSON 404 (`{"detail":"Not found."}`).',
   '- C10: no client matches `detail` text (an `rg` check).', '');
 out.push('## From the API Manager review of #61 and #60 (REVIEW-PR61-68227a74-PR60-4b656a40), folded into P', '',
   '- P1: `ScannerMe.store_known` (added by #61) becomes `storeKnown`. **Depends on #61** (open when this map was made): if #61 merges first, the walk above picks the field up; otherwise P adds it in this shape.',

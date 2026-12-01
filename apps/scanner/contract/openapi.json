@@ -3039,7 +3039,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3208,7 +3208,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3310,7 +3310,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3451,7 +3451,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3586,7 +3586,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3922,7 +3922,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4105,7 +4105,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4461,7 +4461,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4825,7 +4825,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5189,7 +5189,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5547,7 +5547,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5719,7 +5719,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6063,7 +6063,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6267,7 +6267,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6633,7 +6633,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7028,7 +7028,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7211,7 +7211,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7736,7 +7736,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7919,7 +7919,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8285,7 +8285,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8833,7 +8833,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9381,7 +9381,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9737,7 +9737,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10103,7 +10103,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10459,7 +10459,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10833,7 +10833,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11199,7 +11199,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11565,7 +11565,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11931,7 +11931,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12264,7 +12264,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12434,7 +12434,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12602,7 +12602,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12741,7 +12741,7 @@
             }
           },
           "400": {
-            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked).",
+            "description": "Field errors keyed by the field (`Idempotency-Key` for a missing key; `crop` for more than one crop, `{\"crop\":[\"Send 1 crop per request (got N).\"]}`; the drawer-code field for a bad label), or the non-field list `[\"Send one credential: a session cookie or an API key, not both.\"]` when a session cookie and an API key both come on one request (decided on presence only, before either is checked). A JSON body that cannot be parsed is `{\"detail\":\"JSON parse error.\"}`.",
             "content": {
               "application/json": {
                 "schema": {
