@@ -60,7 +60,7 @@
           "scanner-me"
         ],
         "summary": "Who this key belongs to",
-        "description": "The person behind the key, with role and scopes. Pending users (no role) get 403.",
+        "description": "The person behind the key, with role, scopes and whether their store is set up. Answers every signed-in caller, pending (no scanner role) and store-less ones too, with no scope needed: GET only, nothing written, only the caller's own principal. 401 means signed out; screens use this to tell signed out from not allowed.",
         "responses": {
           "200": {
             "description": "The key owner",
@@ -4982,8 +4982,10 @@
                 "enum": [
                   "sorter",
                   "team",
-                  "admin"
-                ]
+                  "admin",
+                  "pending"
+                ],
+                "description": "`pending`: signed in, but no scanner role yet (any role outside sorter, team and admin); scopes are then empty and every other scanner route answers 403."
               }
             },
             "required": [
@@ -5020,14 +5022,19 @@
               "mode",
               "scopes"
             ]
+          },
+          "store_known": {
+            "type": "boolean",
+            "description": "False when this account is not linked to a store the scanner knows; every other scanner route then answers 403."
           }
         },
         "required": [
           "object",
           "user",
-          "key"
+          "key",
+          "store_known"
         ],
-        "description": "Echo of what the auth layer (owned by Accounts and Security) said about this caller."
+        "description": "Echo of what the auth layer (owned by Accounts and Security) said about this caller. Answers every signed-in caller, including pending and store-less ones, so a 401 here always means signed out."
       },
       "ScannerUserId": {
         "type": "string",

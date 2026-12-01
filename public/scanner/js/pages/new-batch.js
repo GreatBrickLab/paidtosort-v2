@@ -2,7 +2,7 @@
 // (New batch, with and without tips) is approved. It asks only Used or New; the server names the batch.
 import {h, clear, put} from '../ui/dom.js';
 import {listBatches, createBatch, newKey, reason} from '../api.js';
-import {gatePanel, whoAmI} from '../ui/gate.js';
+import {gatePanel, isSignedOut, whoAmI} from '../ui/gate.js';
 import {batchUrl} from '../ui/batch-row.js';
 import {applyTheme} from '../prefs.js';
 
@@ -57,14 +57,14 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     if (r.ok) { location.assign(batchUrl(r.data.id)); return; }
     ui.busy = false; ui.key = null;
     if (r.problem.code === 'open_batch_exists') await loadOpen();
-    else if (r.status === 401) ui.gate = 'out';
+    else if (await isSignedOut(r)) ui.gate = 'out';
     else ui.error = `Couldn't start the batch. ${reason(r)}`;
     render();
     root.querySelector(ui.open ? '#have-h' : '[data-action="new-batch"]')?.focus();
   }
   async function loadOpen() {
     const r = await listBatches({owner: 'me', status: 'open', limit: 1});
-    if (!r.ok) { ui.gate = r.status === 401 ? 'out' : 'error'; ui.why = reason(r); return; }
+    if (!r.ok) { ui.gate = await isSignedOut(r) ? 'out' : 'error'; ui.why = reason(r); return; }
     ui.open = r.data.data[0] ?? null;
   }
 

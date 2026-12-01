@@ -32,6 +32,7 @@ async function allStates(page, request, browser, size, theme) {
   await page.goto('/scanner/'); await page.waitForSelector('body[data-ready="true"]');
   await setTheme(page, theme); await audit(page, tag('signed out'));
   await signIn(page, 'pending'); await audit(page, tag('no access'));
+  await signIn(page, 'nostore'); await audit(page, tag('no store'));
   await signIn(page, 'sorterA'); await audit(page, tag('empty'));
   await startBatch(page); await audit(page, tag('open batch'));
   await page.click('.batch-row-top [data-action="rename"]');

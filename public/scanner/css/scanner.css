@@ -142,7 +142,9 @@ a{color:var(--teal-ink);font-weight:700}
 .badge-new_lot{background:var(--teal-50);color:var(--teal-ink)}
 .tag-check{display:inline-flex;align-items:center;min-height:22px;padding:0 var(--sp2);border-radius:var(--r-pill);font-size:var(--fs-xs);font-weight:800;vertical-align:middle;background:var(--warn-bg);color:var(--warn)}
 .badge-check_color,.badge-check_mold{background:var(--warn-bg);color:var(--warn)}
-.badge-parts_we_need,.badge-order_needs{background:var(--gold-50);color:var(--ink)}
+.badge-parts_we_need,.badge-order_needs,.badge-wanted{background:var(--gold-50);color:var(--ink)}
+.badge-held_fig{background:var(--ok-bg);color:var(--ok)}
+.badge-rare_1,.badge-rare_5,.badge-rare_20{background:var(--chip-d);color:var(--ink)}
 /* Collapsed row: picture, one-line identity, main badge, qty, quick Approve. About 74 px tall. */
 .card-compact{display:flex;align-items:center;gap:var(--sp2);padding:0 var(--sp2) 0 0}
 .card-compact .card-open{display:flex;align-items:center;gap:var(--sp2);flex:1 1 auto;min-width:0;min-height:72px;padding:var(--sp2);border:0;background:transparent;color:var(--ink);font:inherit;text-align:left;cursor:pointer;border-radius:10px}

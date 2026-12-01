@@ -4,8 +4,13 @@
 // Shared devices (A&S, slice 3): every outbox row carries the id of the user who made it. Only that user's rows are listed or
 // sent, the signed-in user is checked before every send, and other users' rows are held in `quarantine`, never deleted,
 // until their owner signs in on this device again.
-import {listEvents, appendEvents, getMe, reason} from './api.js';
-import {reduce} from './shared/reducer.js';
+import {listEvents, appendEvents, getMe, isSignedOut, reason} from './api.js';
+import {reduce, DRAWER_KEY_VERSION} from './shared/reducer.js';
+
+// The server stores drawer events as sent and adds the `drawer_key` marker (api.ts DRAWER_EVENTS). An event it took but the
+// next pull hasn't brought back yet gets the same marker here, so the first typed spelling survives a sync (L-63, L-64).
+const DRAWER_EVENTS = new Set(['drawer.opened', 'photo.taken', 'card.added']);
+const asStored = ev => (DRAWER_EVENTS.has(ev.type) ? {...ev, payload: {...ev.payload, drawer_key: DRAWER_KEY_VERSION}} : ev);
 
 const DB = 'pts-scanner';
 const POLL_MS = 5000;
@@ -102,11 +107,13 @@ export async function openBatchLog(batchId, {user, onChange = () => {}, outbox, 
     taken = taken.filter(e => !seqs.has(e.seq));
   }
   let sawTimeout = false;
-  function failed(r) {
+  // A refused call is signed out when the shared isSignedOut check says so (401, or 403 with /me refused too, C1); this
+  // log then keeps the outbox and says "Signed out", never "gone". Any other 403, and a 404, is gone (no access to this batch).
+  async function failed(r, me = api.getMe) {
     st.sending = false;
     if (r.problem?.code === 'timeout') { st.error = reason(r); sawTimeout = true; }
     else if (r.status === 0) { st.online = false; st.error = null; }
-    else if (r.status === 401) st.signedOut = true;
+    else if ((r.status === 401 || r.status === 403) && await isSignedOut(r, me)) st.signedOut = true;
     else if (r.status === 403 || r.status === 404) { st.gone = true; return; }
     else st.error = reason(r);
     const wait = BACKOFF_S[Math.min(attempt++, BACKOFF_S.length - 1)];
@@ -117,7 +124,7 @@ export async function openBatchLog(batchId, {user, onChange = () => {}, outbox, 
   async function pull() {
     for (let cursor; ;) {
       const r = await api.listEvents(batchId, {afterSeq: lastSeq, cursor});
-      if (!r.ok) { if (r.status === 404 || r.status === 403) st.gone = true; else failed(r); return false; }
+      if (!r.ok) { if (r.status === 404) st.gone = true; else await failed(r); return false; }
       addServer(r.data.data);
       if (!r.data.has_more) break;
       cursor = r.data.next_cursor;
@@ -128,7 +135,7 @@ export async function openBatchLog(batchId, {user, onChange = () => {}, outbox, 
   /** Nothing is sent unless the session still belongs to the user who made these rows. */
   async function sameUser() {
     const r = await api.getMe();
-    if (!r.ok) { if (r.status === 403) st.gone = true; else failed(r); return false; }
+    if (!r.ok) { await failed(r, async () => r); return false; } // /me itself refused: signed out (C1)
     if (r.data.user.id !== user.id) { st.otherUser = r.data.user.name; st.sending = false; return false; }
     st.otherUser = null;
     return true;
@@ -141,17 +148,17 @@ export async function openBatchLog(batchId, {user, onChange = () => {}, outbox, 
       st.sending = true; changed();
       const chunk = waiting.slice(0, SEND_MAX);
       const r = await api.appendEvents(batchId, chunk.map(({client_event_id, type, payload, device_id}) => ({client_event_id, type, payload, device_id})));
-      if (!r.ok) { failed(r); return false; }
+      if (!r.ok) { await failed(r); return false; }
       const acked = new Set(r.data.acks.map(a => a.client_event_id));
       const seqOf = new Map(r.data.acks.map(a => [a.client_event_id, a.seq]));
-      for (const ev of chunk) if (seqOf.has(ev.client_event_id) && !seqs.has(seqOf.get(ev.client_event_id))) taken.push({...ev, seq: seqOf.get(ev.client_event_id)});
+      for (const ev of chunk) if (seqOf.has(ev.client_event_id) && !seqs.has(seqOf.get(ev.client_event_id))) taken.push(asStored({...ev, seq: seqOf.get(ev.client_event_id)}));
       const no = new Map(r.data.rejected.map(x => [x.client_event_id, x.reason]));
       const at = now().toISOString();
       for (const ev of chunk) if (no.has(ev.client_event_id)) { const row = {...ev, rejected: {reason: no.get(ev.client_event_id), at}}; refused.push(row); await quietly(box.put(row)); }
       waiting = waiting.filter(e => !acked.has(e.client_event_id) && !no.has(e.client_event_id));
       for (const id of [...acked, ...no.keys()]) unsaved.delete(id);
       await quietly(box.remove([...acked]));
-      if (!acked.size && !no.size) { failed({status: 500, problem: {title: 'The server did not take the changes'}}); return false; }
+      if (!acked.size && !no.size) { await failed({status: 500, problem: {title: 'The server did not take the changes'}}); return false; }
     }
     st.sending = false;
     return true;

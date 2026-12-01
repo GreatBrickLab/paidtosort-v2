@@ -80,9 +80,13 @@ export function createApp(over: AppOverrides = {}) {
   app.use(`${API_BASE}/*`, oneCredentialOnly);
   app.use(`${API_BASE}/*`, sameSiteForCookies);
   app.use(`${API_BASE}/scanner/*`, requireAuth(getVerifier));
-  app.use(`${API_BASE}/scanner/*`, requireRole);
+  // GET /scanner/me answers every signed-in caller, pending and store-less too (A&S API-O5-O6 C1): it is GET-only, writes
+  // nothing and returns only the caller's own role, scopes and store state, so screens can say why they are gated, and a 403
+  // or 401 on /me always means signed out. Every other scanner route keeps the role and store steps.
+  const isMe = (c: { req: { method: string; path: string } }) => c.req.method === 'GET' && c.req.path === `${API_BASE}/scanner/me`;
+  app.use(`${API_BASE}/scanner/*`, async (c, next) => (isMe(c) ? next() : requireRole(c, next)));
   // The caller's store, once, before any handler (A&S PR57 M1): an unknown store is 403 `need: store` and nothing is written.
-  app.use(`${API_BASE}/scanner/*`, bindStore(() => over.deps?.stores ?? DEFAULT_STORES));
+  app.use(`${API_BASE}/scanner/*`, bindStore(() => over.deps?.stores ?? DEFAULT_STORES, isMe));
   // Production has no catalog feed yet (see pickCatalog): refuse every scanner call clearly, after auth, never on made-up data.
   const catalogFor = (c: { env: unknown; req: { url: string } }): Catalog => over.deps?.catalog ?? pickCatalog(c.env as Env | undefined, c.req.url);
   app.use(`${API_BASE}/scanner/*`, async (c, next) => {

@@ -153,9 +153,14 @@ describe('A&S requireAuth spec §4', () => {
     expect(r.headers.get('www-authenticate')).toBeNull();
     expect(h.verifier.sessionCalls).toBe(1); expect(h.verifier.keyCalls).toBe(0);
   });
-  test('#11 valid session, user with no role → 403 on scanner routes', async () => {
+  test('#11 valid session, user with no role → 403 on scanner routes; GET /me still says who they are (C1)', async () => {
     h = await setup();
-    for (const [m, p] of [['GET', '/scanner/me'], ['GET', '/scanner/batches'], ['POST', '/scanner/batches']] as const) {
+    const me = conforms(await h.call('pending', 'GET', '/scanner/me', { via: 'cookie', headers: SAME }), 'GET', '/scanner/me');
+    expect(me.status).toBe(200); expect(me.json.user.role).toBe('pending'); expect(me.json.key.scopes).toEqual([]);
+    // Only GET /me is open to them: any other method on that path still goes through the role step.
+    const post = await h.call('pending', 'POST', '/scanner/me', { via: 'cookie', headers: SAME, body: {} });
+    expect(post.status).not.toBe(200); expect(post.json?.user).toBeUndefined();
+    for (const [m, p] of [['GET', '/scanner/batches'], ['POST', '/scanner/batches'], ['GET', '/scanner/badges']] as const) {
       const r = await h.call('pending', m, p, { via: 'cookie', headers: SAME, body: m === 'POST' ? { condition: 'U' } : undefined });
       expect(r.status, `${m} ${p}`).toBe(403); expect(r.json).toMatchObject({ code: 'forbidden', need: 'role' }); isStandardProblem(r);
     }
@@ -181,12 +186,16 @@ describe('A&S requireAuth spec §4', () => {
     const realKey = h.verifier.verifyKey.bind(h.verifier);
     for (const role of ['pending', 'declined', 'partner', '', 'Admin']) {
       h.verifier.verifyKey = async (req) => { const p = await realKey(req); return p && ({ ...p, role } as typeof p); };
-      const r = await h.call('admin', 'GET', '/scanner/me');
+      const r = await h.call('admin', 'GET', '/scanner/batches');
       expect(r.status, `role "${role}"`).toBe(403); expect(r.json).toMatchObject({ code: 'forbidden', need: 'role' });
+      // /me answers, but an unknown role reads as pending with no scopes, even with an admin key's scopes (C1).
+      const me = await h.call('admin', 'GET', '/scanner/me');
+      expect(me.status, `me role "${role}"`).toBe(200); expect(me.json.user.role).toBe('pending'); expect(me.json.key.scopes).toEqual([]);
     }
     for (const role of ['sorter', 'team', 'admin']) {
       h.verifier.verifyKey = async (req) => { const p = await realKey(req); return p && ({ ...p, role } as typeof p); };
-      expect((await h.call('admin', 'GET', '/scanner/me')).status, role).toBe(200);
+      expect((await h.call('admin', 'GET', '/scanner/batches')).status, role).toBe(200);
+      expect((await h.call('admin', 'GET', '/scanner/me')).json.user.role, role).toBe(role);
     }
   });
   test('the proposed tables refuse an empty or over-long user id (BETWEEN 1 AND 64, all 4 columns)', async () => {
