@@ -8,7 +8,7 @@ API only. No auth-seam, key, scope, database schema, table or binding change, an
 ## What changed
 
 - **`display` (`ScannerCardDisplay`) on every card**: `drawer_label` ("Drawer TEST-A1", null with no drawer), `photo_label`
-  ("Photo 1 · box 4", "Photo 1" with no box, null with no photo), `created_at_text` ("Nov 30, 6:41 AM"), `created_at_local`
+  ("Photo 1 · Box 4", "Photo 1" with no box, null with no photo), `created_at_text` ("Nov 30, 6:41 AM"), `created_at_local`
   (RFC 3339 with the zone's offset at that moment, whole seconds) and `time_zone`. That covers every route that returns a card:
   the card, the list, batch `expand[]=cards`, the writes and part-out.
 - **`display` (`ScannerBatchDisplay`) on every batch**: `name` (= `batch.name`), `created_at_text` ("Mon Nov 30, 6:12 AM"),

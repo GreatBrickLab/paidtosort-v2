@@ -35,7 +35,10 @@ export function drawerKey(raw) {
   return raw.trim().replace(/\s+/g, ' ').replace(/[a-z]/g, ch => ch.toUpperCase());
 }
 /** Stored events use drawerKey only with the server's marker; this device's unsent events (no seq yet) are new, so they use it too. */
-const keyOf = (e, raw) => (e.payload?.drawer_key === DRAWER_KEY_VERSION || e.seq === undefined ? drawerKey(raw) : normDrawer(raw));
+const marked = e => e.payload?.drawer_key === DRAWER_KEY_VERSION || e.seq === undefined;
+const keyOf = (e, raw) => (marked(e) ? drawerKey(raw) : normDrawer(raw));
+/** How a drawer is shown: its first typed spelling, trimmed with spaces collapsed; the key when there is none. */
+export const drawerLabel = (state, code) => { const d = state.drawers.find(x => x.code === code); return String(d?.entered ?? code ?? '').trim().replace(/\s+/g, ' ') || String(code ?? ''); };
 
 export function reduce(events) {
   const s = {name: '', condition: 'U', status: 'open', owner_id: '', created_at: '', drawers: [], current_drawer: null, photos: 0, photo_list: [], last_seq: 0};
@@ -47,7 +50,8 @@ export function reduce(events) {
       case 'batch.renamed': if (p.name) s.name = String(p.name).slice(0, 60); break;
       case 'drawer.opened': {
         const code = keyOf(e, p.code); if (!code) break;
-        if (!s.drawers.some(d => d.code === code)) s.drawers.push({code, order: s.drawers.length, photos: 0});
+        // entered: the first spelling typed in this batch, shown in headings (the key is for matching only); same rule as the server.
+        if (!s.drawers.some(d => d.code === code)) s.drawers.push({code, entered: marked(e) ? String(p.code) : code, order: s.drawers.length, photos: 0});
         s.current_drawer = code; break;
       }
       case 'photo.taken': {

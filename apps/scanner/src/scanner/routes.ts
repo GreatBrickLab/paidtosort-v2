@@ -107,7 +107,7 @@ export const R = {
     request: { params: BatchParams, query: z.object({ limit: LimitParam, cursor: CursorParam }) }, responses: { 200: ok(DrawerList, 'Drawers'), ...problems(400, 401, 403, 404) } }),
 
   openDrawer: createRoute({ method: 'post', path: '/scanner/batches/{batch_id}/drawers', operationId: 'scannerOpenDrawer', tags: ['scanner-drawers'], summary: 'Open a drawer by its label',
-    description: 'Case-insensitive, saved UPPER case. The code comes from the barcode reader, the printed-text read, or typing (all in the browser). A drawer already in the batch becomes current again (200).',
+    description: 'The code is stored exactly as typed (`drawer_code_entered`, the first spelling in this batch) and matched case-folded by its key (`code`): `test-a1` and `TEST-A1` are one drawer. Screens show the first typed spelling in the drawer heading. The code comes from the barcode reader, the printed-text read, or typing (all in the browser). A drawer already in the batch becomes current again (200).',
     request: { ...W, params: BatchParams, body: jsonBody(S.OpenDrawerBody) }, responses: { 200: ok(S.Drawer, 'Already in the batch; current again', true), 201: ok(S.Drawer, 'New drawer, now current', true), ...problems(...WRITE_PROBLEMS) } }),
 
   recordPhoto: createRoute({ method: 'post', path: '/scanner/batches/{batch_id}/photos', operationId: 'scannerRecordPhoto', tags: ['scanner-photos'], summary: 'Record a photo after the box check', description: 'Counts only, never image data.',

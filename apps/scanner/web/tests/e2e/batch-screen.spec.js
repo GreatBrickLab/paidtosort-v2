@@ -31,7 +31,7 @@ test('T17 a new drawer is a divider: 3d shows 3D, the next label adds a divider,
   const url = page.url();
   await scanLabel(page, '3d');
   await expect(page.locator('.divider-current')).toHaveAttribute('data-drawer', '3D');
-  await expect(page.locator('[data-slot="status"]')).toHaveText('Drawer 3D started.');
+  await expect(page.locator('[data-slot="status"]')).toHaveText('Drawer 3d started.');
   await expect(page.locator('#drawer-code')).toBeFocused();
   await expect(page.locator('#drawer-code')).toHaveValue('');
   await scanLabel(page, 'a-14');
@@ -39,11 +39,11 @@ test('T17 a new drawer is a divider: 3d shows 3D, the next label adds a divider,
   await expect(page.locator('.divider-current')).toHaveAttribute('data-drawer', 'A-14');
   await scanLabel(page, '3D');
   await expect.poll(() => dividers(page)).toEqual(['3D', 'A-14']);
-  await expect(page.locator('[data-slot="status"]')).toHaveText('Back in drawer 3D.');
+  await expect(page.locator('[data-slot="status"]')).toHaveText('Back in drawer 3d.');
   await scanLabel(page, '3d');
-  await expect(page.locator('[data-slot="status"]')).toHaveText('Drawer 3D is already open.');
+  await expect(page.locator('[data-slot="status"]')).toHaveText('Drawer 3d is already open.');
   expect(page.url()).toBe(url);
-  await expect(page.locator('[data-slot="next"]')).toContainText('Drawer 3D is open.');
+  await expect(page.locator('[data-slot="next"]')).toContainText('Drawer 3d is open.');
   await expect(sync(page)).toHaveText(/^All changes synced/);
 });
 
@@ -196,3 +196,26 @@ test('LOCK drawer-code-no-silent-drop at 390: a bad location code shows an inlin
   const drawers = await page.evaluate(async b => (await (await fetch(`/api/v1/scanner/batches/${b}/drawers`)).json()).data, id);
   expect(drawers.map(d => d.drawer_code_entered)).toEqual([long, 'Q'.repeat(128)]);
 });
+
+test('QA 66bd41c F1, N1, N2: the field and the headings show the code as typed; a new error clears the last started line', async ({page}) => {
+  await page.setViewportSize({width: 390, height: 844});
+  await signIn(page, 'sorterA');
+  await startBatch(page, 'U', {stay: true});
+  expect(await page.locator('#drawer-code').evaluate(el => getComputedStyle(el).textTransform)).toBe('none'); // F1
+  await page.fill('#drawer-code', 'test-a1');
+  await expect(page.locator('#drawer-code')).toHaveValue('test-a1');
+  await page.press('#drawer-code', 'Enter');
+  await expect(page.locator('[data-slot="status"]')).toHaveText('Drawer test-a1 started.');
+  await expect(page.locator('.divider-current')).toHaveAttribute('data-drawer', 'TEST-A1'); // the key still matches
+  await expect(page.locator('.divider-current .divider-name')).toHaveText('Drawer test-a1'); // N1: first spelling shown
+  await scanLabel(page, 'TEST-A1');
+  await expect(page.locator('[data-slot="status"]')).toHaveText('Drawer test-a1 is already open.');
+  await expect.poll(() => dividers(page)).toEqual(['TEST-A1']);
+  await expect(page.locator('[data-slot="next"]')).toContainText('Drawer test-a1 is open.');
+  await page.fill('#drawer-code', 'Q'.repeat(129));
+  await page.press('#drawer-code', 'Enter');
+  await expect(page.getByRole('alert').filter({hasText: 'That location code is too long (128 characters at most).'})).toBeVisible();
+  await expect(page.locator('[data-slot="status"]')).toHaveText(''); // N2: the old "started." line is gone
+  await expect(sync(page)).toHaveText(/^All changes synced/);
+});
+

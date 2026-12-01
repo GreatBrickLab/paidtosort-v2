@@ -8,7 +8,7 @@ import {normDrawer as serverNorm, drawerKey as serverKey, drawerCodeProblem as s
 let seq = 0;
 const ev = (type, payload = {}) => ({seq: ++seq, type, payload, user_id: 'usr_sam_test', device_id: null, at: `2026-11-28T12:00:${String(seq % 60).padStart(2, '0')}.000Z`});
 const view = s => ({name: s.batch.name, condition: s.batch.condition, status: s.batch.status, owner_id: s.batch.owner_id,
-  drawers: s.drawers.map(d => ({code: d.code, order: d.order, photos: s.photos.filter(p => p.drawer === d.code).length})),
+  drawers: s.drawers.map(d => ({code: d.code, entered: d.entered, order: d.order, photos: s.photos.filter(p => p.drawer === d.code).length})),
   current_drawer: s.current_drawer, photos: s.photos.length, photo_list: s.photos.map(p => ({id: p.id, number: p.number, drawer: p.drawer, boxes: p.boxes})), last_seq: s.last_seq});
 const same = events => {
   const c = client(events);
@@ -45,3 +45,20 @@ describe('browser reducer = server reducer', () => {
   });
   it('no events', () => { seq = 0; same([]); });
 });
+
+// QA 66bd41c N1: the browser keeps the first typed spelling of each drawer (shown in headings), the same as the server's `entered`.
+import {drawerLabel} from '../../../../../public/scanner/js/shared/reducer.js';
+describe('drawer spelling shown (QA 66bd41c N1)', () => {
+  it('the first typed spelling is kept per drawer and matches the server; the key still matches later spellings', () => {
+    seq = 0;
+    const events = [ev('batch.created', {name: 'Sam', condition: 'U'}), ev('drawer.opened', {code: 'test-a1', drawer_key: 'a1'}),
+      ev('drawer.opened', {code: 'TEST-A1', drawer_key: 'a1'}), ev('drawer.opened', {code: '  Shelf   3 ', drawer_key: 'a1'}), ev('drawer.opened', {code: 'old-b2'})];
+    same(events);
+    const c = client(events);
+    expect(c.drawers.map(d => [d.code, d.entered])).toEqual([['TEST-A1', 'test-a1'], ['SHELF 3', '  Shelf   3 '], ['OLD-B2', 'OLD-B2']]);
+    expect(drawerLabel(c, 'TEST-A1')).toBe('test-a1');
+    expect(drawerLabel(c, 'SHELF 3')).toBe('Shelf 3');
+    expect(drawerLabel(c, 'OLD-B2')).toBe('OLD-B2'); // an older unmarked event shows its key, as before
+  });
+});
+

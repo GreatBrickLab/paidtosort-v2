@@ -4,6 +4,7 @@
 import {h} from './dom.js';
 import {bigCard, compactCard, thinCard, jobRow, guarded} from './card.js';
 import {isDecided} from '../shared/cards.js';
+import {drawerLabel} from '../shared/reducer.js';
 
 const plural = (n, w, many = `${w}s`) => `${n} ${n === 1 ? w : many}`;
 
@@ -50,7 +51,7 @@ export function timeline(state, cropsFor = () => null, ctx = {cards: [], jobs: [
     const photos = state.photo_list.filter(p => p.drawer === d.code);
     return h('li', {class: `divider${current ? ' divider-current' : ''}`, id: `drawer-${d.code.replace(/[^A-Z0-9_-]/g, '_')}`, 'data-drawer': d.code},
       h('div', {class: 'divider-head'},
-        h('h3', {class: 'divider-name'}, 'Drawer ', h('span', {class: 'mono'}, d.code)),
+        h('h3', {class: 'divider-name'}, 'Drawer ', h('span', {class: 'mono'}, drawerLabel(state, d.code))),
         current ? h('span', {class: 'status status-open'}, 'Open now') : null,
         h('span', {class: 'muted'}, d.photos ? plural(d.photos, 'photo') : 'No photos yet')),
       photos.length ? h('ul', {class: 'plain photos'}, photos.map(p => photoRow(p, cropsFor(p.id), ctx))) : null);

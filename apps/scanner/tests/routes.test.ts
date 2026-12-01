@@ -50,7 +50,7 @@ describe('sorter flow', () => {
     const r = conforms(await h.call('sorterA', 'POST', `/scanner/batches/${ids.batch}/photos`, { body: { boxes: 5 } }), 'POST', '/scanner/batches/{batch_id}/photos');
     expect(r.json).toMatchObject({ number: 1, drawer_code: 'TEST-A1', boxes: 5 }); ids.photo = r.json.id;
   });
-  test('create card from a crop: named on the server, Photo 1 · box 4', async () => {
+  test('create card from a crop: named on the server, Photo 1 · Box 4', async () => {
     const r = conforms(await addCard(h, ids.batch, '', { photo_id: ids.photo, box: 4 }), 'POST', '/scanner/batches/{batch_id}/cards');
     expect(r.status).toBe(201);
     expect(r.json).toMatchObject({ state: 'pending', photo_number: 1, box: 4, drawer_code: 'TEST-A1', chosen: { part_no: '3023' }, color_id: 11, allowed_decisions: ['approved', 'dropped', 'set_aside', 'unknown'] });

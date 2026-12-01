@@ -25,12 +25,12 @@ const PAIR = '(?!\\uDB40[\\uDC00-\\uDC7F\\uDD00-\\uDDEF])[\\uD800-\\uDBFF][\\uDC
 const DRAWER_ENTERED = new RegExp(`^(?=[\\s\\S]*\\S)(?:[^\\x00-\\x09\\x0B-\\x1F\\x7F-\\x9F${INVISIBLE}]|${PAIR}|\\r\\n)+$`);
 const KEY_CHAR = `(?:[^\\s\\x00-\\x1F\\x7F-\\x9Fa-z${INVISIBLE}]|${PAIR})`;
 export const DrawerCode = z.string().regex(new RegExp(`^${KEY_CHAR}(?: ?${KEY_CHAR})*$`)).openapi('ScannerDrawerCode', { maxLength: 128,
-  description: 'Matching key for a location (drawer, bin, shelf), Key A (API-RULES §9.9): a code valid under the old rule (`^[A-Z0-9][A-Z0-9 ._-]{0,23}$`) keeps exactly that key; any other code is trimmed, each whitespace run (LF and CRLF too) becomes one space, and only ASCII a-z is upper-cased (other letters keep their case). Typed or scanned codes match without regard to ASCII case. At most 128 code points, never truncated or hashed. It is not the spelling a store uses: that is `drawer_code_entered`. Behavior change: this pattern is wider than before, so strict clients must accept it.', example: 'TEST-A1' });
+  description: 'Matching key for a location (drawer, bin, shelf), Key A (API-RULES §9.9): a code valid under the old rule (`^[A-Z0-9][A-Z0-9 ._-]{0,23}$`) keeps exactly that key; any other code is trimmed, each whitespace run (LF and CRLF too) becomes one space, and only ASCII a-z is upper-cased (other letters keep their case). Typed or scanned codes match without regard to ASCII case. At most 128 code points, never truncated or hashed. It is for matching only, not for showing: the stored spelling is `drawer_code_entered`, and screens show that first typed spelling in the drawer heading. Behavior change: this pattern is wider than before, so strict clients must accept it.', example: 'TEST-A1' });
 /** A drawer code as sent: 1-128 code points, at least one non-space, LF allowed (CR only in CRLF), no other control character. */
 const drawerCodeInput = (description: string) => z.string().openapi({ minLength: 1, maxLength: 128, pattern: DRAWER_ENTERED.source, example: 'Shelf 3 / Row (A)',
   description: `${description} 1-128 code points with at least one non-space character; spaces, punctuation and LF are allowed (CR only as part of CRLF); other control characters, characters that reorder, hide or fake text (bidi marks and overrides, zero-width and format characters, fillers, variation selectors, tag characters), noncharacters and lone surrogates are refused, so an invisible-only code is refused too. Stored exactly as sent and matched by its key (\`ScannerDrawerCode\`). Too long or invalid answers 400 \`invalid_request\` with \`errors[].code\` \`drawer_code_too_long\`, \`drawer_code_invalid_character\` or \`drawer_code_blank\`; it never falls back to the current drawer.` });
 export const DrawerCodeEntered = z.string().regex(DRAWER_ENTERED).openapi({ minLength: 1, maxLength: 128, example: 'Shelf 3 / Row (A)',
-  description: 'The location exactly as first sent in this batch: case, spaces, punctuation and LF/CRLF kept, never trimmed. Later entries with the same key keep this first spelling. Exports write it byte for byte (BSX `Remarks`, CSV `Drawer`, JSON). For drawers opened before the widening it equals `code`.' });
+  description: 'The location exactly as first sent in this batch: case, spaces, punctuation and LF/CRLF kept, never trimmed. Later entries with the same key keep this first spelling, and it is what screens show in the drawer heading. Exports write it byte for byte (BSX `Remarks`, CSV `Drawer`, JSON). For drawers opened before the widening it equals `code`.' });
 export const Timestamp = z.string().datetime().openapi('Timestamp', { description: 'UTC, ISO 8601', example: '2026-11-24T17:25:00Z' });
 export const Cents = z.number().int().nullable();
 /** The platform account service's user id; the scan_* tables hold 1 to 64 characters (proposed-schema CHECKs). */
@@ -149,8 +149,8 @@ export const ValuesStatus = z.object({
 }).openapi('ScannerValuesStatus', { description: 'Outcome of `include[]=values`, so a client can tell "not requested", "refused" and "no price data" apart without guessing from missing fields. UI rule: part values are shown only in the fig value area; a client must not render `value_cents` anywhere else, and sorters see money only there.' });
 
 export const CardDisplay = z.object({
-  drawer_label: z.string().nullable().openapi({ description: 'Null when the card has no drawer.', example: 'Drawer TEST-A1' }),
-  photo_label: z.string().nullable().openapi({ description: 'Null when the card has no photo. Without a box: "Photo 1".', example: 'Photo 1 · box 4' }),
+  drawer_label: z.string().nullable().openapi({ description: '"Drawer " and the drawer\'s first typed spelling in this batch (`drawer_code_entered`, trimmed, spaces collapsed), exactly as the screens show it; not the matching key. Null when the card has no drawer.', example: 'Drawer test-a1' }),
+  photo_label: z.string().nullable().openapi({ description: 'Exactly as the screens show it: "Photo 1 · Box 4"; without a box "Photo 1". Null when the card has no photo.', example: 'Photo 1 · Box 4' }),
   created_at_text: z.string().openapi({ example: 'Nov 30, 6:41 AM' }),
   created_at_local: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/).openapi({ description: '`created_at` with the store\'s UTC offset at that moment (RFC 3339, whole seconds).', example: '2026-11-30T06:41:00-06:00' }),
   time_zone: TimeZone.openapi({ description: 'The store\'s IANA time zone used for the text (from GET /scanner/store).', example: 'America/Chicago' }),
@@ -165,7 +165,7 @@ export const BatchDisplay = z.object({
 
 export const Card = z.object({
   id: CardId, object: z.literal('card'), batch_id: BatchId, photo_id: orNull(PhotoId),
-  photo_number: z.number().int().nullable().openapi({ description: 'For "Photo 1 · box 4"' }), box: z.number().int().min(1).nullable(),
+  photo_number: z.number().int().nullable().openapi({ description: 'For "Photo 1 · Box 4"' }), box: z.number().int().min(1).nullable(),
   drawer_code: DrawerCode, parent_card_id: orNull(CardId), item_type: z.enum(['P', 'M']), state: CardState, identify: Identify,
   pick: z.number().int().min(0).max(4).nullable(), chosen: orNull(Candidate), qty: z.number().int().min(1).max(9999),
   color_id: orNull(ColorId), colors: z.array(Color).max(3).openapi({ description: 'The three chips: the best guesses limited to colors that exist for the part (catalog order when there is no guess). A color picked from More colors takes the first chip.' }),
