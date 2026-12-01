@@ -204,6 +204,8 @@ a{color:var(--teal-ink);font-weight:700}
 .card-thin.is-failed{border-color:var(--bad)}
 .card-thin>.row-note,.card-thin>[data-slot=missing-found],.card-thin>[data-slot=held-fig-order]{grid-column:1/-1;margin:0}
 .row-note .btn{justify-self:start}
+/* QA e5f80fb: the pending and no-store gate buttons are the only way forward there, so a roomier 48 px target */
+.btn-gate{min-height:48px}
 .card-title-sm .swatch{margin-right:var(--sp1)}
 @media (min-width:768px){.card-pic{width:96px}}
 @media (max-width:767px){.divider{padding:var(--sp2)}}
