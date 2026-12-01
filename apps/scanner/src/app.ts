@@ -15,6 +15,7 @@ import { DEFAULT_STORES, bindStore } from './scanner/tenant';
 import * as S from './scanner/schemas';
 import spec from '../contract/internal.json';
 import { publicDoc } from './platform/shape';
+import { createEdge, publicBody } from './platform/edge';
 
 export interface Env extends PreviewAuthEnv { DB: D1Database; RECOGNIZER?: string; IDENTIFY_HOURLY_LIMIT?: string; IDENTIFY_PER_MINUTE_LIMIT?: string }
 
@@ -112,6 +113,8 @@ export function createApp(over: AppOverrides = {}) {
   app.use(`${API_BASE}/scanner/*`, bodyCap((m, p) => (isIdRoute(m, p) ? ID_LIMITS.maxIdBodyBytes : MAX_JSON_BODY_BYTES)));
   app.use(`${API_BASE}/scanner/*`, noImagesExcept(isIdRoute));
   app.use(`${API_BASE}/scanner/*`, cropCountGuard(isIdRoute));
+  // Public requests only (they come through createPublicApp's edge): public body names to internal ones, after every guard above.
+  app.use(`${API_BASE}/scanner/*`, publicBody);
   const scanner = buildScannerRouter((c) => {
     const env = c.env as Env;
     return {
@@ -129,6 +132,20 @@ export function createApp(over: AppOverrides = {}) {
 }
 
 export { newSectionRouter };
+
+/**
+ * The app as served (platform job P): the public edge (src/platform/edge.ts) in front of the internal app. Public paths,
+ * names, lists and errors follow contract/openapi.json; the internal app is reachable only through it.
+ */
+export function createPublicApp(over: AppOverrides = {}) {
+  const inner = createApp(over);
+  const log = over.log ?? ((l: Record<string, unknown>) => console.log(JSON.stringify(l)));
+  const edge = createEdge((req, env, ctx) => inner.fetch(req, env as never, ctx as never), { spec, log });
+  return {
+    fetch: (req: Request, env?: unknown, ctx?: unknown) => edge(req, env, ctx),
+    request: (input: string, init: RequestInit = {}, env?: unknown) => edge(new Request(new URL(input, 'http://localhost'), init), env),
+  };
+}
 
 /**
  * RECOGNIZER picks part naming, per request. Anything else refuses with 503 `recognizer_not_configured`:

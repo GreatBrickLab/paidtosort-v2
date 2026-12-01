@@ -6,7 +6,7 @@ import { jpegHeader } from '../../src/scanner/crop';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { expect } from 'vitest';
-import { createApp } from '../../src/app';
+import { createApp, createPublicApp } from '../../src/app';
 import { FixtureCatalog } from '../../src/scanner/adapters/catalog';
 import type { Principal } from '../../src/platform/auth';
 import { FakeLocalVerifier } from './fake-auth';
@@ -22,6 +22,8 @@ export const PUBLIC_SPEC = JSON.parse(readFileSync(new URL('../../contract/opena
 const ajv = new Ajv2020({ strict: false, allErrors: true });
 addFormats(ajv);
 ajv.addSchema({ $id: 'spec', components: SPEC.components });
+ajv.addSchema({ $id: 'pub', components: PUBLIC_SPEC.components });
+export const publicCovered = new Set<string>(); // "operationId status" through the edge
 export const covered = new Set<string>(); // "operationId status"
 
 export { PEOPLE, type Who } from './people';
@@ -36,9 +38,11 @@ export async function setup(opts: { limit?: number; perMinute?: number; globalPe
   const logs: Record<string, unknown>[] = [];
   // `defaults: true` builds the app exactly as shipped (PreviewVerifier with no preview env = refuse all, no recognizer configured): nothing injected.
   const verifier = new FakeLocalVerifier(tokens);
-  const make = () => (opts.defaults ? createApp({ log: (l) => logs.push(l) }) : createApp({ verifier, deps: { ...(opts.defaultCatalog ? {} : { catalog: new FixtureCatalog() }), ...(opts.defaultRecognizer ? {} : { recognizer }), identifyHourlyLimit: opts.limit ?? 100, identifyPerMinuteLimit: opts.perMinute ?? 20,
+  const overrides = () => (opts.defaults ? { log: (l: Record<string, unknown>) => logs.push(l) } : ({ verifier, deps: { ...(opts.defaultCatalog ? {} : { catalog: new FixtureCatalog() }), ...(opts.defaultRecognizer ? {} : { recognizer }), identifyHourlyLimit: opts.limit ?? 100, identifyPerMinuteLimit: opts.perMinute ?? 20,
     identifyGlobalPerMinute: opts.globalPerMinute, identifyGlobalPerHour: opts.globalPerHour, eventsPerBatch: opts.eventsPerBatch, writeAttempts: opts.writeAttempts, identifyPurgeChance: opts.purgeChance ?? 0,
-    now: opts.now, rateLimit: opts.rateLimit, ...(opts.stores ? { stores: opts.stores } : {}) }, log: (l) => logs.push(l) }));
+    now: opts.now, rateLimit: opts.rateLimit, ...(opts.stores ? { stores: opts.stores } : {}) }, log: (l: Record<string, unknown>) => logs.push(l) }) as Parameters<typeof createApp>[0]);
+  const make = () => createApp(overrides());
+  const pub = createPublicApp(overrides());
   // app2 = a second isolate on the same D1 (its own in-memory per-batch queue), for cross-isolate race tests.
   const app = make(); const app2 = make();
   const env = { DB: db, ...opts.env };
@@ -57,7 +61,25 @@ export async function setup(opts: { limit?: number; perMinute?: number; globalPe
     let json: any = null; try { json = JSON.parse(text); } catch { /* not json */ }
     return { status: res.status, headers: res.headers, text, json };
   }
-  return { mf, db, app, env, call, recognizer, verifier, logs, tokenOf, close: () => mf.dispose() };
+  /**
+   * The public API (platform job P): the same app behind the edge. `via: 'key'` (default) sends `Authorization: Api-Key <key>`;
+   * `via: 'bearer'` sends the old scheme; `via: 'cookie'` the session cookie. Paths are public (`/scanner/batch/`).
+   */
+  async function callPublic(who: Who | (string & {}) | null, method: string, path: string, o: { body?: unknown; form?: FormData; raw?: BodyInit; key?: string | null; headers?: Record<string, string>; host?: string; via?: 'key' | 'cookie' | 'bearer' } = {}) {
+    const headers: Record<string, string> = { ...(o.headers ?? {}) };
+    const tok = who ? (tokenOf as Record<string, string>)[who] : undefined;
+    if (who && o.via === 'cookie') headers.cookie = `${SESSION_COOKIE}=${tok}`;
+    else if (who && o.via === 'bearer') headers.authorization = `Bearer ${tok}`;
+    else if (who) headers.authorization = `Api-Key ${tok}`;
+    if (['POST', 'PATCH'].includes(method) && o.key !== null) headers['idempotency-key'] = o.key ?? `k-${rand(16)}`;
+    let body: BodyInit | undefined;
+    if (o.raw !== undefined) body = o.raw; else if (o.form) body = o.form; else if (o.body !== undefined) { body = JSON.stringify(o.body); headers['content-type'] = 'application/json'; }
+    const res = await pub.fetch(new Request(`https://${o.host ?? 'scanner.test'}/api/v1${path}`, { method, headers, body }), env);
+    const text = await res.text();
+    let json: any = null; try { json = JSON.parse(text); } catch { /* not json */ }
+    return { status: res.status, headers: res.headers, text, json };
+  }
+  return { mf, db, app, env, call, callPublic, pub, recognizer, verifier, logs, tokenOf, close: () => mf.dispose() };
 }
 export type H = Awaited<ReturnType<typeof setup>>;
 
@@ -79,7 +101,25 @@ export function conforms(r: { status: number; headers: Headers; json: any; text:
   covered.add(`${op.operationId} ${r.status}`);
   return r;
 }
-const wrap = (schema: any) => JSON.parse(JSON.stringify(schema).replace(/"#\/components\//g, '"spec#/components/'));
+const wrap = (schema: any, id = 'spec') => JSON.parse(JSON.stringify(schema).replace(/"#\/components\//g, `"${id}#/components/`));
+
+/** Asserts a public answer matches contract/openapi.json (0.2.0-draft1) for that public template and status. */
+export function conformsPublic(r: { status: number; headers: Headers; json: any; text: string }, method: string, template: string) {
+  const op = PUBLIC_SPEC.paths[template]?.[method.toLowerCase()];
+  expect(op, `${method} ${template} is in the public contract`).toBeTruthy();
+  const resp = op.responses[String(r.status)];
+  expect(resp, `${method} ${template} documents status ${r.status} (body: ${r.text.slice(0, 300)})`).toBeTruthy();
+  const ctype = (r.headers.get('content-type') ?? '').split(';')[0];
+  const media = resp.content?.[ctype];
+  expect(media, `${method} ${template} ${r.status} documents ${ctype}`).toBeTruthy();
+  if (media?.schema && ctype.includes('json')) {
+    const validate = ajv.compile(wrap(media.schema, 'pub'));
+    expect(validate(r.json), `${method} ${template} ${r.status} matches the public contract: ${ajv.errorsText(validate.errors)} (body: ${r.text.slice(0, 300)})`).toBe(true);
+  }
+  expect(r.headers.get('x-request-id')).toMatch(/^req_/);
+  publicCovered.add(`${op.operationId} ${r.status}`);
+  return r;
+}
 
 /** A test crop: a tiny JPEG header (w x h) whose comment carries the stub directive; `size` pads it to that many bytes. */
 export const crop = (directive = '', size = 0, px: [number, number] = [320, 240]) => {

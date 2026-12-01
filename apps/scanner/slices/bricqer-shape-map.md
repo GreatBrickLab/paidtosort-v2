@@ -55,7 +55,7 @@ Old paths stop routing. An unrouted `/api/v1/*` path answers the JSON 404 `{"det
 | scannerUndoPartOut | `POST /api/v1/scanner/cards/{card_id}/undo-part-out` | `POST /api/v1/scanner/card/{card_id}/undo-part-out/` |
 | scannerUseForFig | `POST /api/v1/scanner/cards/{card_id}/use-for-fig` | `POST /api/v1/scanner/card/{card_id}/use-for-fig/` |
 
-## Query and header parameters (12)
+## Query and header parameters (13)
 
 Query names stay snake_case (§5.1). Cursor paging becomes page numbers (§3.1-3.2). Unknown query parameters are ignored (A&S GO). O-7: choice values are UPPER_CASE, the same values the responses use, with no case folding (`?state=HELD`; `?state=held` is a 400 field error); token values (O-4, e.g. `format=bsx`) stay lowercase.
 
@@ -70,12 +70,13 @@ Query names stay snake_case (§5.1). Cursor paging becomes page numbers (§3.1-3
 | query `include[]` | scannerGetBatch, scannerGetCard, scannerListCards | include[] (unchanged); values UPPER_CASE (O-7): `VALUES` |
 | query `limit` | scannerListBatchEvents, scannerListBatches, scannerListCards, scannerListDrawers, scannerListFinds | (removed) page size fixed at 100; a `page_size` sent anyway is an unknown parameter and ignored (§3.2), so it is not documented |
 | query `owner` | scannerListBatches | owner (unchanged); values UPPER_CASE (O-7): `ME`, `ALL` |
+| query `page` | scannerListBatchEvents, scannerListBatches, scannerListCards, scannerListDrawers, scannerListFinds | page (unchanged) |
 | query `state` | scannerListCards | state (unchanged); values UPPER_CASE (O-7): `UNDECIDED`, `DECIDED`, `IDENTIFYING`, `PENDING`, `CHECK_BY_HAND`, `NO_MATCH`, `ERROR`, `APPROVED`, `DROPPED`, `SET_ASIDE`, `UNKNOWN`, `PARTED_OUT` |
 | query `status` | scannerListBatches | status (unchanged); values UPPER_CASE (O-7): `OPEN`, `FINISHED`, `PROCESSED` |
 | query `type` | scannerListFinds | type (unchanged); values UPPER_CASE (O-7): `HELD`, `PARTS_WE_NEED`, `FIG_COMPLETION` |
 | (new) query `page` | every list | 1-based page number |
 
-## Fields (361)
+## Fields (371)
 
 camelCase keys (§5.1); `*_cents` integers become 2-decimal strings named without `Cents` plus `currency` (§5.4); times become ISO 8601 with the store offset (§5.5); lists become `{"page":{count,number,size,links{next,previous}},"results":[]}` (§3.1).
 
@@ -167,9 +168,11 @@ camelCase keys (§5.1); `*_cents` integers become 2-decimal strings named withou
 | `ScannerBatchDisplay.name` | `name` |
 | `ScannerBatchDisplay.processed_at_text` | `processedAtText` |
 | `ScannerBatchDisplay.time_zone` | `timeZone` |
+| `ScannerBatchList.count` | `count` |
 | `ScannerBatchList.data` | results (inside the paged list body, §3.1) |
 | `ScannerBatchList.has_more` | (removed: `page` object, §3.1) |
 | `ScannerBatchList.next_cursor` | (removed: `page` object, §3.1) |
+| `ScannerBatchList.number` | `number` |
 | `ScannerBatchList.object` | (removed: objects drop `object`, §5.2) |
 | `ScannerCandidate.display_name` | `displayName` |
 | `ScannerCandidate.item_type` | `itemType` |
@@ -246,10 +249,12 @@ camelCase keys (§5.1); `*_cents` integers become 2-decimal strings named withou
 | `ScannerCardDisplay.drawer_label` | `drawerLabel` |
 | `ScannerCardDisplay.photo_label` | `photoLabel` |
 | `ScannerCardDisplay.time_zone` | `timeZone` |
+| `ScannerCardList.count` | `count` |
 | `ScannerCardList.data` | results (inside the paged list body, §3.1) |
 | `ScannerCardList.has_more` | (removed: `page` object, §3.1) |
 | `ScannerCardList.name_rules_version` | `nameRulesVersion` |
 | `ScannerCardList.next_cursor` | (removed: `page` object, §3.1) |
+| `ScannerCardList.number` | `number` |
 | `ScannerCardList.object` | (removed: objects drop `object`, §5.2) |
 | `ScannerCardList.values` | `values` |
 | `ScannerCardMeta.box` | `box` |
@@ -277,9 +282,11 @@ camelCase keys (§5.1); `*_cents` integers become 2-decimal strings named withou
 | `ScannerDrawer.object` | (removed: objects drop `object`, §5.2) |
 | `ScannerDrawer.order` | `order` |
 | `ScannerDrawer.photos` | `photos` |
+| `ScannerDrawerList.count` | `count` |
 | `ScannerDrawerList.data` | results (inside the paged list body, §3.1) |
 | `ScannerDrawerList.has_more` | (removed: `page` object, §3.1) |
 | `ScannerDrawerList.next_cursor` | (removed: `page` object, §3.1) |
+| `ScannerDrawerList.number` | `number` |
 | `ScannerDrawerList.object` | (removed: objects drop `object`, §5.2) |
 | `ScannerEvent.at` | `at` |
 | `ScannerEvent.device_id` | `deviceId` |
@@ -289,10 +296,12 @@ camelCase keys (§5.1); `*_cents` integers become 2-decimal strings named withou
 | `ScannerEvent.seq` | `seq` |
 | `ScannerEvent.type` | `type` |
 | `ScannerEvent.user_id` | `userId` |
+| `ScannerEventList.count` | `count` |
 | `ScannerEventList.data` | results (inside the paged list body, §3.1) |
 | `ScannerEventList.has_more` | (removed: `page` object, §3.1) |
 | `ScannerEventList.last_seq` | `lastSeq` |
 | `ScannerEventList.next_cursor` | (removed: `page` object, §3.1) |
+| `ScannerEventList.number` | `number` |
 | `ScannerEventList.object` | (removed: objects drop `object`, §5.2) |
 | `ScannerExport.at_seq` | `atSeq` |
 | `ScannerExport.batch_id` | `batchId` |
@@ -348,10 +357,12 @@ camelCase keys (§5.1); `*_cents` integers become 2-decimal strings named withou
 | `ScannerFind.part_no` | `partNo` |
 | `ScannerFind.reason` | `reason` |
 | `ScannerFind.type` | `type` |
+| `ScannerFindList.count` | `count` |
 | `ScannerFindList.data` | results (inside the paged list body, §3.1) |
 | `ScannerFindList.has_more` | (removed: `page` object, §3.1) |
 | `ScannerFindList.name_rules_version` | `nameRulesVersion` |
 | `ScannerFindList.next_cursor` | (removed: `page` object, §3.1) |
+| `ScannerFindList.number` | `number` |
 | `ScannerFindList.object` | (removed: objects drop `object`, §5.2) |
 | `ScannerFinishSummary.batch` | `batch` |
 | `ScannerFinishSummary.currency` | `currency` |

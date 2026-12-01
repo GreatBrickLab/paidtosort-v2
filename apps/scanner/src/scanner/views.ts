@@ -127,7 +127,7 @@ export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: 
   const out: Record<string, unknown> = {
     id: c.id, object: 'card', batch_id: s.batch.id, photo_id: c.photo_id, photo_number: photo?.number ?? null, box: c.box, drawer_code: c.drawer,
     parent_card_id: c.parent_card_id, item_type: t, state: cardState(c), identify, pick: c.pick, chosen: p ? candidateView(p) : null, qty: c.qty, color_id: color,
-    colors, valid_colors: validColors, color_source: colorSourceOf(c.color_edited, choices), note: c.note, badges, badge_details: badgeDetails(badges), allowed_decisions: allowedDecisions(c, cat), held: c.held, hold_reason: c.hold_reason, help_text: c.help_text,
+    colors, valid_colors: validColors, color_source: colorSourceOf(c.color_edited, choices), note: c.note, badges: badgeDetails(badges).map((b) => b.id), badge_details: badgeDetails(badges) /* one display order for both (QA N1) */, allowed_decisions: allowedDecisions(c, cat), held: c.held, hold_reason: c.hold_reason, help_text: c.help_text,
     merges_into: mergesInto(s, c, cat), fig_piece_count: figPieces ? figPieces.length : null,
     fig_pieces: figPieces ? figPieces.map((x) => pieceView(cat, x)) : null,
     minifig, missing_pieces: c.held && c.missing?.length ? c.missing.map((m) => pieceView(cat, m)) : null,

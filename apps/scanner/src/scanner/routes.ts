@@ -1,7 +1,7 @@
 // Operations of the contract (DRAFT 1). Paths are relative to the platform server `/api/v1`, all under /scanner/…,
 // with operationIds prefixed `scanner` so they merge into pts-v2's /api/v1/openapi.json cleanly.
 import { createRoute, z } from '@hono/zod-openapi';
-import { CursorParam, LimitParam, listOf } from '../platform/paging';
+import { CursorParam, LimitParam, PageParam, listOf } from '../platform/paging';
 import { IdempotencyHeaders } from '../platform/idempotency';
 import * as S from './schemas';
 
@@ -40,12 +40,12 @@ const WRITE_PROBLEMS = [400, 401, 403, 404, 409, 413, 415, 422] as const;
 export const BatchList = listOf(S.Batch, 'ScannerBatchList');
 // listOf plus the request's values status (card-data v2 item 2) and the name rules version (item 1); built in one piece so the spec has a single ScannerCardList.
 export const CardList = z.object({
-  object: z.literal('list'), name_rules_version: S.NameRulesVersion, data: z.array(S.Card), has_more: z.boolean(), next_cursor: z.string().nullable(),
+  object: z.literal('list'), name_rules_version: S.NameRulesVersion, data: z.array(S.Card), has_more: z.boolean(), next_cursor: z.string().nullable(), count: z.number().int().min(0).optional(), number: z.number().int().min(1).optional(),
   values: S.ValuesStatus.openapi({ description: 'The same values status as on each card in `data` (one answer per request).' }),
 }).openapi('ScannerCardList');
 export const DrawerList = listOf(S.Drawer, 'ScannerDrawerList');
 export const FindList = listOf(S.Find, 'ScannerFindList', { name_rules_version: S.NameRulesVersion });
-export const EventList = z.object({ object: z.literal('list'), data: z.array(S.Event), last_seq: z.number().int(), has_more: z.boolean(), next_cursor: z.string().nullable() }).openapi('ScannerEventList');
+export const EventList = z.object({ object: z.literal('list'), data: z.array(S.Event), last_seq: z.number().int(), has_more: z.boolean(), next_cursor: z.string().nullable(), count: z.number().int().min(0).optional(), number: z.number().int().min(1).optional() }).openapi('ScannerEventList');
 
 const BADGE_CACHE_HEADERS = {
   'Cache-Control': { schema: { type: 'string' as const, enum: ['private, no-store'] }, description: 'Never cached by shared caches, and no max-age (A&S).' },
@@ -71,7 +71,7 @@ export const R = {
 
   listBatches: createRoute({ method: 'get', path: '/scanner/batches', operationId: 'scannerListBatches', tags: ['scanner-batches'], summary: 'List batches, newest first',
     description: 'Default: your own batches only (scope `batches:read`). `owner=all` needs `batches:read_all` (team, admin).',
-    request: { query: z.object({ owner: z.enum(['me', 'all']).default('me').openapi({ param: { name: 'owner', in: 'query' } }), status: S.BatchStatus.optional().openapi({ param: { name: 'status', in: 'query' } }), limit: LimitParam, cursor: CursorParam }) },
+    request: { query: z.object({ owner: z.enum(['me', 'all']).default('me').openapi({ param: { name: 'owner', in: 'query' } }), status: S.BatchStatus.optional().openapi({ param: { name: 'status', in: 'query' } }), limit: LimitParam, cursor: CursorParam, page: PageParam }) },
     responses: { 200: ok(BatchList, 'A page of batches'), ...problems(400, 401, 403) } }),
 
   createBatch: createRoute({ method: 'post', path: '/scanner/batches', operationId: 'scannerCreateBatch', tags: ['scanner-batches'], summary: 'Start a batch (one open batch per sorter)',
@@ -96,7 +96,7 @@ export const R = {
     request: { ...W, params: BatchParams }, responses: { 200: ok(S.Batch, 'Processed', true), ...problems(...WRITE_PROBLEMS) } }),
 
   listBatchEvents: createRoute({ method: 'get', path: '/scanner/batches/{batch_id}/events', operationId: 'scannerListBatchEvents', tags: ['scanner-sync'], summary: 'Events in order', description: 'For resume and other devices. `after_seq` filters; `cursor` pages.',
-    request: { params: BatchParams, query: z.object({ after_seq: z.coerce.number().int().min(0).default(0).openapi({ param: { name: 'after_seq', in: 'query' } }), limit: z.coerce.number().int().min(1).max(500).default(200).openapi({ param: { name: 'limit', in: 'query' } }), cursor: CursorParam }) },
+    request: { params: BatchParams, query: z.object({ after_seq: z.coerce.number().int().min(0).default(0).openapi({ param: { name: 'after_seq', in: 'query' } }), limit: z.coerce.number().int().min(1).max(500).default(200).openapi({ param: { name: 'limit', in: 'query' } }), cursor: CursorParam, page: PageParam }) },
     responses: { 200: ok(EventList, 'Events'), ...problems(400, 401, 403, 404) } }),
 
   appendBatchEvents: createRoute({ method: 'post', path: '/scanner/batches/{batch_id}/events', operationId: 'scannerAppendBatchEvents', tags: ['scanner-sync'], summary: 'Send the offline outbox (up to 200 events)',
@@ -104,7 +104,7 @@ export const R = {
     request: { ...W, params: BatchParams, body: jsonBody(S.AppendEventsBody) }, responses: { 200: ok(S.AppendEventsResponse, 'Per-event acks and rejections'), ...problems(400, 401, 403, 404, 409, 413, 415, 422) } }),
 
   listDrawers: createRoute({ method: 'get', path: '/scanner/batches/{batch_id}/drawers', operationId: 'scannerListDrawers', tags: ['scanner-drawers'], summary: 'Drawer rows with counts', description: 'In the order first opened.',
-    request: { params: BatchParams, query: z.object({ limit: LimitParam, cursor: CursorParam }) }, responses: { 200: ok(DrawerList, 'Drawers'), ...problems(400, 401, 403, 404) } }),
+    request: { params: BatchParams, query: z.object({ limit: LimitParam, cursor: CursorParam, page: PageParam }) }, responses: { 200: ok(DrawerList, 'Drawers'), ...problems(400, 401, 403, 404) } }),
 
   openDrawer: createRoute({ method: 'post', path: '/scanner/batches/{batch_id}/drawers', operationId: 'scannerOpenDrawer', tags: ['scanner-drawers'], summary: 'Open a drawer by its label',
     description: 'The code is stored exactly as typed (`drawer_code_entered`, the first spelling in this batch) and matched case-folded by its key (`code`): `test-a1` and `TEST-A1` are one drawer. Screens show the first typed spelling in the drawer heading. The code comes from the barcode reader, the printed-text read, or typing (all in the browser). A drawer already in the batch becomes current again (200).',
@@ -114,7 +114,7 @@ export const R = {
     request: { ...W, params: BatchParams, body: jsonBody(S.RecordPhotoBody) }, responses: { 201: ok(S.Photo, 'Recorded', true), ...problems(...WRITE_PROBLEMS) } }),
 
   listCards: createRoute({ method: 'get', path: '/scanner/batches/{batch_id}/cards', operationId: 'scannerListCards', tags: ['scanner-cards'], summary: 'The card queue', description: 'Drawer order, then the order added; part-out pieces right under their fig. `state=undecided` = every state that still needs a decision.',
-    request: { params: BatchParams, query: z.object({ state: z.enum(['undecided', 'decided', ...S.CardState.options]).optional().openapi({ param: { name: 'state', in: 'query' } }), drawer: z.string().max(512).optional().openapi({ param: { name: 'drawer', in: 'query' }, description: 'Drawer code as typed or its key, any ASCII case (matched by key). Same rule as the drawer inputs (1-128 code points); an invalid code is a 400 field error under `drawer`, never an empty list (A&S PR52 L1).' }), limit: LimitParam, cursor: CursorParam, 'include[]': IncludeQuery }) },
+    request: { params: BatchParams, query: z.object({ state: z.enum(['undecided', 'decided', ...S.CardState.options]).optional().openapi({ param: { name: 'state', in: 'query' } }), drawer: z.string().max(512).optional().openapi({ param: { name: 'drawer', in: 'query' }, description: 'Drawer code as typed or its key, any ASCII case (matched by key). Same rule as the drawer inputs (1-128 code points); an invalid code is a 400 field error under `drawer`, never an empty list (A&S PR52 L1).' }), limit: LimitParam, cursor: CursorParam, page: PageParam, 'include[]': IncludeQuery }) },
     responses: { 200: ok(CardList, 'A page of cards'), ...problems(400, 401, 403, 404) } }),
 
   createCard: createRoute({ method: 'post', path: '/scanner/batches/{batch_id}/cards', operationId: 'scannerCreateCard', tags: ['scanner-cards'], summary: 'Send one crop; the server names it and makes a card',
@@ -175,7 +175,7 @@ export const R = {
       content: { 'application/xml': { schema: z.string() }, 'text/csv': { schema: z.string() }, 'application/json': { schema: S.ExportJson } } }, ...problems(400, 401, 403, 404) } }),
 
   listFinds: createRoute({ method: 'get', path: '/scanner/finds', operationId: 'scannerListFinds', tags: ['scanner-finds'], summary: 'Admin lists: held figs, wanted parts found, pieces found for held figs', description: 'Scope `batches:read_all`. `type=parts_we_need` is Wanted found: a set-aside part on Parts We Need (`reason` `parts_we_need`) or an open order (`reason` `order`, with `order_ref`). `type=fig_completion` is a piece set aside for a held fig, with the fig\'s batch and drawer (`fig_*`). Newest first. No amounts.',
-    request: { query: z.object({ type: z.enum(['held', 'parts_we_need', 'fig_completion']).openapi({ param: { name: 'type', in: 'query' } }), limit: LimitParam, cursor: CursorParam }) },
+    request: { query: z.object({ type: z.enum(['held', 'parts_we_need', 'fig_completion']).openapi({ param: { name: 'type', in: 'query' } }), limit: LimitParam, cursor: CursorParam, page: PageParam }) },
     responses: { 200: ok(FindList, 'Finds'), ...problems(400, 401, 403) } }),
 
   getSpec: createRoute({ method: 'get', path: '/scanner/openapi.json', operationId: 'scannerGetSpec', tags: ['scanner-meta'], summary: 'This contract as JSON', description: 'The scanner part of the platform spec (DRAFT 1).',

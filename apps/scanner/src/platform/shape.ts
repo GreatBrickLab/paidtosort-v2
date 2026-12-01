@@ -66,6 +66,7 @@ export function publicSchema(s: J, where: string): J {
   for (const k of ['allOf', 'anyOf', 'oneOf']) if (Array.isArray(s[k])) o[k] = s[k].map((x: J) => publicSchema(x, where));
   if (s.items) o.items = publicSchema(s.items, `${where}[]`);
   if (s.additionalProperties && typeof s.additionalProperties === 'object') o.additionalProperties = publicSchema(s.additionalProperties, `${where}{}`);
+  if (/AppendEventsResponse\.rejected\[\]\.reason$/.test(where)) o.description = 'Why this event was not stored, as an UPPER_CASE code (for example `ROUTE_ONLY`, `CARD_DECIDED`).';
   if (s.format === 'date-time') o.description = [s.description, TIME_NOTE].filter(Boolean).join(' ');
   if (s.properties) {
     const props: J = {}; const rename = new Map<string, string>();
@@ -242,7 +243,7 @@ export function publicDoc(internal: J, description: string): J {
       let paged = false;
       const params: J[] = [];
       for (const pr of op.parameters ?? []) {
-        if (pr.in === 'query' && (pr.name === 'cursor' || pr.name === 'limit')) { paged = true; continue; }
+        if (pr.in === 'query' && (pr.name === 'cursor' || pr.name === 'limit' || pr.name === 'page')) { paged = true; continue; }
         const q = { ...pr, schema: pr.schema ? { ...pr.schema } : pr.schema };
         if (pr.in === 'query' && pr.name === 'after_seq') { q.name = 'seq__gt'; q.description = 'Only events with `seq` greater than this (O-3).'; }
         const where = `query ${pr.name}${pr.name === 'type' && /events/.test(p) ? '@events' : ''}`;

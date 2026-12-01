@@ -1,9 +1,9 @@
 // TEST ONLY. Test principals and the proposed schema loader, shared by the vitest harness and the local e2e server.
 import { readFileSync } from 'node:fs';
 import type { Principal } from '../../src/platform/auth';
-import { rand } from '../../src/platform/ids';
+import { newKeyId } from '../../src/platform/key-id';
 
-const P = (o: Partial<Principal> & Pick<Principal, 'user_id' | 'name' | 'role' | 'scopes'>): Principal => ({ key_id: `key_${rand(12)}`, mode: 'test', ...o });
+const P = (o: Partial<Principal> & Pick<Principal, 'user_id' | 'name' | 'role' | 'scopes'>): Principal => ({ key_id: newKeyId(), mode: 'test', ...o });
 // Stand-ins for what A&S's auth would return. Role → scopes here is a TEST FIXTURE, not a design for A&S.
 export const PEOPLE = {
   sorterA: P({ user_id: 'usr_sam_test', name: 'Sam Sorter', role: 'sorter', scopes: ['scan:write', 'batches:read'] }),

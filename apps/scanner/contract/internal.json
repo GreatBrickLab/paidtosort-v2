@@ -736,6 +736,14 @@
               "string",
               "null"
             ]
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
           }
         },
         "required": [
@@ -1895,6 +1903,14 @@
               "string",
               "null"
             ]
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
           }
         },
         "required": [
@@ -2096,6 +2112,14 @@
               "string",
               "null"
             ]
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
           }
         },
         "required": [
@@ -2205,6 +2229,14 @@
               "string",
               "null"
             ]
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
           },
           "values": {
             "allOf": [
@@ -2676,6 +2708,14 @@
               "string",
               "null"
             ]
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
           }
         },
         "required": [
@@ -3151,6 +3191,18 @@
             "required": false,
             "description": "Opaque cursor from `next_cursor`",
             "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000,
+              "description": "Page number (pages of 100, with `count`), instead of `cursor`."
+            },
+            "required": false,
+            "description": "Page number (pages of 100, with `count`), instead of `cursor`.",
+            "name": "page",
             "in": "query"
           }
         ],
@@ -4078,6 +4130,18 @@
             "description": "Opaque cursor from `next_cursor`",
             "name": "cursor",
             "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000,
+              "description": "Page number (pages of 100, with `count`), instead of `cursor`."
+            },
+            "required": false,
+            "description": "Page number (pages of 100, with `count`), instead of `cursor`.",
+            "name": "page",
+            "in": "query"
           }
         ],
         "responses": {
@@ -4318,6 +4382,18 @@
             "required": false,
             "description": "Opaque cursor from `next_cursor`",
             "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000,
+              "description": "Page number (pages of 100, with `count`), instead of `cursor`."
+            },
+            "required": false,
+            "description": "Page number (pages of 100, with `count`), instead of `cursor`.",
+            "name": "page",
             "in": "query"
           }
         ],
@@ -4776,6 +4852,18 @@
             "required": false,
             "description": "Opaque cursor from `next_cursor`",
             "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000,
+              "description": "Page number (pages of 100, with `count`), instead of `cursor`."
+            },
+            "required": false,
+            "description": "Page number (pages of 100, with `count`), instead of `cursor`.",
+            "name": "page",
             "in": "query"
           },
           {
@@ -7121,6 +7209,18 @@
             "required": false,
             "description": "Opaque cursor from `next_cursor`",
             "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000,
+              "description": "Page number (pages of 100, with `count`), instead of `cursor`."
+            },
+            "required": false,
+            "description": "Page number (pages of 100, with `count`), instead of `cursor`.",
+            "name": "page",
             "in": "query"
           }
         ],

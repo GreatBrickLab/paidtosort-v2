@@ -27,9 +27,11 @@ describe('GET /scanner/store (single store, before phase 1)', () => {
     const r = await h.call('sorterA', 'GET', PATH, { via: 'cookie' });
     expect(r.status).toBe(200); expect(r.json.time_zone).toBe('America/Chicago');
   });
-  test('no credential → 401; pending role → 403', async () => {
-    expect((await h.call(null, 'GET', PATH)).status).toBe(401);
-    expect((await h.call('pending', 'GET', PATH)).status).toBe(403);
+  test('no credential → 403 (never 401, ruling C2); pending role → 403', async () => {
+    const out = await h.callPublic(null, 'GET', `${PATH}/`);
+    expect(out.status).toBe(403); expect(out.json).toEqual({ detail: 'Authentication credentials were not provided.' }); expect(out.headers.get('www-authenticate')).toBeNull();
+    const pending = await h.callPublic('pending', 'GET', `${PATH}/`);
+    expect(pending.status).toBe(403); expect(pending.json).toEqual({ detail: 'You do not have permission to perform this action.' });
   });
   test('a store_id sent in the query or a header is ignored (GET has no body; the handler reads no request values)', async () => {
     const other = 'sto_otherstore0001';

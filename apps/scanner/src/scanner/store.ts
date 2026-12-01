@@ -35,15 +35,24 @@ export class Store {
     return r.results.map((x) => x.name);
   }
 
-  async listBatches(o: { owner?: string; status?: string; statuses?: string[]; limit: number; startingAfter?: { created_at: string; id: string } | null }) {
+  async listBatches(o: { owner?: string; status?: string; statuses?: string[]; limit: number; offset?: number; startingAfter?: { created_at: string; id: string } | null }) {
     const where: string[] = []; const args: unknown[] = [];
     if (o.owner) { where.push('owner_user_id = ?'); args.push(o.owner); }
     if (o.status) { where.push('status = ?'); args.push(o.status); }
     if (o.statuses) { where.push(`status IN (${o.statuses.map(() => '?').join(',')})`); args.push(...o.statuses); }
     if (o.startingAfter) { where.push('(created_at < ? OR (created_at = ? AND id < ?))'); args.push(o.startingAfter.created_at, o.startingAfter.created_at, o.startingAfter.id); }
-    const sql = `SELECT * FROM scan_batches ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at DESC, id DESC LIMIT ?`;
-    const r = await this.db.prepare(sql).bind(...args, o.limit + 1).all<BatchRow>();
+    const sql = `SELECT * FROM scan_batches ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`;
+    const r = await this.db.prepare(sql).bind(...args, o.limit + 1, o.offset ?? 0).all<BatchRow>();
     return r.results;
+  }
+
+  /** The one COUNT for a paged batch list (same filters as listBatches; served by the owner / status indexes). */
+  async countBatches(o: { owner?: string; status?: string }) {
+    const where: string[] = []; const args: unknown[] = [];
+    if (o.owner) { where.push('owner_user_id = ?'); args.push(o.owner); }
+    if (o.status) { where.push('status = ?'); args.push(o.status); }
+    const r = await this.db.prepare(`SELECT COUNT(*) AS n FROM scan_batches ${where.length ? `WHERE ${where.join(' AND ')}` : ''}`).bind(...args).first<{ n: number }>();
+    return r?.n ?? 0;
   }
 
   /** Batches whose counts-only summary says they hold finds of this type (ADR 0009); the finds themselves come from events. */
@@ -77,10 +86,16 @@ export class Store {
     return [...out];
   }
 
-  async events(batchId: string, after = 0, limit = MAX_EVENTS_PER_BATCH + 1): Promise<StoredEvent[]> {
-    const r = await this.db.prepare('SELECT seq, client_event_id, type, payload_json, user_id, key_id, device_id, at FROM scan_events WHERE batch_id = ? AND seq > ? ORDER BY seq LIMIT ?')
-      .bind(batchId, after, limit).all<{ seq: number; client_event_id: string; type: string; payload_json: string; user_id: string; key_id: string | null; device_id: string | null; at: string }>();
+  async events(batchId: string, after = 0, limit = MAX_EVENTS_PER_BATCH + 1, offset = 0): Promise<StoredEvent[]> {
+    const r = await this.db.prepare('SELECT seq, client_event_id, type, payload_json, user_id, key_id, device_id, at FROM scan_events WHERE batch_id = ? AND seq > ? ORDER BY seq LIMIT ? OFFSET ?')
+      .bind(batchId, after, limit, offset).all<{ seq: number; client_event_id: string; type: string; payload_json: string; user_id: string; key_id: string | null; device_id: string | null; at: string }>();
     return r.results.map((x) => ({ seq: x.seq, client_event_id: x.client_event_id, type: x.type, payload: JSON.parse(x.payload_json), user_id: x.user_id, key_id: x.key_id, device_id: x.device_id, at: x.at }));
+  }
+
+  /** The one COUNT for a paged event list (primary key batch_id, seq). */
+  async countEvents(batchId: string, after = 0) {
+    const r = await this.db.prepare('SELECT COUNT(*) AS n FROM scan_events WHERE batch_id = ? AND seq > ?').bind(batchId, after).first<{ n: number }>();
+    return r?.n ?? 0;
   }
 
   async findCreateByKey(user: string, key: string) {

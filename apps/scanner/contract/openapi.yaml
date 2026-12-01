@@ -1423,6 +1423,7 @@ components:
                 type: string
               reason:
                 type: string
+                description: Why this event was not stored, as an UPPER_CASE code (for example `ROUTE_ONLY`, `CARD_DECIDED`).
             required:
               - clientEventId
               - reason
