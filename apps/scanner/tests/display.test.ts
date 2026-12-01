@@ -3,6 +3,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { type H, addCard, batchWithDrawer, conforms, setup } from './helpers/harness';
 import { batchDisplay, cardDisplay, drawerLabel, localTimestamp, photoLabel, timeText } from '../src/scanner/display';
+// @ts-expect-error plain browser module, no types
+import { where } from '../../../public/scanner/js/ui/card.js';
 
 const CHI = { time_zone: 'America/Chicago', locale: 'en-US' };
 const NOW = new Date('2026-11-30T20:00:00Z');
@@ -65,7 +67,11 @@ describe('formatting in America/Chicago', () => {
   test('labels and their null cases', () => {
     expect(drawerLabel('TEST-A1')).toBe('Drawer TEST-A1');
     expect(drawerLabel(null)).toBeNull(); expect(drawerLabel('')).toBeNull();
-    expect(photoLabel(1, 4)).toBe('Photo 1 · box 4');
+    // QA e69e8c50 #2: the typed spelling, not the folded key; trimmed with spaces collapsed; the key when nothing was stored.
+    expect(drawerLabel('TEST-A1', 'test-a1')).toBe('Drawer test-a1');
+    expect(drawerLabel('SHELF 3', '  Shelf\n 3 ')).toBe('Drawer Shelf 3');
+    expect(drawerLabel('TEST-A1', null)).toBe('Drawer TEST-A1'); expect(drawerLabel(null, 'x')).toBeNull();
+    expect(photoLabel(1, 4)).toBe('Photo 1 · Box 4'); // the same text the card line shows (QA e69e8c50 #3)
     expect(photoLabel(2, null)).toBe('Photo 2');
     expect(photoLabel(null, 4)).toBeNull(); expect(photoLabel(null, null)).toBeNull();
     expect(cardDisplay({ created_at: '2026-11-30T12:41:00Z', drawer_code: null, photo_number: null, box: null }, CHI_NOW))
@@ -92,10 +98,16 @@ describe('display on API answers', () => {
     const c = r.json;
     expect(c.created_at).toMatch(/Z$/);
     expect(c.display.time_zone).toBe('America/Chicago');
-    expect(c.display.drawer_label).toBe(`Drawer ${c.drawer_code}`);
+    // The harness opens the drawer as `test-a1`: the key is TEST-A1, the label keeps the typed spelling (QA e69e8c50 #2).
+    expect(c.drawer_code).toBe('TEST-A1');
+    expect(c.display.drawer_label).toBe('Drawer test-a1');
     expect(c.display.photo_label).toBe(photoLabel(c.photo_number, c.box));
     expect(c.display.created_at_text).toBe(timeText(c.created_at, CHI));
     expect(Date.parse(c.display.created_at_local)).toBe(Math.floor(Date.parse(c.created_at) / 1000) * 1000);
+    // QA e69e8c50 #3: the label is the card line's own text ("Photo 1 · Box 4", capital B), and the screen shows the API labels.
+    if (c.box != null) expect(c.display.photo_label).toBe(`Photo ${c.photo_number} · Box ${c.box}`);
+    expect(where(c)).toBe([c.display.photo_label, c.display.drawer_label].filter(Boolean).join(' · '));
+    expect(where({ photo_number: 2, box: 3, drawer_code: 'TEST-A1' })).toBe(`${photoLabel(2, 3)} · ${drawerLabel('TEST-A1')}`); // no display: same text
     const list = conforms(await h.call('team', 'GET', `/scanner/batches/${batchId}/cards`), 'GET', '/scanner/batches/{batch_id}/cards');
     expect(list.json.data[0].display).toEqual(c.display);
   });

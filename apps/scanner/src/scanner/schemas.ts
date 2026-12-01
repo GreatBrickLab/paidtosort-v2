@@ -136,8 +136,8 @@ export const ValuesStatus = z.object({
 }).openapi('ScannerValuesStatus', { description: 'Outcome of `include[]=values`, so a client can tell "not requested", "refused" and "no price data" apart without guessing from missing fields. UI rule: part values are shown only in the fig value area; a client must not render `value_cents` anywhere else, and sorters see money only there.' });
 
 export const CardDisplay = z.object({
-  drawer_label: z.string().nullable().openapi({ description: 'Null when the card has no drawer.', example: 'Drawer TEST-A1' }),
-  photo_label: z.string().nullable().openapi({ description: 'Null when the card has no photo. Without a box: "Photo 1".', example: 'Photo 1 · box 4' }),
+  drawer_label: z.string().nullable().openapi({ description: '"Drawer " and the drawer\'s first typed spelling in this batch (`drawer_code_entered`, trimmed, spaces collapsed), exactly as the screens show it; not the matching key. Null when the card has no drawer.', example: 'Drawer test-a1' }),
+  photo_label: z.string().nullable().openapi({ description: 'Exactly as the screens show it: "Photo 1 · Box 4"; without a box "Photo 1". Null when the card has no photo.', example: 'Photo 1 · Box 4' }),
   created_at_text: z.string().openapi({ example: 'Nov 30, 6:41 AM' }),
   created_at_local: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/).openapi({ description: '`created_at` with the store\'s UTC offset at that moment (RFC 3339, whole seconds).', example: '2026-11-30T06:41:00-06:00' }),
   time_zone: TimeZone.openapi({ description: 'The store\'s IANA time zone used for the text (from GET /scanner/store).', example: 'America/Chicago' }),
@@ -152,7 +152,7 @@ export const BatchDisplay = z.object({
 
 export const Card = z.object({
   id: CardId, object: z.literal('card'), batch_id: BatchId, photo_id: orNull(PhotoId),
-  photo_number: z.number().int().nullable().openapi({ description: 'For "Photo 1 · box 4"' }), box: z.number().int().min(1).nullable(),
+  photo_number: z.number().int().nullable().openapi({ description: 'For "Photo 1 · Box 4"' }), box: z.number().int().min(1).nullable(),
   drawer_code: DrawerCode, parent_card_id: orNull(CardId), item_type: z.enum(['P', 'M']), state: CardState, identify: Identify,
   pick: z.number().int().min(0).max(4).nullable(), chosen: orNull(Candidate), qty: z.number().int().min(1).max(9999),
   color_id: orNull(ColorId), colors: z.array(Color).max(3).openapi({ description: 'The three chips: the best guesses limited to colors that exist for the part (catalog order when there is no guess). A color picked from More colors takes the first chip.' }),

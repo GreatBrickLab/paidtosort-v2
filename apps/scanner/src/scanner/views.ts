@@ -135,7 +135,8 @@ export function cardView(s: BatchState, c: Card, cat: Catalog, opts: { values?: 
     completes: c.completes && c.decision === 'set_aside' ? matchView({ fig_card_id: c.completes.card_id, fig_batch_id: c.completes.batch_id, fig_name: c.completes.fig_name, batch_name: c.completes.batch_name, drawer_code: c.completes.drawer_code }) : null,
     name_rules_version: NAME_RULES_VERSION, created_at: c.created_at, updated_at: c.updated_at,
   };
-  out.display = cardDisplay(out as { created_at: string; drawer_code: string | null; photo_number: number | null; box: number | null }, opts.zone);
+  const drawerEntered = c.drawer ? s.drawers.find((d) => d.code === c.drawer)?.entered ?? null : null;
+  out.display = cardDisplay({ ...(out as { created_at: string; drawer_code: string | null; photo_number: number | null; box: number | null }), drawer_entered: drawerEntered }, opts.zone);
   out.values = valuesStatus(opts);
   if (opts.values && opts.seesValue) { out.value_cents = p ? toCents(cat.value(p.part_no, color)) : null; out.currency = CURRENCY; }
   // Order refs are team and admin only (the same fail-closed gate as batch money). A sorter never gets the key.

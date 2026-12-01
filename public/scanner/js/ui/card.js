@@ -43,7 +43,11 @@ function title(c) {
   return [h('span', {class: 'mono part-no'}, p.part_no), ' ', h('span', {class: 'part-name'}, p.name),
     unsure(c) ? [' ', h('span', {class: 'tag-check'}, 'check')] : null];
 }
-const where = c => [c.parent_card_id ? 'Piece of a parted-out fig' : null, c.photo_number ? `Photo ${c.photo_number}` : null, c.box ? `Box ${c.box}` : null, c.drawer_code ? `Drawer ${c.drawer_code}` : null].filter(Boolean).join(' · ');
+/** Where a card came from. The server's display labels are used as sent, so the card line and the API text are the same
+ *  ("Photo 2 · Box 2", "Drawer test-a1": the first typed spelling; QA e69e8c50 #2, #3). Raw fields only when there is no display. */
+export const where = c => [c.parent_card_id ? 'Piece of a parted-out fig' : null,
+  ...(c.display ? [c.display.photo_label, c.display.drawer_label]
+    : [c.photo_number ? `Photo ${c.photo_number}` : null, c.box ? `Box ${c.box}` : null, c.drawer_code ? `Drawer ${c.drawer_code}` : null])].filter(Boolean).join(' · ');
 
 function stateRow(c, job, ro = false) {
   const a = (text, ...kids) => h('div', {class: 'row-note tone-warn', 'data-slot': 'card-state'}, h('p', {}, text), kids);

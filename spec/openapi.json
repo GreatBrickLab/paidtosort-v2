@@ -5464,7 +5464,7 @@
               "integer",
               "null"
             ],
-            "description": "For \"Photo 1 · box 4\""
+            "description": "For \"Photo 1 · Box 4\""
           },
           "box": {
             "type": [
@@ -6089,16 +6089,16 @@
               "string",
               "null"
             ],
-            "description": "Null when the card has no drawer.",
-            "example": "Drawer TEST-A1"
+            "description": "\"Drawer \" and the drawer's first typed spelling in this batch (`drawer_code_entered`, trimmed, spaces collapsed), exactly as the screens show it; not the matching key. Null when the card has no drawer.",
+            "example": "Drawer test-a1"
           },
           "photo_label": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Null when the card has no photo. Without a box: \"Photo 1\".",
-            "example": "Photo 1 · box 4"
+            "description": "Exactly as the screens show it: \"Photo 1 · Box 4\"; without a box \"Photo 1\". Null when the card has no photo.",
+            "example": "Photo 1 · Box 4"
           },
           "created_at_text": {
             "type": "string",
