@@ -2,6 +2,7 @@
 // lots, Finish rules and summaries are worked out (ideas from part-scanner-v2-wip shared/reducer.js, reviewed Nov 24 2026,
 // rewritten for snake_case server events). Pure: never mutates its input.
 import { TEXT_LIMITS } from './limits';
+import type { RejectReason } from './reject-reasons';
 import type { Catalog } from './adapters/catalog';
 import type { Candidate } from './adapters/recognizer';
 import { DRAWER_KEY_VERSION, drawerCodeProblem, eventDrawerKey } from './names';
@@ -273,7 +274,7 @@ export function finds(s: BatchState, cat: Catalog) {
 }
 
 /** Server-side check for one device event against the state before it. null = allowed. */
-export function rejectReason(s: BatchState, e: { type: string; payload: Record<string, any> }, cat: Catalog): string | null {
+export function rejectReason(s: BatchState, e: { type: string; payload: Record<string, any> }, cat: Catalog): RejectReason | null {
   if (!(EVENT_TYPES as readonly string[]).includes(e.type)) return 'unknown_event_type';
   if (!CLIENT_EVENT_TYPES.has(e.type)) return 'route_only';
   const st = s.batch.status; const p = e.payload || {};

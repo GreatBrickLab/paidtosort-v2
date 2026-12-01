@@ -14,3 +14,11 @@ is passed. Dates get filled in as each gate gets close.
 | 6 | Other sections | Each remaining Paid to Sort section moves to v2, one at a time. | Each section passes the definition of done. | Each builder |
 | 7 | Data migration | Move real data from the old system with a repeatable script (dry run, counts, reconciliation). | Dry run on a copy matches counts; restore point taken; **Chris's typed OK** before any real data is copied. | Web Boss with Parts and Orders |
 | 8 | Promotion | v2 goes to staging, then to live. | Staging checked by owners and Accounts and Security, rollback ready, **Chris's typed OK** for staging and again for live. | Web Boss |
+
+## Carried-forward conditions (not built yet)
+
+- **Phone-link refusal order (A&S platform job P condition 1, carried forward from PR #66, A&S review L3):** when the
+  phone-link (link token) route lands, every refusal it can make without the token answers first: wrong method, content
+  type, two credentials at once, signed out, role and store, and a malformed or over-long token. Only then is the token
+  looked up, hashed or compared, so no refusal tells a caller whether a token exists. A&S adds the LOCKED row when that
+  route lands; until then this line is the record. Owner: the builder of that route, reviewed by Accounts and Security.

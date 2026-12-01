@@ -27,9 +27,11 @@ describe('GET /scanner/store (single store, before phase 1)', () => {
     const r = await h.call('sorterA', 'GET', PATH, { via: 'cookie' });
     expect(r.status).toBe(200); expect(r.json.time_zone).toBe('America/Chicago');
   });
-  test('no credential → 401; pending role → 403', async () => {
-    expect((await h.call(null, 'GET', PATH)).status).toBe(401);
-    expect((await h.call('pending', 'GET', PATH)).status).toBe(403);
+  test('no credential → 403 (never 401, ruling C2); pending role → 403', async () => {
+    const out = await h.callPublic(null, 'GET', `${PATH}/`);
+    expect(out.status).toBe(403); expect(out.json).toEqual({ detail: 'Authentication credentials were not provided.' }); expect(out.headers.get('www-authenticate')).toBeNull();
+    const pending = await h.callPublic('pending', 'GET', `${PATH}/`);
+    expect(pending.status).toBe(403); expect(pending.json).toEqual({ detail: 'You do not have permission to perform this action.' });
   });
   test('a store_id sent in the query or a header is ignored (GET has no body; the handler reads no request values)', async () => {
     const other = 'sto_otherstore0001';
@@ -54,7 +56,7 @@ describe('two stores (phase 1 shape: store_id on the principal)', () => {
   const B: StoreSettings = { id: 'sto_storebbbbbbbb', name: 'Store B', time_zone: 'Europe/Berlin', currency: 'EUR', locale: 'de-DE' };
   const tokA = 'pts_test_storeAsessionAAAAAAAA'; const tokB = 'pts_test_storeBsessionBBBBBBBB';
   const pA = { ...PEOPLE.team, store_id: A.id } as Principal; const pB = { ...PEOPLE.team, user_id: 'usr_b_test', store_id: B.id } as Principal;
-  const app = createApp({ verifier: new FakeLocalVerifier({ [tokA]: pA, [tokB]: pB }),
+  const app = createApp({ testDirect: true, verifier: new FakeLocalVerifier({ [tokA]: pA, [tokB]: pB }),
     deps: { catalog: new FixtureCatalog(), stores: new Map([[A.id, A], [B.id, B]]) } });
   const get = async (tok: string, path = `/api/v1${PATH}`, headers: Record<string, string> = {}) => {
     const r = await app.request(path, { headers: { cookie: `${SESSION_COOKIE}=${tok}`, ...headers } }, {});

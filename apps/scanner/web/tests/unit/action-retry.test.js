@@ -4,17 +4,23 @@ import {describe, it, expect} from 'vitest';
 import {stickyAction} from '../../../../../public/scanner/js/api.js';
 import {keepPlan, LANDED} from '../../../../../public/scanner/js/action-retry.js';
 
-const timeout = {ok: false, status: 0, problem: {code: 'timeout'}};
-const conflict = code => ({ok: false, status: 409, problem: {code}});
+// Public error shape (platform job P): a 409 is told apart by status, field key and Retry-After only, never by text (C10).
+const timeout = {ok: false, status: 0, problem: {kind: 'timeout', field: null, detail: 'slow', fields: {}}, retryAfterS: null};
+/** A rule refusal: 409, detail only, no Retry-After. */
+const conflict = (detail = 'This change is not allowed right now.') => ({ok: false, status: 409, problem: {kind: 'http', field: null, detail, fields: {}}, retryAfterS: null});
+/** The write conflict: the one 409 with Retry-After (C7). */
+const writeConflict = {ok: false, status: 409, problem: {kind: 'http', field: null, detail: 'busy', fields: {}}, retryAfterS: 1};
+/** A branched 409 with a field key ({"card": [...]}) is a real answer, not "already done". */
+const fieldConflict = {ok: false, status: 409, problem: {kind: 'http', field: 'card', detail: 'x', fields: {card: ['x']}}, retryAfterS: null};
 const yes = async () => true; const no = async () => false;
 
 describe('one key per action', () => {
   it('reuses the key after a timeout, and an already-done 409 succeeds only when the fresh state matches', async () => {
-    for (const code of ['batch_finished', 'decision_not_allowed', 'card_decided']) {
+    for (const detail of ['This batch is already finished.', 'Not allowed now.', 'Any wording at all']) {
       const act = stickyAction();
       const keys = [];
-      expect((await act.run(key => { keys.push(key); return timeout; }, yes)).problem.code).toBe('timeout');
-      const second = await act.run(key => { keys.push(key); return conflict(code); }, yes);
+      expect((await act.run(key => { keys.push(key); return timeout; }, yes)).problem.kind).toBe('timeout');
+      const second = await act.run(key => { keys.push(key); return conflict(detail); }, yes);
       expect(keys[0]).toBe(keys[1]);
       expect(second).toMatchObject({ok: true, already: true});
     }
@@ -23,40 +29,42 @@ describe('one key per action', () => {
     const act = stickyAction();
     const keys = [];
     await act.run(key => { keys.push(key); return timeout; }, no);
-    const r = await act.run(key => { keys.push(key); return conflict('decision_not_allowed'); }, no);
-    expect(r).toMatchObject({ok: false, status: 409, problem: {code: 'decision_not_allowed'}});
+    const r = await act.run(key => { keys.push(key); return conflict(); }, no);
+    expect(r).toMatchObject({ok: false, status: 409});
     expect(r.already).toBeUndefined();
-    await act.run(key => { keys.push(key); return conflict('decision_not_allowed'); }, yes);
+    await act.run(key => { keys.push(key); return conflict(); }, yes);
     expect(keys[2]).not.toBe(keys[1]);
   });
   it('with no state check given, a 409 after a timeout is never assumed done', async () => {
     const act = stickyAction();
     await act.run(() => timeout);
-    expect((await act.run(() => conflict('batch_finished'))).ok).toBe(false);
+    expect((await act.run(() => conflict())).ok).toBe(false);
   });
   it('a write_conflict after a timeout is still a failure, and the same key is kept for the real retry', async () => {
     const act = stickyAction();
     const keys = [];
     let checked = false;
     await act.run(key => { keys.push(key); return timeout; });
-    const again = await act.run(key => { keys.push(key); return conflict('write_conflict'); }, async () => { checked = true; return true; });
-    expect(again.problem.code).toBe('write_conflict');
+    const again = await act.run(key => { keys.push(key); return writeConflict; }, async () => { checked = true; return true; });
+    expect(again.retryAfterS).toBe(1);
     expect(checked).toBe(false);
+    const branched = await act.run(key => { keys.push(key); return fieldConflict; }, async () => { checked = true; return true; });
+    expect(branched.ok).toBe(false); expect(checked).toBe(false);
     await act.run(key => { keys.push(key); return {ok: true, status: 200, data: {}}; });
     expect(new Set(keys).size).toBe(1);
   });
   it('a 409 that did not follow a timeout stays an error, without reading the state', async () => {
     const act = stickyAction();
     let checked = false;
-    const r = await act.run(() => conflict('batch_finished'), async () => { checked = true; return true; });
+    const r = await act.run(() => conflict(), async () => { checked = true; return true; });
     expect(r.ok).toBe(false); expect(checked).toBe(false);
   });
   it('the fresh state each tap must show', () => {
-    expect(LANDED.finish({status: 'finished'})).toBe(true); expect(LANDED.finish({status: 'open'})).toBe(false);
-    expect(LANDED.hold({held: true, state: 'set_aside'})).toBe(true); expect(LANDED.hold({held: false, state: 'set_aside'})).toBe(false);
-    expect(LANDED['part-out']({state: 'parted_out'})).toBe(true); expect(LANDED['part-out']({state: 'pending'})).toBe(false);
-    expect(LANDED.keep({item_type: 'M', state: 'approved'})).toBe(true); expect(LANDED.keep({item_type: 'M', state: 'dropped'})).toBe(false);
-    expect(LANDED['as-fig']({item_type: 'M'})).toBe(true); expect(LANDED['as-fig']({item_type: 'P'})).toBe(false);
+    expect(LANDED.finish({status: 'FINISHED'})).toBe(true); expect(LANDED.finish({status: 'OPEN'})).toBe(false);
+    expect(LANDED.hold({held: true, state: 'SET_ASIDE'})).toBe(true); expect(LANDED.hold({held: false, state: 'SET_ASIDE'})).toBe(false);
+    expect(LANDED['part-out']({state: 'PARTED_OUT'})).toBe(true); expect(LANDED['part-out']({state: 'PENDING'})).toBe(false);
+    expect(LANDED.keep({itemType: 'M', state: 'APPROVED'})).toBe(true); expect(LANDED.keep({itemType: 'M', state: 'DROPPED'})).toBe(false);
+    expect(LANDED['as-fig']({itemType: 'M'})).toBe(true); expect(LANDED['as-fig']({itemType: 'P'})).toBe(false);
     expect(LANDED.keep(undefined)).toBe(false);
   });
 });

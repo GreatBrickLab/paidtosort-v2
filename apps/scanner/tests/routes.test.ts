@@ -178,7 +178,7 @@ describe('sorter flow', () => {
     const l = conforms(await h.call('sorterA', 'GET', `/scanner/batches/${ids.batch}/events?after_seq=${r.json.last_seq - 2}`), 'GET', '/scanner/batches/{batch_id}/events');
     expect(l.json.data.map((e: any) => e.type)).toEqual(['card.edited', 'card.decided']);
     expect(l.json.data[0]).not.toHaveProperty('payload.request_hash');
-    expect(l.json.data[0].key_id).toMatch(/^key_/); // audit: which key did it
+    expect(l.json.data[0].key_id).toMatch(/^kid_/); // audit: which key did it
   });
   test('list batches (mine)', async () => {
     const r = conforms(await h.call('sorterA', 'GET', '/scanner/batches'), 'GET', '/scanner/batches');

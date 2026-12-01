@@ -16,18 +16,20 @@ export function fakeServer() {
   s.api = {
     async getMe() {
       s.meCalls++;
-      if (s.offline) return {ok: false, status: 0, problem: {code: 'offline'}};
-      if (s.meFail) return {ok: false, status: s.meFail, problem: {code: s.meFail === 401 ? 'unauthenticated' : 'unavailable', title: 'The scanner is busy'}};
+      if (s.offline) return {ok: false, status: 0, problem: {kind: 'offline', field: null, detail: 'No connection to the server.', fields: {}}};
+      if (s.meFail) return {ok: false, status: s.meFail, problem: {kind: 'http', field: null, detail: s.meFail === 403 ? 'Authentication credentials were not provided.' : 'The scanner is busy', fields: {}}, retryAfterS: null};
       return {ok: true, status: 200, data: {user: s.me}};
     },
     async listEvents(_id, {afterSeq}) {
-      if (s.offline) return {ok: false, status: 0, problem: {code: 'offline'}};
-      return {ok: true, status: 200, data: {data: events.filter(e => e.seq > afterSeq), has_more: false, next_cursor: null}};
+      if (s.offline) return {ok: false, status: 0, problem: {kind: 'offline', field: null, detail: 'No connection to the server.', fields: {}}};
+      // api.listEvents hands back the public page envelope with the events already in the stored form (event-wire.js).
+      const results = events.filter(e => e.seq > afterSeq);
+      return {ok: true, status: 200, data: {page: {count: results.length, number: 1, size: 100, links: {next: null, previous: null}}, lastSeq: events.length, results}};
     },
     async appendEvents(_id, list) {
       s.posts++; s.sent.push(...list.map(e => e.client_event_id));
-      if (s.offline) return {ok: false, status: 0, problem: {code: 'offline'}};
-      if (s.down) return {ok: false, status: s.down, problem: {code: 'unavailable', title: 'The scanner is busy'}};
+      if (s.offline) return {ok: false, status: 0, problem: {kind: 'offline', field: null, detail: 'No connection to the server.', fields: {}}};
+      if (s.down) return {ok: false, status: s.down, problem: {kind: 'http', field: null, detail: 'The scanner is busy', fields: {}}, retryAfterS: null};
       const acks = []; const rejected = [];
       for (const e of list) {
         if (s.refuse) { rejected.push({client_event_id: e.client_event_id, reason: s.refuse}); continue; }

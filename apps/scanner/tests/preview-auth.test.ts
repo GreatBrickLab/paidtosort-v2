@@ -2,7 +2,7 @@
 // nothing real is in the repo. The app is the shipped createApp() with NO injected verifier.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Miniflare } from 'miniflare';
-import { createApp } from '../src/app';
+import { createApp, createPublicApp } from '../src/app';
 import { SESSION_COOKIE } from '../src/platform/security';
 import { PREVIEW_HOST_RE, ROLE_SCOPES, SESSION_TTL_S, SignInLimiter, parseKeys, previewConfig, signSession, timingSafeEqual } from '../src/platform/preview-auth';
 import { loadSchema } from './helpers/people';
@@ -32,7 +32,7 @@ beforeAll(async () => {
 afterAll(() => mf?.dispose());
 
 const goodEnv = () => ({ DB: db, AUTH_MODE: 'preview', PREVIEW_TEST_KEYS: KEYS_JSON, PREVIEW_SESSION_SECRET: SECRET });
-const mk = (limiter = new SignInLimiter()) => createApp({ log: (l) => logs.push(l), previewAuth: { now: () => nowS, limiter } });
+const mk = (limiter = new SignInLimiter()) => createApp({ log: (l) => logs.push(l), previewAuth: { now: () => nowS, limiter }, testDirect: true });
 
 async function req(app: ReturnType<typeof mk>, env: Record<string, unknown>, method: string, path: string, o: { host?: string; headers?: Record<string, string>; body?: unknown } = {}) {
   const base = o.host ?? PREVIEW;
@@ -173,7 +173,7 @@ describe('production refuses every request (fail closed)', () => {
     isProblem(await me(app, env(), { cookie: goodCookie, host: h }), 401, 'session_invalid');
   });
   it('the shipped app with no env at all refuses everything', async () => {
-    const app = createApp({ log: () => {} });
+    const app = createApp({ log: () => {}, testDirect: true });
     isProblem(await req(app, { DB: db }, 'POST', '/auth/preview-sign-in', { headers: ORIGIN, body: { key: keys[0] } }), 404, 'not_found');
     isProblem(await me(app, { DB: db }, { key: keys[0] }), 401, 'api_key_invalid');
   });
@@ -325,3 +325,69 @@ describe('pending role and optional store_id (Web Boss, Nov 30)', () => {
   });
 });
 
+
+// C9 (platform job P): the shipped app is the public edge over createApp. Preview sign-in keeps working through it:
+// the auth routes pass through as they are, the session cookie signs the caller in to the public /scanner/ API, and a
+// signed-out or bad cookie is the one public 403 (no 401, no WWW-Authenticate). The client half is
+// public/scanner/js/pages/sign-in.js (host check first) and web/tests/e2e/sign-in.spec.js.
+describe('C9: preview sign-in through the public app (createPublicApp)', () => {
+  const NOT_AUTH = '{"detail":"Authentication credentials were not provided."}';
+  const pub = (limiter = new SignInLimiter()) => createPublicApp({ log: (l) => logs.push(l), previewAuth: { now: () => nowS, limiter } }) as unknown as ReturnType<typeof mk>;
+  const meP = (app: ReturnType<typeof mk>, env: Record<string, unknown>, cookie?: string, o: { host?: string } = {}) =>
+    req(app, env, 'GET', '/scanner/me/', { host: o.host, headers: cookie ? { cookie: `${SESSION_COOKIE}=${cookie}`, 'sec-fetch-site': 'same-origin' } : {} });
+  it('sign-in passes through; the cookie answers GET /scanner/me/ in the public shape (UPPER role, preview key id)', async () => {
+    const app = pub();
+    for (const [i, p] of people.entries()) {
+      const s = await signIn(app, goodEnv(), keys[i]);
+      expect(s.status, s.text).toBe(200); expect(s.json.user).toEqual({ id: p.user_id, name: p.name, role: p.role });
+      const m = await meP(app, goodEnv(), cookieFrom(s));
+      expect(m.status, m.text).toBe(200);
+      expect(m.json.user).toEqual({ id: p.user_id, name: p.name, role: p.role.toUpperCase() });
+      expect(m.json.key).toMatchObject({ id: expect.stringMatching(/^kid_[0-9a-f]{12}$/), mode: 'test' });
+      expect(m.json.key.id).toBe(`kid_${(await sha(keys[i])).slice(0, 12)}`); // the preview-only exception, unchanged
+      expect(Object.keys(m.json).sort()).toEqual(['key', 'storeKnown', 'user']);
+    }
+  });
+  it('no cookie, a tampered cookie or a key removed from the secret: the public 403, JSON, no WWW-Authenticate', async () => {
+    const app = pub();
+    const s = await signIn(app, goodEnv(), keys[1]);
+    const without = JSON.stringify(JSON.parse(KEYS_JSON).filter((_: any, i: number) => i !== 1));
+    for (const r of [await meP(app, goodEnv()), await meP(app, goodEnv(), `${cookieFrom(s)}x`), await meP(app, { ...goodEnv(), PREVIEW_TEST_KEYS: without }, cookieFrom(s))]) {
+      expect(r.status).toBe(403); expect(r.text).toBe(NOT_AUTH);
+      expect(r.headers.get('content-type')).toBe('application/json'); expect(r.headers.get('www-authenticate')).toBeNull();
+    }
+  });
+  it('the auth routes keep their own answers (a wrong key is still the sign-in 401), and the old path is a 404', async () => {
+    const app = pub();
+    const wrong = await signIn(app, goodEnv(), `pts_test_${hex(32)}`);
+    isProblem(wrong, 401, 'api_key_invalid');
+    expect(wrong.headers.get('www-authenticate'), 'the preview wrong-key 401 sends no WWW-Authenticate').toBeNull();
+    const s = await signIn(app, goodEnv(), keys[0]);
+    expect((await req(app, goodEnv(), 'GET', '/scanner/me', { headers: { cookie: `${SESSION_COOKIE}=${cookieFrom(s)}` } })).status).toBe(404);
+    const out = await req(app, goodEnv(), 'POST', '/auth/sign-out', { headers: { ...ORIGIN, cookie: `${SESSION_COOKIE}=${cookieFrom(s)}` } });
+    expect(out.status).toBe(204); expect(out.headers.get('set-cookie')).toMatch(/Max-Age=0/);
+  });
+  it('off a preview host, or in production mode, sign-in is not there and /me/ is the public 403', async () => {
+    const app = pub();
+    expect((await signIn(app, goodEnv(), keys[0], { host: 'https://pts-v2.pages.dev' })).status).toBe(404);
+    expect((await signIn(app, { ...goodEnv(), AUTH_MODE: 'production' }, keys[0])).status).toBe(404);
+    expect((await meP(app, { ...goodEnv(), AUTH_MODE: 'production' })).text).toBe(NOT_AUTH);
+  });
+  it('N13: off preview, and for an auth path that does not exist, /api/v1/auth/* is the same C5 JSON 404 as any unrouted path', async () => {
+    const app = pub();
+    const offHost = 'https://pts-v2.pages.dev';
+    const answers = [
+      await signIn(app, goodEnv(), keys[0], { host: offHost }),
+      await req(app, goodEnv(), 'POST', '/auth/sign-out', { host: offHost, headers: { origin: offHost, 'sec-fetch-site': 'same-origin' } }),
+      await signIn(app, { ...goodEnv(), AUTH_MODE: 'production' }, keys[0]),
+      await req(app, goodEnv(), 'GET', '/auth/nope'),
+      await req(app, goodEnv(), 'GET', '/nope'),
+    ];
+    for (const r of answers) {
+      expect(r.status).toBe(404); expect(r.text).toBe('{"detail":"Not found."}');
+      expect(r.headers.get('content-type')).toBe('application/json'); expect(r.headers.get('x-request-id')).toMatch(/^req_/);
+      expect(r.headers.get('cache-control')).toBe('private, no-store'); expect(r.headers.get('set-cookie')).toBeNull();
+    }
+    expect(answers[0].text).not.toMatch(/No such API route/);
+  });
+});

@@ -62,11 +62,12 @@ test("L-13 sorter B cannot see sorter A's batch, in the list or by guessed id", 
   await signIn(pb, 'sorterB');
   await expect(pb.locator('.batch-row')).toHaveCount(0);
   await expect(pb.locator(`[data-batch-id="${id}"]`)).toHaveCount(0);
-  const guess = await pb.request.get(`/api/v1/scanner/batches/${id}`);
+  const guess = await pb.request.get(`/api/v1/scanner/batch/${id}/`);
   expect(guess.status()).toBe(404);
-  const {request_id, ...answer} = await guess.json(); // the random request id may spell anything
+  const answer = await guess.json();
+  expect(answer).toEqual({detail: 'Not found.'});
   expect(JSON.stringify(answer)).not.toContain('Sam');
-  const all = await pb.request.get('/api/v1/scanner/batches?owner=all');
+  const all = await pb.request.get('/api/v1/scanner/batch/?owner=ALL');
   expect(all.status()).toBe(403);
   expect(errsB).toEqual([]);
   await b.close();

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
+// Platform job P: the live API is the public contract (contract/openapi.json, 0.2.0-draft1); internal.json is not published.
 const scannerPath = resolve(here, '../contract/openapi.json');
 const platformPath = resolve(process.env.PLATFORM_SPEC ?? resolve(here, '../../../spec/openapi.json'));
 const scanner = JSON.parse(readFileSync(scannerPath, 'utf8'));

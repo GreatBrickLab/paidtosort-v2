@@ -42,8 +42,8 @@ async function allStates(page, request, browser, size, theme) {
   const pb = await b.newPage(); await signIn(pb, 'sorterB'); await startBatch(pb); await b.close();
   await signIn(page, 'admin'); await page.click('[data-action="filter-all"]');
   await expect(page.locator('.batch-row')).toHaveCount(2); await audit(page, tag('admin all sorters'));
-  await page.route('**/api/v1/scanner/batches**', r => r.fulfill({status: 503, contentType: 'application/problem+json', headers: {'retry-after': '30'},
-    body: JSON.stringify({type: 'about:blank', title: 'The scanner is busy', status: 503, code: 'unavailable', request_id: 'req_test'})}));
+  await page.route('**/api/v1/scanner/batch/**', r => r.fulfill({status: 503, contentType: 'application/json', headers: {'retry-after': '30'},
+    body: JSON.stringify({detail: 'The scanner is busy'})}));
   await page.reload(); await page.waitForSelector('body[data-ready="true"]');
   await expect(page.locator('[data-action="reload-list"]')).toBeVisible(); await audit(page, tag('load error'));
   expect(errs, 'console or page errors').toEqual([]);
@@ -63,11 +63,11 @@ async function batchStates(page, request, browser, context, size, theme) {
   await context.setOffline(true); await scanLabel(page, 'b2');
   await expect(page.locator('.live-edge [data-slot="sync"]')).toContainText('Offline'); await audit(page, tag('batch offline'));
   await context.setOffline(false);
-  await page.route('**/api/v1/scanner/batches/*/events', r => (r.request().method() === 'POST'
-    ? r.fulfill({status: 502, contentType: 'application/problem+json', body: JSON.stringify({type: 'about:blank', title: 'Server error', status: 502, code: 'bad_gateway', request_id: 'req_test'})}) : r.continue()));
+  await page.route('**/api/v1/scanner/batch/*/event/', r => (r.request().method() === 'POST'
+    ? r.fulfill({status: 502, contentType: 'application/json', body: JSON.stringify({detail: 'Server error'})}) : r.continue()));
   await scanLabel(page, 'b3');
   await expect(page.locator('[data-action="retry-sync"]')).toBeVisible(); await audit(page, tag('batch sync error'));
-  await page.unroute('**/api/v1/scanner/batches/*/events');
+  await page.unroute('**/api/v1/scanner/batch/*/event/');
   await page.goto('/scanner/new'); await page.waitForSelector('body[data-ready="true"]'); await audit(page, tag('new batch already open'));
   await signIn(page, 'team'); await page.goto(`/scanner/batch?id=${id}`); await page.waitForSelector('body[data-ready="true"]');
   await expect(page.locator('[data-slot="drawer-form"]')).toBeHidden(); await audit(page, tag('batch read-only'));

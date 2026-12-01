@@ -2,30 +2,31 @@
 // memory here and are released once their card is named; a crop is never stored. A photo's crops wait until its
 // photo.taken event has reached the server (the server checks the photo exists).
 //   429 from our own limit (no card yet): wait Retry-After, then send the same request again.
-//   429 / 502 / 504 from the namer: the server saved the card as `error`; retry after 1 s, 2 s, 4 s (plus jitter, or
+//   429 / 502 / 504 from the namer: the server saved the card as `ERROR`; retry after 1 s, 2 s, 4 s (plus jitter, or
 //   Retry-After when longer), at most 3 tries, then stop and show Retry with the real reason.
+//   The public answer carries no card id or error code (0.2.0-draft1), so whether the card was saved is read from the card
+//   list (this photo and box): status and that lookup decide, never the message text (C10).
 //   No connection: wait until the device is back online, then resend with the same key (never a second card).
-import {createCard, retryIdentify, newKey, reason} from './api.js';
+import {createCard, retryIdentify, findCardFor, newKey, reason} from './api.js';
 
 export const MAX_IN_FLIGHT = 3;
 export const MAX_TRIES = 3;
 const BACKOFF_S = [1, 2, 4];
-const ID_ERRORS = {id_service_busy: 'Naming is busy right now', id_service_error: 'Naming failed', id_service_timeout: 'Naming took too long'};
+const NAMER = {429: 'Naming is busy right now', 502: 'Naming failed', 504: 'Naming took too long'};
 
-/** Plain words for why a crop isn't named, naming the real cause. */
-export function namingReason(r) {
-  const code = r.problem?.code;
-  if (code === 'recognizer_not_configured') return 'Part naming isn\'t switched on here yet.';
-  if (ID_ERRORS[code]) return `${ID_ERRORS[code]} (${r.status}).`;
-  if (code === 'rate_limited') return `Too many parts named in a short time (${r.status}).`;
+/** Plain words for why a crop isn't named, naming the real cause. saved: the server kept the card (the namer answered). */
+export function namingReason(r, saved = false) {
+  if (r.status === 503) return 'Part naming isn\'t switched on here yet.';
+  if (r.status === 429 && !saved) return `Too many parts named in a short time (${r.status}).`;
+  if (NAMER[r.status]) return `${NAMER[r.status]} (${r.status}).`;
   return reason(r);
 }
 
 /**
- * deps: {api: {createCard, retryIdentify}, isSent(eventId), isOnline(), onChange(), onCard(card | null), now, setTimer, random, makeKey}
+ * deps: {api: {createCard, retryIdentify, findCardFor}, isSent(eventId), isOnline(), onChange(), onCard(card | null), now, setTimer, random, makeKey}
  * Job: {id, photoId, box, drawer, state: waiting | sending | retrying | done | failed, tries, cardId, reason, retryAt}
  */
-export function createIdentifyQueue(batchId, {api = {createCard, retryIdentify}, isSent = () => true, isOnline = () => globalThis.navigator?.onLine !== false,
+export function createIdentifyQueue(batchId, {api = {createCard, retryIdentify, findCardFor}, isSent = () => true, isOnline = () => globalThis.navigator?.onLine !== false,
   onChange = () => {}, onCard = () => {}, now = () => Date.now(), setTimer = (fn, ms) => setTimeout(fn, ms), random = Math.random, makeKey = newKey,
   colorGuess = null} = {}) {
   const jobs = []; let inFlight = 0;
@@ -43,15 +44,17 @@ export function createIdentifyQueue(batchId, {api = {createCard, retryIdentify},
     job.state = 'sending'; job.tries++; inFlight++; onChange();
     // The color guess reads this crop once, before it is sent; a retry of an existing card keeps the guess it already has.
     if (colorGuess && !job.cardId && job.guess === undefined) job.guess = await inOrder(job.blob);
-    const meta = {photo_id: job.photoId, box: job.box, drawer_code: job.drawer, ...(job.guess ? {color_guess: job.guess} : {})};
+    const meta = {photoId: job.photoId, box: job.box, drawerCode: job.drawer, ...(job.guess ? {colorGuess: job.guess} : {})};
     const r = job.cardId ? await api.retryIdentify(job.cardId, job.blob, job.key) : await api.createCard(batchId, job.blob, meta, job.key);
+    // 429, 502 and 504 can come after the card was saved: a retry knows its card; a first send looks it up by photo and box.
+    const saved = r.ok || ![429, 502, 504].includes(r.status) ? null : job.cardId ?? (await api.findCardFor(batchId, {photoId: job.photoId, box: job.box}))?.id ?? null;
     inFlight--;
     if (r.ok) finish(job, r.data);
     else if (r.status === 0) { job.tries--; job.state = 'waiting'; }
-    else if (r.status === 409 && r.problem.code === 'retry_not_needed') { job.state = 'done'; job.blob = null; onCard(null); }
-    else if (r.status === 429 && !r.problem.card_id) { job.tries--; job.reason = namingReason(r); schedule(job, r.retryAfterS ?? 30); }
-    else if (r.problem.card_id && [429, 502, 504].includes(r.status)) {
-      job.cardId = r.problem.card_id; job.reason = namingReason(r); job.key = makeKey(); onCard(null);
+    else if (r.status === 409 && r.problem.field === 'card') { job.state = 'done'; job.blob = null; onCard(null); } // already named: nothing to retry
+    else if (r.status === 429 && !saved) { job.tries--; job.reason = namingReason(r); schedule(job, r.retryAfterS ?? 30); }
+    else if (saved) {
+      job.cardId = saved; job.reason = namingReason(r, true); job.key = makeKey(); onCard(null);
       if (job.tries >= MAX_TRIES) job.state = 'failed';
       else schedule(job, Math.max(r.status === 429 ? r.retryAfterS ?? 0 : 0, BACKOFF_S[job.tries - 1] * (1 + 0.25 * random())));
     } else { job.state = 'failed'; job.reason = namingReason(r); }

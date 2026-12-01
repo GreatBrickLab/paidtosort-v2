@@ -3,6 +3,7 @@
 // validate every response against the emitted file, and the docs page renders from it.
 // Component names are prefixed "Scanner" so this spec can merge into pts-v2's /api/v1/openapi.json without clashes.
 import { z } from '@hono/zod-openapi';
+import { REJECT_REASONS } from './reject-reasons';
 import { BADGE_IDS, BADGE_TONES } from './badges';
 
 // Card-data v2 step 1 (API-RULES §18): display-safe names. Raw catalog names stay for now, deprecated and not for display.
@@ -28,7 +29,7 @@ export const DrawerCode = z.string().regex(new RegExp(`^${KEY_CHAR}(?: ?${KEY_CH
   description: 'Matching key for a location (drawer, bin, shelf), Key A (API-RULES §9.9): a code valid under the old rule (`^[A-Z0-9][A-Z0-9 ._-]{0,23}$`) keeps exactly that key; any other code is trimmed, each whitespace run (LF and CRLF too) becomes one space, and only ASCII a-z is upper-cased (other letters keep their case). Typed or scanned codes match without regard to ASCII case. At most 128 code points, never truncated or hashed. It is for matching only, not for showing: the stored spelling is `drawer_code_entered`, and screens show that first typed spelling in the drawer heading. Behavior change: this pattern is wider than before, so strict clients must accept it.', example: 'TEST-A1' });
 /** A drawer code as sent: 1-128 code points, at least one non-space, LF allowed (CR only in CRLF), no other control character. */
 const drawerCodeInput = (description: string) => z.string().openapi({ minLength: 1, maxLength: 128, pattern: DRAWER_ENTERED.source, example: 'Shelf 3 / Row (A)',
-  description: `${description} 1-128 code points with at least one non-space character; spaces, punctuation and LF are allowed (CR only as part of CRLF); other control characters, characters that reorder, hide or fake text (bidi marks and overrides, zero-width and format characters, fillers, variation selectors, tag characters), noncharacters and lone surrogates are refused, so an invisible-only code is refused too. Stored exactly as sent and matched by its key (\`ScannerDrawerCode\`). Too long or invalid answers 400 \`invalid_request\` with \`errors[].code\` \`drawer_code_too_long\`, \`drawer_code_invalid_character\` or \`drawer_code_blank\`; it never falls back to the current drawer.` });
+  description: `${description} 1-128 code points with at least one non-space character; spaces, punctuation and LF are allowed (CR only as part of CRLF); other control characters, characters that reorder, hide or fake text (bidi marks and overrides, zero-width and format characters, fillers, variation selectors, tag characters), noncharacters and lone surrogates are refused, so an invisible-only code is refused too. Stored exactly as sent and matched by its key (\`ScannerDrawerCode\`). Too long or invalid answers a 400 field error under the drawer-code field (too long, a character that can't be used, or blank); it never falls back to the current drawer.` });
 export const DrawerCodeEntered = z.string().regex(DRAWER_ENTERED).openapi({ minLength: 1, maxLength: 128, example: 'Shelf 3 / Row (A)',
   description: 'The location exactly as first sent in this batch: case, spaces, punctuation and LF/CRLF kept, never trimmed. Later entries with the same key keep this first spelling, and it is what screens show in the drawer heading. Exports write it byte for byte (BSX `Remarks`, CSV `Drawer`, JSON). For drawers opened before the widening it equals `code`.' });
 export const Timestamp = z.string().datetime().openapi('Timestamp', { description: 'UTC, ISO 8601', example: '2026-11-24T17:25:00Z' });
@@ -172,8 +173,8 @@ export const Card = z.object({
   color_id: orNull(ColorId), colors: z.array(Color).max(3).openapi({ description: 'The three chips: the best guesses limited to colors that exist for the part (catalog order when there is no guess). A color picked from More colors takes the first chip.' }),
   valid_colors: z.array(Color).openapi({ description: 'Every color that exists for the part, for the More colors grid (alphabetical, score null).' }),
   color_source: orNull(ColorSource).openapi({ description: 'Who chose `color_id`: the sorter, the device\'s unverified guess, or the first catalog color. An approved card with `guess` or `catalog` was approved without the sorter picking its color. null for minifigs and cards with no part picked.' }),
-  note: z.string().max(200), badges: z.array(Badge),
-  badge_details: z.array(BadgeInfo).openapi({ description: 'The same badges as `badges`, with their display text, in display order (most important first). The same objects as GET /scanner/badges, so a client need not join the two.' }),
+  note: z.string().max(200), badges: z.array(Badge).openapi({ description: 'Badge ids in display order (most important first): the same order as `badge_details`, matched by position (`badges[i]` is `badge_details[i].id`).' }),
+  badge_details: z.array(BadgeInfo).openapi({ description: 'The same badges as `badges`, with their display text, in display order (most important first), matched by position: `badge_details[i].id` is `badges[i]`. The same objects as GET /scanner/badges, so a client need not join the two.' }),
   allowed_decisions: z.array(Decision), held: z.boolean(),
   hold_reason: z.enum(['missing_piece', 'other']).nullable(), help_text: z.string().nullable(),
   merges_into: orNull(CardId).openapi({ description: 'The earlier approved card this one adds to ("+2 to existing lot")' }),
@@ -220,7 +221,7 @@ export const EventType = z.enum(['batch.created', 'batch.renamed', 'batch.noted'
   'card.decided', 'card.reopened', 'batch.finished', 'batch.reopened', 'batch.exported', 'batch.processed']).openapi('ScannerEventType');
 export const Event = z.object({
   id: z.string().regex(/^evt_/), seq: z.number().int().min(1), type: EventType,
-  payload: z.record(z.string(), z.unknown()).openapi({ description: 'Depends on `type`. `card.added` from the card request: see ScannerCardAddedPayload (it includes the stored `color_guess`).', 'x-payload-by-type': { 'card.added': { $ref: '#/components/schemas/ScannerCardAddedPayload' } } } as never),
+  payload: z.record(z.string(), z.unknown()).openapi({ description: 'Depends on `type`. `card.added` from the card request: see ScannerCardAddedPayload (it includes the stored `color_guess`). `card.edited`: see ScannerCardEditedPayload.', 'x-payload-by-type': { 'card.added': { $ref: '#/components/schemas/ScannerCardAddedPayload' }, 'card.edited': { $ref: '#/components/schemas/ScannerCardEditedPayload' } } } as never),
   user_id: UserId, key_id: z.string().nullable(), device_id: z.string().nullable(), at: Timestamp,
 }).openapi('ScannerEvent');
 
@@ -258,7 +259,7 @@ export const UndoPartOutResult = z.object({ object: z.literal('part_out_undone')
 
 export const AppendEventsResponse = z.object({
   acks: z.array(z.object({ client_event_id: z.string(), seq: z.number().int(), replayed: z.boolean() })),
-  rejected: z.array(z.object({ client_event_id: z.string(), reason: z.string() })), last_seq: z.number().int(),
+  rejected: z.array(z.object({ client_event_id: z.string(), reason: z.enum(REJECT_REASONS).openapi({ 'x-extensible': true, description: 'Why this event was not stored. Clients show an unknown reason as a plain refusal.' }) })), last_seq: z.number().int(),
 }).openapi('ScannerAppendEventsResponse');
 
 // ---- request bodies (strict: unknown fields are refused, platform base #12) ----
@@ -277,6 +278,12 @@ export const CardAddedPayload = z.looseObject({
   card_id: CardId, photo_id: orNull(PhotoId), box: z.number().int().nullable(), drawer_code: DrawerCode, kind: z.enum(['part', 'fig']), identify: Identify, identify_call: z.number().int().min(1),
   color_guess: StoredColorGuess.optional().openapi({ description: 'Present when the card request carried a valid color guess: the client\'s ranking as sent, with `source: client` added by the server.' }),
 }).openapi('ScannerCardAddedPayload', { description: 'The `payload` of a `card.added` event made by the card request. Cards made by part-out and as-fig carry more fields (parent card, qty, color); the event log is append-only and readers must ignore keys they do not know.' });
+/** The card fields a card.edited event can change (the reducer's edit rules; the edge publishes them as field names, N5). */
+export const EDITABLE_FIELDS = ['qty', 'color_id', 'pick', 'part_no', 'note'] as const;
+export const CardEditedPayload = z.looseObject({
+  card_id: CardId, field: z.enum(EDITABLE_FIELDS).openapi({ description: 'Which card field changed, by its field name.' }),
+  to: z.unknown().openapi({ description: 'The new value: a whole number for `qty`, a color id or null for `color_id`, a candidate index 0-4 for `pick`, a part number for `part_no` (with `name` and `item_type` beside it), text for `note`.' }),
+}).openapi('ScannerCardEditedPayload', { description: 'The `payload` of a `card.edited` event (sent by a device, or written by the edit route). One field per event, so every color correction is logged.' });
 const CropFile = z.custom<File>((v) => typeof File !== 'undefined' && v instanceof File, { message: 'crop must be an image file' })
   .openapi({ type: 'string', format: 'binary', description: 'One cropped part: a JPEG, max 300 KB and 1024 px on its long side. Held in memory for one call, never stored.' });
 export const CreateCardForm = z.object({

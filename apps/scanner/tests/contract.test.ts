@@ -1,14 +1,16 @@
 // The contract file is generated from the zod schemas and must never drift; its shape must stay mergeable into pts-v2.
 import { existsSync, readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { generateSpec } from '../src/app';
-import { SPEC } from './helpers/harness';
+import { generateInternalSpec, generateSpec } from '../src/app';
+import { PUBLIC_SPEC, SPEC } from './helpers/harness';
 
 const ops = () => Object.entries<any>(SPEC.paths).flatMap(([path, item]) => Object.entries<any>(item).map(([method, op]) => ({ path, method, op })));
 
-test('LOCK spec-single-source: contract/openapi.json equals what the zod schemas generate (run `npm run spec`)', () => {
-  expect(JSON.parse(JSON.stringify(generateSpec()))).toEqual(SPEC);
+test('LOCK spec-single-source: contract/openapi.json and contract/internal.json equal what the zod schemas generate (run `npm run spec`)', () => {
+  expect(JSON.parse(JSON.stringify(generateSpec()))).toEqual(PUBLIC_SPEC);
+  expect(JSON.parse(JSON.stringify(generateInternalSpec()))).toEqual(SPEC);
 });
+// The rest of this file checks the internal layer (what the views answer); tests/public-contract.test.ts checks the public one.
 test('marked DRAFT 1, OpenAPI 3.1, platform server /api/v1, every path under /scanner/', () => {
   expect(SPEC.openapi).toBe('3.1.0');
   expect(SPEC.info.version).toMatch(/draft1/); expect(SPEC.info.description).toMatch(/DRAFT 1/);

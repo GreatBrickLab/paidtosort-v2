@@ -7,14 +7,18 @@ afterEach(() => { globalThis.fetch = realFetch; AbortSignal.timeout = realTimeou
 
 describe('finish flow', () => {
   const log = () => ({retryNow: async () => {}, status: () => ({pending: 0})});
-  const problem = (code, status = 409) => new Response(JSON.stringify({code, title: code}), {status, headers: {'content-type': 'application/problem+json'}});
+  // DRF bodies (platform job P): no code; the screen decides on status and field key, and shows the detail (C10).
+  const refused = (detail, status = 409) => new Response(JSON.stringify({detail}), {status, headers: {'content-type': 'application/json'}});
+  const FINISHED = 'This batch is already finished.';
+  const NOT_AUTH = 'Authentication credentials were not provided.';
+  const NO_PERM = 'You do not have permission to perform this action.';
 
   it('signed out is the shared isSignedOut check: a 403 with /me refused too says signed out; a 403 with /me 200 does not (C1)', async () => {
     for (const [meStatus, signedOut] of [[403, true], [200, false]]) {
       globalThis.fetch = async (url, init) => {
-        if (String(url).endsWith('/scanner/me')) return meStatus === 200 ? new Response(JSON.stringify({user: {id: 'usr_x', role: 'sorter'}, store_known: true}), {status: 200, headers: {'content-type': 'application/json'}}) : problem('forbidden', 403);
-        if ((init?.method ?? 'GET') === 'GET') return new Response(JSON.stringify({id: 'bat_1', status: 'finished'}), {status: 200, headers: {'content-type': 'application/json'}});
-        return problem('forbidden', 403);
+        if (String(url).endsWith('/scanner/me/')) return meStatus === 200 ? new Response(JSON.stringify({user: {id: 'usr_x', role: 'SORTER'}, storeKnown: true}), {status: 200, headers: {'content-type': 'application/json'}}) : refused(NOT_AUTH, 403);
+        if ((init?.method ?? 'GET') === 'GET') return new Response(JSON.stringify({id: 'bat_1', status: 'FINISHED'}), {status: 200, headers: {'content-type': 'application/json'}});
+        return refused(NO_PERM, 403);
       };
       const flow = createFinishFlow({id: 'bat_1', log: log(), onChange() {}, focusCard() {}});
       await flow.reopen();
@@ -41,10 +45,10 @@ describe('finish flow', () => {
     const keys = [];
     let hang = true;
     globalThis.fetch = (url, init) => {
-      if ((init.method ?? 'GET') === 'GET') return Promise.resolve(new Response(JSON.stringify({id: 'bat_1', status: 'finished'}), {status: 200, headers: {'content-type': 'application/json'}}));
+      if ((init.method ?? 'GET') === 'GET') return Promise.resolve(new Response(JSON.stringify({id: 'bat_1', status: 'FINISHED'}), {status: 200, headers: {'content-type': 'application/json'}}));
       keys.push(init.headers['idempotency-key']);
       if (hang) return new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(new Error('aborted'))));
-      return Promise.resolve(problem('batch_finished'));
+      return Promise.resolve(refused(FINISHED));
     };
     const pulls = [];
     const flow = createFinishFlow({id: 'bat_1', log: {retryNow: async () => { pulls.push(1); }, status: () => ({pending: 0})}, onChange() {}, focusCard() {}});
@@ -63,9 +67,9 @@ describe('finish flow', () => {
     AbortSignal.timeout = () => { const c = new AbortController(); setTimeout(() => c.abort(), 20); return c.signal; };
     let hang = true; let reads = 0;
     globalThis.fetch = (url, init) => {
-      if ((init.method ?? 'GET') === 'GET') { reads++; return Promise.resolve(new Response(JSON.stringify({id: 'bat_1', status: 'open'}), {status: 200, headers: {'content-type': 'application/json'}})); }
+      if ((init.method ?? 'GET') === 'GET') { reads++; return Promise.resolve(new Response(JSON.stringify({id: 'bat_1', status: 'OPEN'}), {status: 200, headers: {'content-type': 'application/json'}})); }
       if (hang) return new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(new Error('aborted'))));
-      return Promise.resolve(problem('batch_finished'));
+      return Promise.resolve(refused(FINISHED));
     };
     const flow = createFinishFlow({id: 'bat_1', log: log(), onChange() {}, focusCard() {}});
     await flow.finish();
@@ -77,7 +81,7 @@ describe('finish flow', () => {
   });
 
   it('batch_finished with no timeout before it is the mapped message, not a success', async () => {
-    globalThis.fetch = () => Promise.resolve(problem('batch_finished'));
+    globalThis.fetch = () => Promise.resolve(refused(FINISHED));
     const flow = createFinishFlow({id: 'bat_1', log: log(), onChange() {}, focusCard() {}});
     await flow.finish();
     expect(flow.state.message).toBe('This batch is already finished.');

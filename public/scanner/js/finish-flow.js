@@ -5,21 +5,22 @@ import {saveBlob} from './save-file.js';
 import {LANDED} from './action-retry.js';
 
 const FORMAT_NAME = {bsx: 'inventory file', csv: 'spreadsheet'};
-const PROBLEM = {
-  no_cards: () => 'Add at least one card before finishing.',
-  cards_undecided: p => `${p.count} ${p.count === 1 ? 'card still needs' : 'cards still need'} Approve, Drop, Set aside or Unknown.`,
-  open_batch_exists: () => 'You already have another open batch. Finish it first, then reopen this one.',
-  batch_finished: () => 'This batch is already finished.',
-  batch_processed: () => 'This batch is Processed, so it can\'t be changed any more.',
-  not_finished: () => 'This batch is not finished yet.',
-  not_an_export: () => 'The download was not the inventory file (a sign-in or network page may have answered). Check your connection, then download it again.',
-  download_not_same_origin: () => 'The server refused the download. Reload this page, then download it again.',
-};
-// Signed out is the shared isSignedOut check (401, or 403 with /me refused too, C1), never a status test of its own.
-const say = async (r, what) => (r.problem?.code === 'timeout' ? reason(r) : await isSignedOut(r) ? 'You are signed out. Sign in again, then try again.' : PROBLEM[r.problem?.code]?.(r.problem) ?? `${what} didn't work. ${reason(r)}`);
+const plural = n => `${n} ${n === 1 ? 'card still needs' : 'cards still need'} Approve, Drop, Set aside or Unknown.`;
+// Told apart by status and field key only (C10); a state-rule 409 with no field key shows the server's own words.
+// ctx.undecided: this screen's undecided cards (the 409 says which field, not how many).
+function known(r, ctx) {
+  if (r.problem?.kind === 'not_an_export') return 'The download was not the inventory file (a sign-in or network page may have answered). Check your connection, then download it again.';
+  if (r.status === 409 && r.problem?.field === 'card') return plural(ctx.undecided?.().length || 1);
+  if (r.status === 409 && r.problem?.field === 'batch') return 'You already have another open batch. Finish it first, then reopen this one.';
+  if (r.status === 403 && ctx.download) return 'The server refused the download. Reload this page, then download it again.';
+  if (r.status === 409 && !r.problem?.field && r.problem?.detail) return `${String(r.problem.detail).replace(/[.\s]+$/, '')}.`;
+  return null;
+}
+// Signed out is the shared isSignedOut check (403 with /me/ refused too, C1, C2), never a status test of its own.
+const say = async (r, what, ctx = {}) => (r.problem?.kind === 'timeout' ? reason(r) : await isSignedOut(r) ? 'You are signed out. Sign in again, then try again.' : known(r, ctx) ?? `${what} didn't work. ${reason(r)}`);
 
-/** deps: {id, log, onChange, focusCard, save}. state: what the finish row and panels read. */
-export function createFinishFlow({id, log, onChange, focusCard, save = saveBlob}) {
+/** deps: {id, log, onChange, focusCard, save, undecided() → this screen's undecided cards, in list order}. state: what the finish row and panels read. */
+export function createFinishFlow({id, log, onChange, focusCard, save = saveBlob, undecided = () => []}) {
   const state = {busy: null, message: null, tone: 'info', summary: null, info: null, files: [], seen: null};
   const finishing = stickyAction();
   const set = (message, tone = 'info') => { state.message = message; state.tone = tone; };
@@ -33,7 +34,7 @@ export function createFinishFlow({id, log, onChange, focusCard, save = saveBlob}
   /** Called on each render with the batch status; reloads the batch's counts when the status changes. */
   function sawStatus(status) {
     if (state.seen === status) return;
-    state.seen = status; if (status !== 'open') refresh();
+    state.seen = status; if (status !== 'open') refresh(); // the reducer's status (lower case), not the API's
   }
 
   async function finish() {
@@ -44,9 +45,9 @@ export function createFinishFlow({id, log, onChange, focusCard, save = saveBlob}
     const r = await finishing.run(key => finishBatch(id, {key}), async () => { const b = await getBatch(id); return b.ok && LANDED.finish(b.data); });
     if (r.already) { set(null); state.focusDone = true; await log.retryNow(); await refresh(); return done(); }
     if (!r.ok) {
-      set(await say(r, 'Finishing'), 'bad');
+      set(await say(r, 'Finishing', {undecided}), 'bad');
       done();
-      if (r.problem?.code === 'cards_undecided' && r.problem.first_card_id) { await log.retryNow(); focusCard(r.problem.first_card_id); }
+      if (r.status === 409 && r.problem?.field === 'card') { await log.retryNow(); const first = undecided()[0]; if (first) focusCard(first.id); }
       return;
     }
     state.summary = r.data; state.info = r.data.batch; state.focusDone = true; set(null);
@@ -65,10 +66,10 @@ export function createFinishFlow({id, log, onChange, focusCard, save = saveBlob}
     state.busy = format; set(`Making the ${FORMAT_NAME[format]}…`); onChange();
     const made = await createExport(id, format);
     if (!made.ok) { set(await say(made, 'The export'), 'bad'); return done(); }
-    const file = await downloadFile(made.data.download_url);
-    if (!file.ok) { set(await say(file, 'The download'), 'bad'); await refresh(); return done(); }
-    save(file.blob, made.data.file_name);
-    state.files.push({name: made.data.file_name, lots: made.data.lots, left: made.data.left_out, format});
+    const file = await downloadFile(made.data.downloadUrl);
+    if (!file.ok) { set(await say(file, 'The download', {download: true}), 'bad'); await refresh(); return done(); }
+    save(file.blob, made.data.fileName);
+    state.files.push({name: made.data.fileName, lots: made.data.lots, left: made.data.leftOut, format});
     set(null); await refresh(); done();
   }
   async function process() {

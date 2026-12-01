@@ -13,7 +13,10 @@ import { SampleRecognizer } from './scanner/adapters/sample-recognizer';
 import { R } from './scanner/routes';
 import { DEFAULT_STORES, bindStore } from './scanner/tenant';
 import * as S from './scanner/schemas';
-import spec from '../contract/openapi.json';
+import spec from '../contract/internal.json';
+import publicSpec from '../contract/openapi.json';
+import { publicDoc } from './platform/shape';
+import { EDGE, createEdge, publicBody } from './platform/edge';
 
 export interface Env extends PreviewAuthEnv { DB: D1Database; RECOGNIZER?: string; IDENTIFY_HOURLY_LIMIT?: string; IDENTIFY_PER_MINUTE_LIMIT?: string }
 
@@ -21,6 +24,11 @@ export interface AppOverrides {
   verifier?: AuthVerifier; deps?: Partial<ScannerDeps>; log?: (l: Record<string, unknown>) => void;
   /** Tests only: a clock (seconds) and limiter for the A&S preview sign-in. */
   previewAuth?: { now?: () => number; limiter?: SignInLimiter };
+  /**
+   * Tests only: let tests call the internal layer directly. Shipped code never sets it, and createPublicApp forces it off,
+   * so as served every scanner request must carry the edge's in-process marker (A&S #66 B1).
+   */
+  testDirect?: boolean;
 }
 
 export const SPEC_DOC = {
@@ -60,13 +68,28 @@ export function buildScannerRouter(getDeps: Parameters<typeof createScannerRoute
     description: 'Scripts send an API key (`Authorization: Bearer …`), issued and verified by the platform account service. Keys carry scopes; every query is scoped to the key owner.' });
   r.openAPIRegistry.register('ScannerCardMeta', S.CardMeta);
   r.openAPIRegistry.register('ScannerCardAddedPayload', S.CardAddedPayload);
+  r.openAPIRegistry.register('ScannerCardEditedPayload', S.CardEditedPayload);
   return r;
 }
 
-/** The OpenAPI document generated from the zod schemas (single source). */
-export function generateSpec() {
+/** The internal OpenAPI document generated from the zod schemas (single source): the views' own names. */
+export function generateInternalSpec() {
   const r = buildScannerRouter(() => { throw new Error('spec only'); });
   return r.getOpenAPI31Document(SPEC_DOC as never);
+}
+
+/** The public description (platform job P): an independent product on common REST conventions (DRF style). */
+export const PUBLIC_DESCRIPTION = [
+  '**DRAFT** (0.2.0-draft1, platform job P). Local work in progress; not deployed. Breaking change from 0.1.0-draft1: every name, path, list, error and the auth header follow the conventions below (CHANGELOG).',
+  'An independent product, built on common REST API conventions (Django REST Framework style): singular paths with a trailing slash, camelCase JSON, `?page=N` lists, DRF-style error bodies, `Authorization: Api-Key <key>`. Merged into the platform spec at `/api/v1/openapi.json` (server `/api/v1`, paths under `/scanner/`, operationIds and components prefixed `scanner`/`Scanner`).',
+  'Every request needs exactly one credential: the platform session cookie (browsers, sent by the sign-in page) or an API key (`Authorization: Api-Key <key>`, scripts). Both on one request is a 400 non-field list, decided on presence only. Not signed in is always 403 `{"detail":"Authentication credentials were not provided."}`; `GET /scanner/me/` answers every signed-in caller, so a 403 there means signed out.',
+  'Every POST/PATCH needs `Idempotency-Key`. Errors are `application/json` DRF bodies: `{"detail":...}`, `{"<field>":[...]}` or `[...]`, with the request id in `x-request-id` and waits in `Retry-After`. Lists are `{"page":{count,number,size,links},"results":[...]}`, 100 per page, `?page=N`; unknown query parameters are ignored. Choices are UPPER_CASE (protocol tokens, formats and outside codes are kept as they are); money is a 2-decimal string with `currency`; times are ISO 8601 with the store\'s UTC offset; event types are `scanner:<camelVerb>`.',
+  'Photos are never uploaded or stored; one small crop per part is named on the server and held in memory for that call only.',
+].join('\n\n');
+
+/** The public OpenAPI document (contract/openapi.json): the internal one through the API edge rules (src/platform/shape.ts). */
+export function generateSpec() {
+  return publicDoc(generateInternalSpec(), PUBLIC_DESCRIPTION);
 }
 
 export function createApp(over: AppOverrides = {}) {
@@ -77,6 +100,12 @@ export function createApp(over: AppOverrides = {}) {
   const getVerifier = (c: { env: unknown }): AuthVerifier => over.verifier ?? new PreviewVerifier(c.env as Env, over.previewAuth?.now);
   const isIdRoute = (m: string, p: string) => m === 'POST' && (/^\/api\/v1\/scanner\/batches\/[^/]+\/cards$/.test(p) || /^\/api\/v1\/scanner\/cards\/[^/]+\/(?:identify|as-fig)$/.test(p));
   // 1) header-only guards (one credential, then the cookie same-site check), 2) auth, 3) only then read the body (A&S M1).
+  // B1 (A&S #66): the internal scanner layer answers only requests the public edge handed it, marked by the EDGE symbol on
+  // the env object (set in-process by src/platform/edge.ts; no header, cookie or URL can carry it). Anything else is a 404.
+  app.use(`${API_BASE}/scanner/*`, async (c, next) => {
+    if (!over.testDirect && !(c.env as Record<symbol, unknown> | undefined)?.[EDGE]) throw problem(404, 'not_found', { detail: 'Not found.' });
+    await next();
+  });
   app.use(`${API_BASE}/*`, oneCredentialOnly);
   app.use(`${API_BASE}/*`, sameSiteForCookies);
   app.use(`${API_BASE}/scanner/*`, requireAuth(getVerifier));
@@ -97,6 +126,8 @@ export function createApp(over: AppOverrides = {}) {
   app.use(`${API_BASE}/scanner/*`, bodyCap((m, p) => (isIdRoute(m, p) ? ID_LIMITS.maxIdBodyBytes : MAX_JSON_BODY_BYTES)));
   app.use(`${API_BASE}/scanner/*`, noImagesExcept(isIdRoute));
   app.use(`${API_BASE}/scanner/*`, cropCountGuard(isIdRoute));
+  // Public requests only (they come through createPublicApp's edge): public body names to internal ones, after every guard above.
+  app.use(`${API_BASE}/scanner/*`, publicBody);
   const scanner = buildScannerRouter((c) => {
     const env = c.env as Env;
     return {
@@ -114,6 +145,21 @@ export function createApp(over: AppOverrides = {}) {
 }
 
 export { newSectionRouter };
+
+/**
+ * The app as served (platform job P): the public edge (src/platform/edge.ts) in front of the internal app. Public paths,
+ * names, lists and errors follow contract/openapi.json; the internal app is reachable only through it.
+ */
+export function createPublicApp(over: AppOverrides = {}) {
+  // GET /scanner/openapi.json serves the public contract (contract/openapi.json) byte for byte in JSON terms (#66 F2).
+  const inner = createApp({ ...over, testDirect: false, deps: { spec: publicSpec, ...over.deps } });
+  const log = over.log ?? ((l: Record<string, unknown>) => console.log(JSON.stringify(l)));
+  const edge = createEdge((req, env, ctx) => inner.fetch(req, env as never, ctx as never), { spec, publicSpec, log });
+  return {
+    fetch: (req: Request, env?: unknown, ctx?: unknown) => edge(req, env, ctx),
+    request: (input: string, init: RequestInit = {}, env?: unknown) => edge(new Request(new URL(input, 'http://localhost'), init), env),
+  };
+}
 
 /**
  * RECOGNIZER picks part naming, per request. Anything else refuses with 503 `recognizer_not_configured`:

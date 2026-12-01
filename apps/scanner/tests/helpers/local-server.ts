@@ -1,5 +1,5 @@
 // TEST ONLY. Local stand-in for "Pages preview" used by the Playwright tests: serves the repo's public/ folder and
-// mounts the real scanner app (createApp) on an in-memory local D1 loaded with proposed-schema/, with the fake
+// mounts the real public scanner API (createPublicApp: the edge over createApp) on an in-memory local D1 loaded with proposed-schema/, with the fake
 // verifier injected. Never shipped, never selected by an env var, never talks to Cloudflare or a real recognizer.
 // Session tokens live in memory for the life of the process only.
 //   npx tsx tests/helpers/local-server.ts --port 4791
@@ -10,7 +10,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { Miniflare } from 'miniflare';
-import { createApp } from '../../src/app';
+import { createPublicApp } from '../../src/app';
 import { FixtureCatalog } from '../../src/scanner/adapters/catalog';
 import type { Principal } from '../../src/platform/auth';
 import { rand } from '../../src/platform/ids';
@@ -35,7 +35,7 @@ await resetDb();
 const tokens: Record<string, Principal> = {}; const tokenOf = {} as Record<Who, string>;
 for (const [k, v] of Object.entries(PEOPLE)) { const t = `pts_test_${rand(32).replace(/[^A-Za-z0-9]/g, 'x')}`; tokens[t] = v; tokenOf[k as Who] = t; }
 const recognizer = new SwitchRecognizer();
-const app = createApp({ verifier: new FakeLocalVerifier(tokens), log: () => {}, deps: { recognizer, catalog: new FixtureCatalog() } });
+const app = createPublicApp({ verifier: new FakeLocalVerifier(tokens), log: () => {}, deps: { recognizer, catalog: new FixtureCatalog() } });
 
 const HEADERS = loadHeaders(join(PUBLIC, '_headers'));
 async function staticFile(path: string): Promise<Response> {

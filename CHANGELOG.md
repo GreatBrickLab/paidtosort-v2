@@ -53,3 +53,28 @@ each day.
   before it (no-break space, then the dot), so at 390 no line starts with a dot. New e2e tests: that line-box check on both
   views, an unsent change surviving sign-out for the same person, and the offline message on Part out, Hold and This is a
   minifig.
+
+## Dec 1, 2026
+
+- (proposed, platform job P PR #66, draft, not merged): the scanner API switches to the public contract 0.2.0-draft1
+  (Bricqer-aligned shape). Singular paths with a trailing slash (old paths are a JSON 404), camelCase JSON, UPPER_CASE
+  choices, `scanner:camelCase` event types, `?page=N` lists with a `page` envelope, money as 2-decimal strings, and DRF error
+  bodies. Signed out is one 403, with no 401 and no WWW-Authenticate. The server entry points (Worker, Pages, local test
+  server) serve the public edge, and `GET /scanner/openapi.json` serves `contract/openapi.json` exactly. The platform spec
+  merges the public contract. The scanner screens and offline log speak the new shape. Queued offline events keep their
+  stored form and convert at send time, so no device data migration is needed. Screens decide on status and field key only,
+  never on message text (C10). Also: the API Manager review fixes (no snake_case aliases, purged old event names, the
+  Bricqer query choice text, OPTIONS `actions`, the outbox reasons enum, `card.edited` field names, fixed same-origin text)
+  and the A&S key-id request updated (stable id per key, new id on rotation; now marked phase 2). A&S early-review fixes:
+  the internal app answers scanner requests only when the edge handed them over (an in-process marker), and encoded,
+  odd-case, doubled-slash or `%2F` spellings of `/api/v1` are a JSON 404 at the edge; the locked order (unrouted 404,
+  ambiguous 400, signed-out 403, wrong-method 405 with Allow, role/store 403), with OPTIONS, the `/scanner/` root and
+  HEAD `/me/` gated like every route (only GET `/me/` is exempt, LOCKED L-65 amended) and no CORS; a bad or past-the-end
+  `?page` is the 404 "Invalid page." only after auth, role and store; on Pages the `denied_by` line is kept. Phone-link
+  refusal order recorded in ROADMAP.md. Asset version `?v=20261201-1`. No D1 change.
+  The rename map (`slices/bricqer-shape-map.md`) is now generated from the edge's own rules in `shape.ts` and `edge.ts`
+  (API Manager F7), with a test that the committed map matches; that fixed four stale rows (card.edited field names, the
+  fixed 405 and 415 texts, pieces_decided on undo-part-out) and a few more bodies the old copy had wrong.
+  More than one crop is now `400 {"crop":["Send 1 crop per request (got N)."]}`, as the contract says (API Manager F8);
+  only the two-credential 400 is a bare list, a JSON body that cannot be parsed is `{"detail":"JSON parse error."}`, and a
+  test checks every 400 the edge makes against the contract. Off preview, `/api/v1/auth/*` is the usual JSON 404 (N13).

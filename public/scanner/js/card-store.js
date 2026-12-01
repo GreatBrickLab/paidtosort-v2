@@ -6,12 +6,11 @@ export function createCardStore(batchId, {onChange = () => {}, api = {listCards}
   let cards = []; let seenSeq = -1; let loadedSeq = 0; let running = null; let again = false; let error = null;
   async function load() {
     const all = [];
-    for (let cursor; ;) {
-      const r = await api.listCards(batchId, {cursor});
+    for (let page = 1; ; page++) {
+      const r = await api.listCards(batchId, {page});
       if (!r.ok) { error = r; return false; }
-      all.push(...r.data.data);
-      if (!r.data.has_more) break;
-      cursor = r.data.next_cursor;
+      all.push(...r.data.results);
+      if (!r.data.page.links.next) break;
     }
     cards = all; error = null; return true;
   }

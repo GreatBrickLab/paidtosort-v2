@@ -430,5 +430,9 @@ test('LOCK pages-naming-log: on Pages the scanner writes its own log line only w
   expect(written).toEqual([]);
   pagesLog({ level: 'error', request_id: 'req_y', method: 'POST', path: '/api/v1/scanner/batches/bat_x/cards', route: '/api/v1/scanner/batches/:batch_id/cards', status: 502, ms: 9, naming_error: 'network' }, (s) => written.push(s));
   expect(written.map((s) => JSON.parse(s))).toEqual([expect.objectContaining({ request_id: 'req_y', status: 502, naming_error: 'network' })]);
-  expect(readFileSync('src/pages.ts', 'utf8')).toMatch(/createApp\(\{ log: \(line\) => pagesLog\(line\) \}\)/);
+  expect(readFileSync('src/pages.ts', 'utf8')).toMatch(/createPublicApp\(\{ log: \(line\) => pagesLog\(line\) \}\)/);
+  // A&S #66 flip-step 1: the denied_by line (C3) is kept on Pages, as exactly request id, path and reason.
+  written.length = 0;
+  pagesLog({ level: 'info', service: 'pts-scanner', request_id: 'req_z', path: '/api/v1/scanner/batch/', denied_by: 'store', user_id: 'usr_should_not_pass' }, (s) => written.push(s));
+  expect(written.map((s) => JSON.parse(s))).toEqual([{ request_id: 'req_z', path: '/api/v1/scanner/batch/', denied_by: 'store' }]);
 });

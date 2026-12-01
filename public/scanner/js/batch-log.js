@@ -111,7 +111,7 @@ export async function openBatchLog(batchId, {user, onChange = () => {}, outbox, 
   // log then keeps the outbox and says "Signed out", never "gone". Any other 403, and a 404, is gone (no access to this batch).
   async function failed(r, me = api.getMe) {
     st.sending = false;
-    if (r.problem?.code === 'timeout') { st.error = reason(r); sawTimeout = true; }
+    if (r.problem?.kind === 'timeout') { st.error = reason(r); sawTimeout = true; }
     else if (r.status === 0) { st.online = false; st.error = null; }
     else if ((r.status === 401 || r.status === 403) && await isSignedOut(r, me)) st.signedOut = true;
     else if (r.status === 403 || r.status === 404) { st.gone = true; return; }
@@ -122,12 +122,12 @@ export async function openBatchLog(batchId, {user, onChange = () => {}, outbox, 
   }
 
   async function pull() {
-    for (let cursor; ;) {
-      const r = await api.listEvents(batchId, {afterSeq: lastSeq, cursor});
+    for (let next; ;) {
+      const r = await api.listEvents(batchId, {afterSeq: lastSeq, next});
       if (!r.ok) { if (r.status === 404) st.gone = true; else await failed(r); return false; }
-      addServer(r.data.data);
-      if (!r.data.has_more) break;
-      cursor = r.data.next_cursor;
+      addServer(r.data.results);
+      next = r.data.page.links.next;
+      if (!next) break;
     }
     st.loaded = true;
     return true;
@@ -158,7 +158,7 @@ export async function openBatchLog(batchId, {user, onChange = () => {}, outbox, 
       waiting = waiting.filter(e => !acked.has(e.client_event_id) && !no.has(e.client_event_id));
       for (const id of [...acked, ...no.keys()]) unsaved.delete(id);
       await quietly(box.remove([...acked]));
-      if (!acked.size && !no.size) { await failed({status: 500, problem: {title: 'The server did not take the changes'}}); return false; }
+      if (!acked.size && !no.size) { await failed({status: 500, problem: {kind: 'http', field: null, detail: 'The server did not take the changes', fields: {}}}); return false; }
     }
     st.sending = false;
     return true;

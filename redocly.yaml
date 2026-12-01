@@ -4,3 +4,6 @@ extends:
 rules:
   # No auth exists yet (milestone 2). Turn back to error once /auth ships.
   security-defined: warn
+  # The public scanner API (0.2.0-draft1, platform job P ruling O-1) follows the Django REST framework shape: every path
+  # but /scanner/openapi.json ends in a slash on purpose. public-contract.test.ts pins that rule instead.
+  no-path-trailing-slash: off

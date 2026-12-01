@@ -113,7 +113,7 @@ describe('A&S PR54 lows and API M1', () => {
   test('L1: a scanner-role key without batches:read gets 403 (need batches:read) on /badges', async () => {
     const tok = 'pts_test_noReadScopeSorter000001';
     const p: Principal = { ...PEOPLE.sorterA, user_id: 'usr_noread_test', scopes: ['scan:write'] };
-    const app = createApp({ verifier: new FakeLocalVerifier({ [tok]: p }), deps: { catalog: new FixtureCatalog() } });
+    const app = createApp({ verifier: new FakeLocalVerifier({ [tok]: p }), deps: { catalog: new FixtureCatalog() }, testDirect: true });
     const r = await app.request('/api/v1/scanner/badges', { headers: { authorization: `Bearer ${tok}` } }, {});
     expect(r.status).toBe(403);
     const j = await r.json() as any;

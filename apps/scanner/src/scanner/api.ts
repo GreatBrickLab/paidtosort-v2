@@ -1,11 +1,12 @@
 // Scanner handlers. Every route: auth (platform stub) → scope check → object-level check → state rule → append events.
 import type { Context } from 'hono';
+import type { RejectReason } from './reject-reasons';
 import { type Principal, hasScope, isScannerRole, principalOf, requireScope } from '../platform/auth';
 import { nowIso } from '../platform/conventions';
 import { newId, sha256Hex } from '../platform/ids';
 import { REPLAY_HEADER, requestHash } from '../platform/idempotency';
 import { seesFigValues } from './fig-value';
-import { decodeCursor, encodeCursor } from '../platform/paging';
+import { PAGE_SIZE, decodeCursor, encodeCursor, pageWindow } from '../platform/paging';
 import { ApiError, problem, registerProblemTitles } from '../platform/problem';
 import { newSectionRouter } from '../platform/base';
 import { requireSameOriginRead } from '../platform/security';
@@ -191,6 +192,12 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
   add(R.listBatches, async (c) => {
     const e = env(c); const p = principalOf(c); const q = valid(c, 'query');
     if (q.owner === 'all') requireScope(c, 'batches:read_all'); else if (!hasScope(p, 'batches:read')) throw problem(403, 'forbidden', { need: 'batches:read' });
+    if (q.page) {
+      const w = pageWindow(q.page); const owner = q.owner === 'me' ? p.user_id : undefined;
+      const [rows, count] = await Promise.all([e.store.listBatches({ owner, status: q.status, ...w }), e.store.countBatches({ owner, status: q.status })]);
+      const page = rows.slice(0, PAGE_SIZE).filter((row) => canRead(p, row));
+      return json(c, { object: 'list', data: page.map((r) => batchView(r, seesValue(c), zone(c))), has_more: rows.length > PAGE_SIZE, next_cursor: null, count, number: q.page });
+    }
     const cur = decodeCursor(q.cursor);
     const rows = await e.store.listBatches({ owner: q.owner === 'me' ? p.user_id : undefined, status: q.status, limit: q.limit,
       startingAfter: cur ? { created_at: String(cur.c), id: String(cur.i) } : null });
@@ -300,12 +307,13 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
     const { row } = await readableBatch(c, e.store, batch_id);
     const cur = decodeCursor(q.cursor);
     const after = Math.max(q.after_seq, cur ? Number(cur.s) || 0 : 0);
-    const evs = await e.store.events(batch_id, after, q.limit + 1);
-    const page = evs.slice(0, q.limit);
-    const more = evs.length > q.limit;
+    const w = q.page ? pageWindow(q.page) : { offset: 0, limit: q.limit };
+    const [evs, count] = await Promise.all([e.store.events(batch_id, after, w.limit + 1, w.offset), q.page ? e.store.countEvents(batch_id, after) : Promise.resolve(undefined)]);
+    const page = evs.slice(0, w.limit);
+    const more = evs.length > w.limit;
     return json(c, { object: 'list', data: page.map((x) => ({ id: `evt_${batch_id.slice(4)}${String(x.seq).padStart(6, '0')}`, seq: x.seq, type: x.type,
       payload: stripInternal(x.payload, seesValue(c)), user_id: x.user_id, key_id: x.key_id ?? null, device_id: x.device_id, at: x.at })),
-      last_seq: row.last_seq, has_more: more, next_cursor: more ? encodeCursor({ s: page[page.length - 1].seq }) : null });
+      last_seq: row.last_seq, has_more: more, next_cursor: more ? encodeCursor({ s: page[page.length - 1].seq }) : null, ...(q.page ? { count, number: q.page } : {}) });
   });
 
   add(R.appendBatchEvents, async (c) => {
@@ -318,7 +326,7 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
       const events = await e.store.events(batch_id);
       const known = new Map(events.map((x) => [x.client_event_id, x.seq]));
       let s = reduce(batch_id, events);
-      const acks: { client_event_id: string; seq: number; replayed: boolean }[] = []; const rejected: { client_event_id: string; reason: string }[] = [];
+      const acks: { client_event_id: string; seq: number; replayed: boolean }[] = []; const rejected: { client_event_id: string; reason: RejectReason }[] = [];
       const fresh: NewEvent[] = []; const at = nowIso(e.now());
       const all = [...events];
       for (const ev of body.events) {
@@ -355,6 +363,7 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
     const e = env(c); const { batch_id } = valid(c, 'param'); const q = valid(c, 'query');
     await readableBatch(c, e.store, batch_id);
     const all = drawerViews(reduce(batch_id, await e.store.events(batch_id)));
+    if (q.page) { const w = pageWindow(q.page); return json(c, { object: 'list', data: all.slice(w.offset, w.offset + w.limit), has_more: w.offset + w.limit < all.length, next_cursor: null, count: all.length, number: q.page }); }
     const start = Number(decodeCursor(q.cursor)?.o ?? 0);
     const page = all.slice(start, start + q.limit);
     const more = start + q.limit < all.length;
@@ -399,11 +408,13 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
       if (q.state && !['undecided', 'decided'].includes(q.state) && st !== q.state) return false;
       return drawer === undefined || card.drawer === drawer;
     });
-    const cur = decodeCursor(q.cursor);
+    const count = list.length;
+    const cur = q.page ? null : decodeCursor(q.cursor);
     if (cur) { const i = list.findIndex((x) => x.id === cur.i); list = i >= 0 ? list.slice(i + 1) : []; }
-    const page = list.slice(0, q.limit);
-    const more = list.length > q.limit;
-    return json(c, { object: 'list', name_rules_version: NAME_RULES_VERSION, data: page.map((card) => cardOut(c, s, card)), has_more: more, next_cursor: more ? encodeCursor({ i: page[page.length - 1].id }) : null,
+    const w = q.page ? pageWindow(q.page) : { offset: 0, limit: q.limit };
+    const page = list.slice(w.offset, w.offset + w.limit);
+    const more = list.length > w.offset + w.limit;
+    return json(c, { object: 'list', name_rules_version: NAME_RULES_VERSION, data: page.map((card) => cardOut(c, s, card)), has_more: more, next_cursor: more && !q.page ? encodeCursor({ i: page[page.length - 1].id }) : null, ...(q.page ? { count, number: q.page } : {}),
       values: valuesStatus({ values: includeValues(c), seesValue: seesValue(c) }) });
   });
 
@@ -856,6 +867,7 @@ export function createScannerRouter(getDeps: (c: Ctx) => ScannerDeps) {
     }));
     let all = per.flat()
       .sort((a: any, b: any) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.card_id < b.card_id ? 1 : -1));
+    if (q.page) { const w = pageWindow(q.page); return json(c, { object: 'list', name_rules_version: NAME_RULES_VERSION, data: all.slice(w.offset, w.offset + w.limit), has_more: all.length > w.offset + w.limit, next_cursor: null, count: all.length, number: q.page }); }
     const cur = decodeCursor(q.cursor);
     if (cur) { const i = all.findIndex((f: any) => f.card_id === cur.i); all = i >= 0 ? all.slice(i + 1) : []; }
     const page = all.slice(0, q.limit); const more = all.length > q.limit;

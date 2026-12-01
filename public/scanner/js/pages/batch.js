@@ -73,8 +73,9 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
   const scopes = w.me.key?.scopes ?? [];
   const who = {mine, canExport: scopes.includes('exports:create'), canProcess: scopes.includes('batches:process')};
   const showCard = cid => { if (!cid) return; openId = cid; shut = null; render(); focusCard(cid); };
-  const flow = createFinishFlow({id, log: {retryNow: () => log.retryNow(), status: () => log.status()}, onChange: () => ready() && render(), focusCard: showCard});
-  flow.state.info = b.data; flow.state.seen = b.data.status;
+  const flow = createFinishFlow({id, log: {retryNow: () => log.retryNow(), status: () => log.status()}, onChange: () => ready() && render(), focusCard: showCard,
+    undecided: () => cards.filter(c => !isDecided(c))});
+  flow.state.info = b.data; flow.state.seen = b.data.status.toLowerCase(); // seen compares with the reducer's status
   function render() {
     const st = log.state(); const s = log.status();
     if (s.gone) { log.close(); return stop(gatePanel('missing')); }
@@ -145,7 +146,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     if (el.dataset.action === 'dismiss-rejected') { log.dismissRejected(); input.focus(); }
     if (el.dataset.action === 'reload-list') location.reload();
     if (el.dataset.action === 'next-card') showCard(cards.find(c => !isDecided(c))?.id);
-    if (el.dataset.action === 'next-hand') showCard(cards.find(c => !isDecided(c) && c.state === 'check_by_hand')?.id);
+    if (el.dataset.action === 'next-hand') showCard(cards.find(c => !isDecided(c) && c.state === 'CHECK_BY_HAND')?.id);
     if (el.dataset.action === 'finish') flow.finish();
     if (el.dataset.action === 'reopen-batch') flow.reopen().then(() => { if (log.state().status === 'open') input.focus(); });
     if (el.dataset.action === 'export-bsx') flow.exportAs('bsx');
@@ -157,16 +158,17 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     if (card) cardAction(el.dataset.action, card, el);
   });
   async function cardAction(a, c, el) {
+    // Decisions go in the outbox in its stored form (lower case, shared/event-wire.js upper-cases them for the API).
     const decide = async state => { const wasNext = c.id === nextId; if (wasNext || c.id === openId) openId = null; shut = null; await log.append('card.decided', {card_id: c.id, state}); if (wasNext && nextId) focusCard(nextId); };
     const edit = (field, to) => log.append('card.edited', {card_id: c.id, field, to});
     if (a === 'approve') decide('approved');
     if (a === 'keep-fig') keepFig(c);
     if (a === 'part-out') figRoute(c, 'part-out', key => partOutFig(c.id, {key}), r => r.data?.pieces?.[0]?.id);
-    if (a === 'hold-fig') { if (c.fig_pieces?.length) { holdOpen.set(c.id, new Set()); render(); } else figRoute(c, 'hold', key => holdFig(c.id, {key})); }
+    if (a === 'hold-fig') { if (c.figPieces?.length) { holdOpen.set(c.id, new Set()); render(); } else figRoute(c, 'hold', key => holdFig(c.id, {key})); }
     if (a === 'missing-piece') { const s = holdOpen.get(c.id); const i = Number(el.dataset.index); if (s && !s.delete(i)) s.add(i); render(); }
     if (a === 'hold-confirm') { const m = missingFrom(c, holdOpen.get(c.id) ?? new Set()); if (m.length) figRoute(c, 'hold-named', key => holdFig(c.id, {key}, m)); }
     if (a === 'hold-unsure') figRoute(c, 'hold', key => holdFig(c.id, {key}));
-    if (a === 'use-for-fig' && c.fig_match) figRoute(c, 'use-for-fig', key => useForFig(c.id, c.fig_match, {key}));
+    if (a === 'use-for-fig' && c.figMatch) figRoute(c, 'use-for-fig', key => useForFig(c.id, c.figMatch, {key}));
     if (a === 'undo-part-out') figRoute(c, 'undo-part-out', key => undoPartOut(c.id, {key}), () => c.id);
     if (a === 'drop') decide('dropped');
     if (a === 'unknown') decide('unknown');
@@ -184,7 +186,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
   }
   async function askFig(c) {
     if (figBusy) return;
-    const blob = dock.cropsFor(c.photo_id)?.[c.box - 1]?.blob;
+    const blob = dock.cropsFor(c.photoId)?.[c.box - 1]?.blob;
     if (!blob) { figNotes[c.id] = 'The picture isn\'t on this device any more, so this box can\'t be named again.'; render(); return; }
     if (!log.status().online) { figNotes[c.id] = 'Naming this as a minifig needs the server. Try again when you are back online.'; render(); return; }
     figBusy = c.id; delete figNotes[c.id]; render();
@@ -192,7 +194,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     figBusy = null;
     if (stayedPart(r)) { figTried.add(c.id); figNotes[c.id] = NO_FIG; await store.refresh(); render(); return; }
     if (!r.ok) {
-      figNotes[c.id] = r.problem?.code === 'timeout' ? 'Slow connection, still saving. Try again.'
+      figNotes[c.id] = r.problem?.kind === 'timeout' ? 'Slow connection, still saving. Try again.'
         : r.status === 0 ? 'Naming this as a minifig needs the server. Try again when you are back online.' : await figSay(r);
       render(); return;
     }
@@ -208,6 +210,8 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
   const nameFig = createFigNamer({landed: cid => landed('as-fig', cid)()});
   const freshCard = async cid => { await store.refresh(); return store.list().find(x => x.id === cid); };
   const landed = (name, cid) => async () => LANDED[name](await freshCard(cid));
+  /** This fig's pieces on this screen: how many are decided (the 409 for Undo part out names the field, not the count). */
+  const piecesOf = fig => { const p = cards.filter(x => x.parentCardId === fig.id); return {decided: p.filter(isDecided).length, total: p.length}; };
   async function figRoute(c, name, run, focusOf) {
     if (figBusy) return;
     const act = stick(name, c.id);
@@ -216,7 +220,7 @@ export async function main(root = document.querySelector('[data-slot="page"]')) 
     const r = await act.run(run, landed(name, c.id));
     figBusy = null;
     if (r.already || r.ok) { sticks.delete(`${name}:${c.id}`); holdOpen.delete(c.id); }
-    if (!r.ok) { figNotes[c.id] = await figSay(r); render(); return; }
+    if (!r.ok) { figNotes[c.id] = await figSay(r, undefined, {pieces: piecesOf(c)}); render(); return; }
     await store.refresh();
     log.sync();
     const focus = focusOf?.(r);

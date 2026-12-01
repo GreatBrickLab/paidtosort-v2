@@ -15,7 +15,7 @@ function crop(c, i) {
 }
 
 function boxes(p, crops, ctx) {
-  const cards = ctx.cards.filter(c => c.photo_id === p.id);
+  const cards = ctx.cards.filter(c => c.photoId === p.id);
   const jobs = ctx.jobs.filter(j => j.photoId === p.id);
   const items = [];
   for (let box = 1; box <= p.boxes; box++) {
@@ -26,7 +26,7 @@ function boxes(p, crops, ctx) {
     for (const card of here) {
       const view = card.id === ctx.nextId ? bigCard : isDecided(card) ? thinCard : compactCard;
       const fig = ctx.figs?.[card.id];
-      items.push(h('li', {}, guarded(view, card, {thumb: card.parent_card_id ? null : thumb, piece: Boolean(card.parent_card_id), job, ro: ctx.ro, busy: ctx.figBusy === card.id, figNote: fig, piecesOpen: ctx.piecesOpen?.has(card.id), moreOpen: ctx.moreOpen?.has(card.id), holdPicked: ctx.holdOpen?.get(card.id), hasCrop: Boolean(crops?.[box - 1]?.blob) && !ctx.figTried?.has(card.id)})));
+      items.push(h('li', {}, guarded(view, card, {thumb: card.parentCardId ? null : thumb, piece: Boolean(card.parentCardId), job, ro: ctx.ro, busy: ctx.figBusy === card.id, figNote: fig, piecesOpen: ctx.piecesOpen?.has(card.id), moreOpen: ctx.moreOpen?.has(card.id), holdPicked: ctx.holdOpen?.get(card.id), hasCrop: Boolean(crops?.[box - 1]?.blob) && !ctx.figTried?.has(card.id)})));
     }
     if (!here.length && job) items.push(h('li', {}, jobRow(job, {thumb})));
   }
@@ -58,10 +58,10 @@ export function timeline(state, cropsFor = () => null, ctx = {cards: [], jobs: [
   }));
 }
 
-/** The cards in list order (drawer, photo, box): the order "next card" walks. */
+/** The cards (API views) in list order (drawer, photo, box) from the reducer's state: the order "next card" walks. */
 export function listOrder(state, cards) {
   const drawerAt = new Map(state.drawers.map((d, i) => [d.code, i]));
   const photoAt = new Map(state.photo_list.map(p => [p.id, p.number]));
-  return [...cards].sort((a, b) => (drawerAt.get(a.drawer_code) ?? 1e9) - (drawerAt.get(b.drawer_code) ?? 1e9)
-    || (photoAt.get(a.photo_id) ?? 1e9) - (photoAt.get(b.photo_id) ?? 1e9) || (a.box ?? 0) - (b.box ?? 0));
+  return [...cards].sort((a, b) => (drawerAt.get(a.drawerCode) ?? 1e9) - (drawerAt.get(b.drawerCode) ?? 1e9)
+    || (photoAt.get(a.photoId) ?? 1e9) - (photoAt.get(b.photoId) ?? 1e9) || (a.box ?? 0) - (b.box ?? 0));
 }

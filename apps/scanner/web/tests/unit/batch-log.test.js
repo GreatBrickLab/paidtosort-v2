@@ -82,7 +82,7 @@ describe('batch-log', () => {
     const srv = fakeServer(); const box = memOutbox();
     const log = await open(srv, box);
     const real = srv.api.appendEvents; let lose = true;
-    srv.api.appendEvents = async (...a) => { const r = await real(...a); if (lose) { lose = false; return {ok: false, status: 0, problem: {code: 'offline'}}; } return r; };
+    srv.api.appendEvents = async (...a) => { const r = await real(...a); if (lose) { lose = false; return {ok: false, status: 0, problem: {kind: 'offline', field: null, detail: 'No connection to the server.', fields: {}}}; } return r; };
     await log.append('drawer.opened', {code: 'c1'}); await tick();
     expect(log.status().pending).toBe(1);
     await log.retryNow();
@@ -111,11 +111,12 @@ describe('batch-log', () => {
   });
   it('signed out and gone are reported, never shown as synced', async () => {
     const srv = fakeServer(); const log = await open(srv, memOutbox());
-    srv.api.appendEvents = async () => ({ok: false, status: 401, problem: {code: 'unauthenticated'}});
+    srv.meFail = 403; // the C2 403 on the send, and GET /me/ refused too: signed out (never read from the text)
+    srv.api.appendEvents = async () => ({ok: false, status: 403, problem: {kind: 'http', field: null, detail: 'Authentication credentials were not provided.', fields: {}}});
     await log.append('drawer.opened', {code: 'f1'}); await tick();
     expect(syncText(log.status())).toMatchObject({tone: 'warn', signIn: true, text: 'Signed out · 1 change waiting, kept on this device'});
-    srv.api.listEvents = async () => ({ok: false, status: 404, problem: {code: 'not_found'}});
-    srv.api.appendEvents = async () => ({ok: false, status: 404, problem: {code: 'not_found'}});
+    srv.api.listEvents = async () => ({ok: false, status: 404, problem: {kind: 'http', field: null, detail: 'Not found.', fields: {}}});
+    srv.api.appendEvents = async () => ({ok: false, status: 404, problem: {kind: 'http', field: null, detail: 'Not found.', fields: {}}});
     await log.retryNow(); expect(log.status().gone).toBe(true);
   });
 });
@@ -125,7 +126,7 @@ describe('back online while a send is still in flight (T11 flake, slice 4d)', ()
     const srv = fakeServer(); let online = true; const t = timers();
     const log = await open(srv, memOutbox(), {isOnline: () => online, ...t});
     const real = srv.api.appendEvents; let release = null;
-    srv.api.appendEvents = async () => { await new Promise(r => { release = r; }); return {ok: false, status: 0, problem: {code: 'offline'}}; };
+    srv.api.appendEvents = async () => { await new Promise(r => { release = r; }); return {ok: false, status: 0, problem: {kind: 'offline', field: null, detail: 'No connection to the server.', fields: {}}}; };
     log.append('drawer.opened', {code: 'c1'}); await tick(); await tick();
     expect(release).toBeTypeOf('function');
     srv.api.appendEvents = real;
@@ -217,7 +218,7 @@ describe('shared device (A&S, slice 3): one sorter\'s changes never go out under
 describe('the session check before every send (A&S, slice 4)', () => {
   it('/me says 401: nothing is sent, the change stays on the device, the line says Signed out; sent after signing in again', async () => {
     const srv = fakeServer(); const box = memOutbox(); const log = await open(srv, box);
-    srv.meFail = 401;
+    srv.meFail = 403; // signed out: the scanner's one 403 (P C2), and /me/ refused too
     await log.append('drawer.opened', {code: 'm1'}); await tick();
     expect(srv.posts).toBe(0); expect(box.rows.size).toBe(1);
     expect(syncText(log.status())).toMatchObject({tone: 'warn', signIn: true, text: 'Signed out · 1 change waiting, kept on this device'});

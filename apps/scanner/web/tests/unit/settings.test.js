@@ -17,15 +17,15 @@ describe('settings schema', () => {
   });
   it('part values are off by default', () => expect(defaults().showPartValues).toBe(false));
   it('LOCK part-values setting: team and admin only; a sorter (or no role) never gets it, and a stored true reads as off', () => {
-    for (const role of ['sorter', 'pending', undefined, 'Admin']) {
+    for (const role of ['SORTER', 'PENDING', undefined, 'admin', 'Admin']) { // roles are UPPER_CASE in the API (P); other spellings are not roles
       expect(settingsFor(role), String(role)).not.toContain('showPartValues');
       expect(forRole({...defaults(), showPartValues: true}, role).showPartValues, String(role)).toBe(false);
     }
-    for (const role of ['team', 'admin']) {
+    for (const role of ['TEAM', 'ADMIN']) {
       expect(settingsFor(role), role).toContain('showPartValues');
       expect(forRole({...defaults(), showPartValues: true}, role).showPartValues, role).toBe(true);
     }
-    expect(settingsFor('sorter')).toEqual(['theme', 'captureMode']);
+    expect(settingsFor('SORTER')).toEqual(['theme', 'captureMode']);
   });
   it('theme follows the device by default', () => expect(defaults().theme).toBe('system'));
 });
