@@ -10,7 +10,7 @@ import { type H, PEOPLE, conformsPublic as ok, crop, setup } from './helpers/har
 import { SESSION_COOKIE } from '../src/platform/security';
 
 let h: H;
-beforeAll(async () => { h = await setup({ limit: 2, people: { liveKey: { ...PEOPLE.sorterA, user_id: 'usr_live_test', name: 'Lee Live', mode: 'live' }, f1Sorter: { ...PEOPLE.sorterA, user_id: 'usr_f1_test', name: 'Fay One' }, b3Empty: { ...PEOPLE.sorterA, user_id: 'usr_b3_test', name: 'Bea Three' }, n5Sorter: { ...PEOPLE.sorterA, user_id: 'usr_n5_test', name: 'Nia Five' } } as never }); });
+beforeAll(async () => { h = await setup({ limit: 2, people: { liveKey: { ...PEOPLE.sorterA, user_id: 'usr_live_test', name: 'Lee Live', mode: 'live' }, f1Sorter: { ...PEOPLE.sorterA, user_id: 'usr_f1_test', name: 'Fay One' }, n11Sorter: { ...PEOPLE.sorterA, user_id: 'usr_n11_test', name: 'Nell Eleven' }, b3Empty: { ...PEOPLE.sorterA, user_id: 'usr_b3_test', name: 'Bea Three' }, n5Sorter: { ...PEOPLE.sorterA, user_id: 'usr_n5_test', name: 'Nia Five' } } as never }); });
 afterAll(async () => { await h.close(); });
 const NOT_AUTH = '{"detail":"Authentication credentials were not provided."}';
 const NO_PERM = { detail: 'You do not have permission to perform this action.' };
@@ -561,5 +561,31 @@ describe('A&S #66 B5: an unparseable JSON body does not get ahead of auth', () =
       }
     }
     expect(await counts()).toEqual(before);
+  });
+});
+
+// N11 (API Manager): the request events[].type list is marked extensible in the contract, and an unknown type is still a 200
+// with the event in `rejected` (never a 400), so the marker is true to behavior.
+describe('N11: the request events[].type list is x-extensible', () => {
+  test('the contract marks it with the x-extensible vendor extension and says so in words, like the other open lists', () => {
+    const t = PUBLIC_SPEC.components.schemas.ScannerAppendEventsRequest.properties.events.items.properties.type;
+    expect(t['x-extensible']).toBe(true);
+    expect(t.enum.length).toBeGreaterThan(0);
+    expect(t.description).toMatch(/extensible/);
+    const marked: string[] = [];
+    const walk = (v: any, at: string) => { if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (k === 'x-extensible') marked.push(at); walk(x, `${at}/${k}`); } };
+    walk(PUBLIC_SPEC, '#');
+    expect(marked).toContain('#/components/schemas/ScannerAppendEventsRequest/properties/events/items/properties/type'); // the same marker the badge, tone, values-reason and rejected-reason lists already use
+    const file = JSON.parse(readFileSync(new URL('../contract/openapi.json', import.meta.url), 'utf8'));
+    expect(file.components.schemas.ScannerAppendEventsRequest.properties.events.items.properties.type['x-extensible']).toBe(true);
+    const merged = JSON.parse(readFileSync(new URL('../../../spec/openapi.json', import.meta.url), 'utf8'));
+    expect(JSON.stringify(merged)).toContain('"x-extensible":true');
+  });
+  test('a type outside the list is a 200 with the event rejected, not a 400', async () => {
+    const made = await h.callPublic('n11Sorter', 'POST', '/scanner/batch/', { body: { condition: 'U' } });
+    expect(made.status, made.text).toBe(201);
+    const r = await h.callPublic('n11Sorter', 'POST', `/scanner/batch/${made.json.id}/event/`, { body: { events: [{ clientEventId: 'n11-later-type-1', type: 'scanner:somethingLater', payload: {} }] } });
+    expect(r.status, r.text).toBe(200);
+    expect(r.json.rejected).toEqual([expect.objectContaining({ clientEventId: 'n11-later-type-1' })]);
   });
 });

@@ -78,3 +78,6 @@ each day.
   More than one crop is now `400 {"crop":["Send 1 crop per request (got N)."]}`, as the contract says (API Manager F8);
   only the two-credential 400 is a bare list, a JSON body that cannot be parsed is `{"detail":"JSON parse error."}`, and a
   test checks every 400 the edge makes against the contract. Off preview, `/api/v1/auth/*` is the usual JSON 404 (N13).
+- Follow-up to #66 (PR pending review): the request `events[].type` list is marked `x-extensible: true` in the contract
+  (API Manager N11), and off preview `/api/v1/auth/*` with two credentials or a cross-site cookie POST is now the JSON 404
+  too, not the internal 400/403 (A&S L9; edge only, preview unchanged). No D1 change.

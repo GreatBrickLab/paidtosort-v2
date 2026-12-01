@@ -1494,7 +1494,7 @@ components:
               type:
                 type: string
                 maxLength: 40
-                description: The event types a device may send. Any other type comes back in `rejected` (`ROUTE_ONLY` for a type only a route writes, `UNKNOWN_EVENT_TYPE` otherwise).
+                description: "The event types a device may send. Any other type comes back in `rejected` (`ROUTE_ONLY` for a type only a route writes, `UNKNOWN_EVENT_TYPE` otherwise). The list is extensible: a later version may add types, so a client must not treat it as closed."
                 enum:
                   - scanner:batchRenamed
                   - scanner:batchNoted
@@ -1503,6 +1503,7 @@ components:
                   - scanner:cardEdited
                   - scanner:cardDecided
                   - scanner:cardReopened
+                x-extensible: true
               deviceId:
                 type: string
                 maxLength: 64

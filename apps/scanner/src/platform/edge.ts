@@ -12,6 +12,7 @@ import type { Context, MiddlewareHandler } from 'hono';
 import { newId } from './ids';
 import { problem } from './problem';
 import { applyStandardHeaders, hasSessionCookie } from './security';
+import { previewConfig, type PreviewAuthEnv } from './preview-auth';
 import { AMBIGUOUS, BRANCHED_409, NOT_AUTHENTICATED, NOT_FOUND, NO_PERMISSION, PAGE_SIZE, camel, newPath, publicEnum, upper } from './shape';
 
 type J = Record<string, any>;
@@ -390,10 +391,12 @@ export function createEdge(inner: Inner, o: { spec: J; publicSpec?: J; log: (lin
     if (!url.pathname.startsWith(`${API}/scanner/`) && url.pathname !== `${API}/scanner`) {
       if (!url.pathname.startsWith(`${API}/`)) return inner(req, env, ctx); // unmarked: not an API route
       if (!url.pathname.startsWith(`${API}/auth/`)) return own(404, NOT_FOUND, req.method, url.pathname); // C5: any unrouted /api/v1 path
+      // L9: off preview the auth routes are not there at all, so the edge answers the C5 404 before the internal chain's
+      // header guards (two credentials 400, cross-site cookie 403) can run. Same test A&S's routes use (previewConfig, read only).
+      if (!previewConfig(env as PreviewAuthEnv | undefined, req.url)) return own(404, NOT_FOUND, req.method, url.pathname);
       // A&S's auth routes answer for themselves (unmarked), except that a route that isn't there (off preview, or unknown)
       // is the same C5 JSON 404 as any unrouted /api/v1 path (N13), not the internal not-found body.
       return Promise.resolve(inner(req, env, ctx)).then((res) => (res.status === 404 ? own(404, NOT_FOUND, req.method, url.pathname) : res));
-      return own(404, NOT_FOUND, req.method, url.pathname); // C5: any unrouted /api/v1 path
     }
     const rel = url.pathname.slice(API.length);
     const method = req.method.toUpperCase();

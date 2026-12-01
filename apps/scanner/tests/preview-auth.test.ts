@@ -390,4 +390,32 @@ describe('C9: preview sign-in through the public app (createPublicApp)', () => {
     }
     expect(answers[0].text).not.toMatch(/No such API route/);
   });
+  // L9 (A&S, #66 at de9e6ce): the internal header guards (two credentials, cross-site cookie) must not answer for a route that
+  // is not there. Off preview the edge gives the C5 404 first; on preview those guards still answer, unchanged.
+  const twoCreds = (host: string, cookie: string) => ({ origin: host, 'sec-fetch-site': 'same-origin', authorization: `Api-Key pts_test_${hex(32)}`, cookie: `${SESSION_COOKIE}=${cookie}` });
+  const crossSite = (cookie: string) => ({ origin: 'https://evil.example', 'sec-fetch-site': 'cross-site', cookie: `${SESSION_COOKIE}=${cookie}` });
+  const l9Calls = (app: ReturnType<typeof mk>, env: Record<string, unknown>, host: string, cookie: string) => Promise.all([
+    req(app, env, 'POST', '/auth/preview-sign-in', { host, headers: twoCreds(host, cookie), body: { key: keys[0] } }),
+    req(app, env, 'POST', '/auth/sign-out', { host, headers: twoCreds(host, cookie) }),
+    req(app, env, 'POST', '/auth/preview-sign-in', { host, headers: crossSite(cookie), body: { key: keys[0] } }),
+    req(app, env, 'POST', '/auth/sign-out', { host, headers: crossSite(cookie) }),
+  ]);
+  it('L9: off preview, two credentials or a cross-site cookie POST on /api/v1/auth/* is the C5 JSON 404, not the internal 400/403', async () => {
+    const app = pub();
+    const cookie = cookieFrom(await signIn(app, goodEnv(), keys[0]));
+    for (const [what, env, host] of [['main host', goodEnv(), 'https://pts-v2.pages.dev'], ['production mode', { ...goodEnv(), AUTH_MODE: 'production' }, PREVIEW], ['no secrets', {}, PREVIEW]] as const) {
+      for (const [i, r] of (await l9Calls(app, env as Record<string, unknown>, host, cookie)).entries()) {
+        expect(r.status, `${what} #${i}`).toBe(404); expect(r.text, `${what} #${i}`).toBe('{"detail":"Not found."}');
+        expect(r.headers.get('content-type')).toBe('application/json'); expect(r.headers.get('x-request-id')).toMatch(/^req_/);
+        expect(r.headers.get('cache-control')).toBe('private, no-store'); expect(r.headers.get('set-cookie')).toBeNull();
+      }
+    }
+  });
+  it('L9: on preview the same requests keep their existing answers (the ambiguous 400, the cross-site 403)', async () => {
+    const app = pub();
+    const cookie = cookieFrom(await signIn(app, goodEnv(), keys[0]));
+    const [a, b, c, d] = await l9Calls(app, goodEnv(), PREVIEW, cookie);
+    for (const r of [a, b]) isProblem(r, 400, 'ambiguous_credentials');
+    for (const r of [c, d]) isProblem(r, 403, 'cross_origin_refused');
+  });
 });
