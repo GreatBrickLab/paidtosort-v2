@@ -3,15 +3,18 @@ rules:
   operation-tag-defined: error
   operation-operationId: error
   oas3-unused-component: warn
-  pts-snake-case-properties:
-    description: JSON property names are snake_case
+  # Platform job P: the public contract follows Bricqer's API conventions (API-STANDARDS-BRICQER-ALIGNED Rev 7).
+  pts-camel-case-properties:
+    description: JSON property names are camelCase (§5.1)
     severity: error
     given: "$.components.schemas..properties"
     then:
       field: "@key"
       function: pattern
       functionOptions:
-        match: "^[a-z][a-z0-9_]*$"
+        match: "^[a-z][a-zA-Z0-9]*$"
+  # O-1: singular paths with a trailing slash (openapi.json kept as a file).
+  path-keys-no-trailing-slash: off
   pts-writes-need-idempotency-key:
     description: Every POST/PATCH takes an Idempotency-Key header
     severity: error
@@ -19,10 +22,17 @@ rules:
     then:
       field: parameters
       function: truthy
-  pts-every-operation-documents-401:
-    description: Every route needs an API key, so every route documents 401
+  pts-every-operation-documents-403:
+    description: Every route needs a credential, so every route documents the one not-authenticated 403 (O-6, C2)
+    severity: error
+    given: "$.paths[*][get,post,patch,delete].responses"
+    then:
+      field: "403"
+      function: truthy
+  pts-no-401:
+    description: No route answers 401 (O-6, C2)
     severity: error
     given: "$.paths[*][get,post,patch,delete].responses"
     then:
       field: "401"
-      function: truthy
+      function: falsy

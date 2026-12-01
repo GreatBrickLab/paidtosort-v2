@@ -13,7 +13,8 @@ import { SampleRecognizer } from './scanner/adapters/sample-recognizer';
 import { R } from './scanner/routes';
 import { DEFAULT_STORES, bindStore } from './scanner/tenant';
 import * as S from './scanner/schemas';
-import spec from '../contract/openapi.json';
+import spec from '../contract/internal.json';
+import { publicDoc } from './platform/shape';
 
 export interface Env extends PreviewAuthEnv { DB: D1Database; RECOGNIZER?: string; IDENTIFY_HOURLY_LIMIT?: string; IDENTIFY_PER_MINUTE_LIMIT?: string }
 
@@ -63,10 +64,24 @@ export function buildScannerRouter(getDeps: Parameters<typeof createScannerRoute
   return r;
 }
 
-/** The OpenAPI document generated from the zod schemas (single source). */
-export function generateSpec() {
+/** The internal OpenAPI document generated from the zod schemas (single source): the views' own names. */
+export function generateInternalSpec() {
   const r = buildScannerRouter(() => { throw new Error('spec only'); });
   return r.getOpenAPI31Document(SPEC_DOC as never);
+}
+
+/** The public description (platform job P): an independent product on common REST conventions (DRF style). */
+export const PUBLIC_DESCRIPTION = [
+  '**DRAFT** (0.2.0-draft1, platform job P). Local work in progress; not deployed. Breaking change from 0.1.0-draft1: every name, path, list, error and the auth header follow the conventions below (CHANGELOG).',
+  'An independent product, built on common REST API conventions (Django REST Framework style): singular paths with a trailing slash, camelCase JSON, `?page=N` lists, DRF-style error bodies, `Authorization: Api-Key <key>`. Merged into the platform spec at `/api/v1/openapi.json` (server `/api/v1`, paths under `/scanner/`, operationIds and components prefixed `scanner`/`Scanner`).',
+  'Every request needs exactly one credential: the platform session cookie (browsers, sent by the sign-in page) or an API key (`Authorization: Api-Key <key>`, scripts). Both on one request is a 400 non-field list, decided on presence only. Not signed in is always 403 `{"detail":"Authentication credentials were not provided."}`; `GET /scanner/me/` answers every signed-in caller, so a 403 there means signed out.',
+  'Every POST/PATCH needs `Idempotency-Key`. Errors are `application/json` DRF bodies: `{"detail":...}`, `{"<field>":[...]}` or `[...]`, with the request id in `x-request-id` and waits in `Retry-After`. Lists are `{"page":{count,number,size,links},"results":[...]}`, 100 per page, `?page=N`; unknown query parameters are ignored. Choices are UPPER_CASE (protocol tokens, formats and outside codes are kept as they are); money is a 2-decimal string with `currency`; times are ISO 8601 with the store\'s UTC offset; event types are `scanner:<camelVerb>`.',
+  'Photos are never uploaded or stored; one small crop per part is named on the server and held in memory for that call only.',
+].join('\n\n');
+
+/** The public OpenAPI document (contract/openapi.json): the internal one through the API edge rules (src/platform/shape.ts). */
+export function generateSpec() {
+  return publicDoc(generateInternalSpec(), PUBLIC_DESCRIPTION);
 }
 
 export function createApp(over: AppOverrides = {}) {

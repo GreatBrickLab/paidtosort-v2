@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { ALGOS, CLOSE_RATIO, GUESS_MAY_HIDE_CHECK_COLOR, SURE_FIT, checkColorShown, cleanGuess, colorChoices, colorSourceOf, weakestSource } from '../src/scanner/color-guess';
-import { generateSpec } from '../src/app';
+import { generateInternalSpec as generateSpec } from '../src/app';
 import { type H, addCard, batchWithDrawer, conforms, setup } from './helpers/harness';
 
 let h: H;

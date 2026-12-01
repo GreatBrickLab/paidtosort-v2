@@ -15,7 +15,10 @@ import { rand } from '../../src/platform/ids';
 import { StubRecognizer } from './stub-recognizer';
 import { PEOPLE, type Who, loadSchema } from './people';
 
-export const SPEC = JSON.parse(readFileSync(new URL('../../contract/openapi.json', import.meta.url), 'utf8'));
+/** The internal layer's document (contract/internal.json): what the views answer before the API edge (src/platform/shape.ts). */
+export const SPEC = JSON.parse(readFileSync(new URL('../../contract/internal.json', import.meta.url), 'utf8'));
+/** The public contract (contract/openapi.json, 0.2.0-draft1). */
+export const PUBLIC_SPEC = JSON.parse(readFileSync(new URL('../../contract/openapi.json', import.meta.url), 'utf8'));
 const ajv = new Ajv2020({ strict: false, allErrors: true });
 addFormats(ajv);
 ajv.addSchema({ $id: 'spec', components: SPEC.components });
@@ -58,7 +61,7 @@ export async function setup(opts: { limit?: number; perMinute?: number; globalPe
 }
 export type H = Awaited<ReturnType<typeof setup>>;
 
-/** Asserts the answer matches contract/openapi.json for that operation and status, and records coverage. */
+/** Asserts the answer matches contract/internal.json for that operation and status, and records coverage. */
 export function conforms(r: { status: number; headers: Headers; json: any; text: string }, method: string, template: string) {
   const op = SPEC.paths[template]?.[method.toLowerCase()];
   expect(op, `${method} ${template} is in the contract`).toBeTruthy();
