@@ -177,8 +177,8 @@ describe('production refuses every request (fail closed)', () => {
     isProblem(await req(app, { DB: db }, 'POST', '/auth/preview-sign-in', { headers: ORIGIN, body: { key: keys[0] } }), 404, 'not_found');
     isProblem(await me(app, { DB: db }, { key: keys[0] }), 401, 'api_key_invalid');
   });
-  it('a pending/declined or unknown role in the secret disables preview auth entirely', async () => {
-    for (const role of ['pending', 'declined', 'partner', '', 'ADMIN']) {
+  it('a declined or unknown role in the secret disables preview auth entirely', async () => {
+    for (const role of ['declined', 'partner', '', 'ADMIN', 'Pending']) {
       const bad = JSON.stringify(JSON.parse(KEYS_JSON).map((e: any, i: number) => (i === 0 ? { ...e, role } : e)));
       expect(parseKeys(bad)).toBeNull();
       isProblem(await me(mk(), { ...goodEnv(), PREVIEW_TEST_KEYS: bad }, { key: keys[1] }), 401, 'api_key_invalid');
@@ -273,3 +273,50 @@ describe('the credential rules still hold with the real verifier', () => {
     expect(timingSafeEqual(a, new Uint8Array([1, 2]))).toBe(false);
   });
 });
+
+describe('pending role and optional store_id (Web Boss, Nov 30)', () => {
+  const extra = [`pts_test_${hex(32)}`, `pts_test_${hex(32)}`, `pts_test_${hex(32)}`];
+  let ENV2: Record<string, unknown>;
+  beforeAll(async () => {
+    const list = [...JSON.parse(KEYS_JSON),
+      { sha256: await sha(extra[0]), user_id: 'usr_prev_pending', name: 'Preview Pending', role: 'pending' },
+      { sha256: await sha(extra[1]), user_id: 'usr_prev_storeb', name: 'Preview Store B Team', role: 'team', store_id: 'sto_fixturestoreb' },
+      { sha256: await sha(extra[2]), user_id: 'usr_prev_storeg', name: 'Preview GBL Sorter', role: 'sorter', store_id: 'sto_greatbricklab' }];
+    ENV2 = { ...goodEnv(), PREVIEW_TEST_KEYS: JSON.stringify(list) };
+  });
+  it('existing entries (no store_id) still parse and sign in unchanged', async () => {
+    expect(parseKeys(KEYS_JSON)!.map((e) => e.store_id)).toEqual([null, null, null]);
+    const k = await me(mk(), ENV2, { key: keys[0] });
+    expect(k.status).toBe(200); expect(k.json.user.role).toBe('sorter');
+  });
+  it('pending: signs in (key or cookie) with no scopes, and every scanner route answers 403 need role', async () => {
+    const e = parseKeys(ENV2.PREVIEW_TEST_KEYS as string)!.find((x) => x.user_id === 'usr_prev_pending')!;
+    expect(e.role).toBe('pending'); expect(ROLE_SCOPES.pending).toEqual([]);
+    const s = await signIn(mk(), ENV2, extra[0]);
+    expect(s.status).toBe(200);
+    expect(s.json.user).toEqual({ id: 'usr_prev_pending', name: 'Preview Pending', role: 'pending' });
+    const byCookie = await me(mk(), ENV2, { cookie: cookieFrom(s) });
+    isProblem(byCookie, 403, 'forbidden'); expect(byCookie.json.need).toBe('role');
+    const byKey = await me(mk(), ENV2, { key: extra[0] });
+    isProblem(byKey, 403, 'forbidden'); expect(byKey.json.need).toBe('role');
+    isProblem(await req(mk(), ENV2, 'GET', '/scanner/store', { headers: { authorization: `Bearer ${extra[0]}` } }), 403, 'forbidden');
+  });
+  it('store_id: carried to the principal; a known store is served, an unknown one fails closed (403 need store)', async () => {
+    const parsed = parseKeys(ENV2.PREVIEW_TEST_KEYS as string)!;
+    expect(parsed.find((x) => x.user_id === 'usr_prev_storeb')!.store_id).toBe('sto_fixturestoreb');
+    const g = await req(mk(), ENV2, 'GET', '/scanner/store', { headers: { authorization: `Bearer ${extra[2]}` } });
+    expect(g.status).toBe(200); expect(g.json.id).toBe('sto_greatbricklab');
+    const b = await req(mk(), ENV2, 'GET', '/scanner/store', { headers: { authorization: `Bearer ${extra[1]}` } });
+    isProblem(b, 403, 'forbidden'); expect(b.json.need).toBe('store');
+    // by cookie too: the store comes from the secret entry, never from the cookie or the request
+    const s = await signIn(mk(), ENV2, extra[1]);
+    const bc = await req(mk(), ENV2, 'GET', '/scanner/store?store_id=sto_greatbricklab', { headers: { cookie: `${SESSION_COOKIE}=${cookieFrom(s)}`, 'sec-fetch-site': 'same-origin' } });
+    isProblem(bc, 403, 'forbidden'); expect(bc.json.need).toBe('store');
+  });
+  it('a bad store_id disables preview auth entirely (fail closed)', async () => {
+    const base = JSON.parse(KEYS_JSON);
+    for (const store_id of ['', 'gbl', 'sto_UPPERCASE00', 'sto_short', `sto_${'a'.repeat(33)}`, 42, null, ['sto_greatbricklab']])
+      expect(parseKeys(JSON.stringify([{ ...base[0], store_id }, base[1]])), String(store_id)).toBeNull();
+  });
+});
+
