@@ -6,8 +6,9 @@ import {getMe, isSignedOut, signOut, reason} from '../api.js';
 
 export {isSignedOut};
 
-// A&S owns sign-in; this is the platform home until their sign-in page has a fixed address.
-export const SIGN_IN_URL = '/';
+// Where signing out, and every Sign in again, lands: the scanner's sign-in page (QA eb24eee9: the platform root shows the
+// health JSON). A&S owns sign-in; when their own sign-in page has a fixed address, this points there instead.
+export const SIGN_IN_URL = '/scanner/sign-in';
 
 /** Returns {gate: 'ok', me}, {gate: 'pending' | 'nostore', me} or {gate: 'out' | 'error', why}. A refused /me is signed out. */
 export async function whoAmI() {

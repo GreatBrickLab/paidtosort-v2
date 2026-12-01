@@ -40,7 +40,7 @@ test('gate Sign out signs out and goes to sign-in; a failed sign-out says so and
   await expect(page.locator('[data-slot="gate-note"]')).toHaveText('Couldn\'t sign out: Server error (500).');
   await expect(out).toBeEnabled(); await expect(out).toHaveText('Sign out');
   await out.click();
-  await page.waitForURL(u => new URL(u).pathname === '/');
+  await page.waitForURL(u => new URL(u).pathname === '/scanner/sign-in');
   expect(calls).toBe(2);
 });
 
@@ -48,7 +48,7 @@ test('pending Sign out works the same way', async ({page}) => {
   await signIn(page, 'pending');
   await page.route('**/api/v1/auth/sign-out', r => r.fulfill({status: 204}));
   await page.click('[data-action="gate-sign-out"]');
-  await page.waitForURL(u => new URL(u).pathname === '/');
+  await page.waitForURL(u => new URL(u).pathname === '/scanner/sign-in');
 });
 
 test('signed out is still its own gate (Sign in again), never the pending or no-store one', async ({page}) => {

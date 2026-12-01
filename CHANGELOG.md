@@ -41,3 +41,7 @@ each day.
   A caller with no store or an unknown store gets `key.scopes: []` on `/me` (A&S #61 review). The offline log and the
   finish row use the shared signed-out check (a 403 with `/me` refused too is signed out, not "gone"). Fixed: a drawer's
   first typed spelling was briefly lost after a sync, before the next pull (e2e T17, L-63/L-64).
+- (proposed, QA eb24eee9 follow-ups PR, not merged): on the scanner batch screen, the open card's meta line breaks only
+  between items, never inside a drawer code or the count (N4); the Next panel has no empty rows or space (N5); Sign out and
+  every "Sign in again" land on the scanner sign-in page instead of the platform root. The offline log's pull step and the
+  fig routes use the shared signed-out check (A&S #61 review L1, L2). Screens only, no API or D1 change.
