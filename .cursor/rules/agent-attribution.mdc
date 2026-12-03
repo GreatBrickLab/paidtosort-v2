@@ -1,0 +1,17 @@
+---
+description: Say when a Cursor agent wrote a change in [REPO_NAME] for [PRODUCT_NAME].
+alwaysApply: true
+---
+
+# Agent attribution
+
+This rule is part of the standard workflow for every GitHub repo Chris owns. The package itself lives in The Helm (`workflow-package/`).
+
+When a Cursor agent writes a commit, a pull request, or a note about the work in `[REPO_NAME]`:
+
+1. Describe the change in plain language. Name the files and the behavior.
+2. State that a Cursor agent wrote the change. Do not present it as work Chris wrote by hand.
+3. In the pull request body, include one line: `Agent-written change for [REPO_NAME] ([PRODUCT_NAME]).`
+4. Keep `[PRODUCT_NAME]` and `[REPO_NAME]` as placeholders in this rule. Do not substitute one product's name.
+
+The handoff for this workflow is `workflow-package/HANDOFF.txt`.

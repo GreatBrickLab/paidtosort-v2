@@ -1,0 +1,18 @@
+---
+description: Check layout and image changes for [PRODUCT_NAME] in [REPO_NAME] before calling the work done.
+alwaysApply: true
+---
+
+# Layout preview
+
+This rule is part of the standard workflow for every GitHub repo Chris owns. The package itself lives in The Helm (`workflow-package/`).
+
+When a change affects layout, spacing, images, or what a person sees on screen in `[PRODUCT_NAME]` (`[REPO_NAME]`):
+
+1. Open the changed screen and use it. A single static look is not enough.
+2. Check the main path and the empty, error, and narrow-width states the change can affect.
+3. Save a screenshot of each state you checked.
+4. Say what you clicked and what appeared.
+5. For a visual review of alignment, spacing, overflow, or image placement, hand the screenshots to the `image-layout-specialist` agent.
+
+Keep the names `[PRODUCT_NAME]` and `[REPO_NAME]`. Do not replace them with one product's name in this rule.

@@ -1,0 +1,32 @@
+WORKFLOW HANDOFF
+
+This is the standard workflow for every GitHub repo Chris owns.
+
+Product: [PRODUCT_NAME]
+Repository: [REPO_NAME]
+
+Read this handoff before changing [REPO_NAME]. The same workflow applies to every GitHub repository Chris owns. Keep the placeholders [PRODUCT_NAME] and [REPO_NAME]. Do not replace them with one product's name, and do not add lines that apply to only one product.
+
+The package itself lives in The Helm.
+
+  Repository: GreatBrickLab/the-helm
+  Path: workflow-package/
+
+Carry this same package in every GitHub repo Chris owns. These files are the rules for the repo you are in. Leave [PRODUCT_NAME] and [REPO_NAME] as placeholders in every copy.
+
+Each repo carries this package and these Cursor rules:
+
+  workflow-package/HANDOFF.txt
+  workflow-package/README.md
+  .cursor/rules/layout-preview.mdc
+  .cursor/rules/agent-attribution.mdc
+  .cursor/agents/image-layout-specialist.md
+
+How to work in [REPO_NAME]
+
+1. Read workflow-package/HANDOFF.txt and workflow-package/README.md before editing.
+2. Follow .cursor/rules/layout-preview.mdc and .cursor/rules/agent-attribution.mdc. They are the rules for this repo.
+3. For a visual layout or image change, use the image-layout-specialist agent described in .cursor/agents/image-layout-specialist.md.
+4. Keep instructions generic. Name the product [PRODUCT_NAME] and the repo [REPO_NAME].
+5. Product behavior for [PRODUCT_NAME] stays in that repo's own docs. This package is the workflow, not the product spec.
+6. Say what changed, why, and what you checked. Attribute agent-written work as the agent-attribution rule describes.
